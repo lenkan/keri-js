@@ -172,9 +172,9 @@ import { collect, verify } from "keri";
 const report = verify(await collect(stream));
 
 report.identifiers; // per-AID key state
-report.registries;  // per-registry status
+report.registries; // per-registry status
 report.credentials; // per-credential checks
-report.problems;    // every failure, flattened
+report.problems; // every failure, flattened
 ```
 
 ### Build a credential
@@ -233,12 +233,12 @@ it does no I/O of its own either.
 import { MemoryStore, Witness } from "keri/witness";
 
 const witness = new Witness({
-  privateKey,                    // 32 bytes; the witness AID is derived from it
+  privateKey, // 32 bytes; the witness AID is derived from it
   url: "https://witness.example.com",
-  store: new MemoryStore(),      // swap for something durable
+  store: new MemoryStore(), // swap for something durable
 });
 
-Deno.serve(witness.fetch);       // or export default witness, or wrap it in node:http
+Deno.serve(witness.fetch); // or export default witness, or wrap it in node:http
 ```
 
 `MemoryStore` is for tests and for trying it out. A real deployment needs a durable `Store`: six
@@ -252,11 +252,11 @@ one, over Deno KV.
 
 Three.
 
-| Import | Contents |
-| --- | --- |
-| `keri` | the four namespaces, `KeyEventLog`, signing and endorsement, keys, verification, `Message` |
-| `keri/cesr` | the byte layer: `Matter`, `Indexer`, `Counter`, `Attachments`, `parse`, `VersionString`, base64url and UTF-8 |
-| `keri/witness` | `Witness`, the `Store` port and `MemoryStore` |
+| Import         | Contents                                                                                                     |
+| -------------- | ------------------------------------------------------------------------------------------------------------ |
+| `keri`         | the four namespaces, `KeyEventLog`, signing and endorsement, keys, verification, `Message`                   |
+| `keri/cesr`    | the byte layer: `Matter`, `Indexer`, `Counter`, `Attachments`, `parse`, `VersionString`, base64url and UTF-8 |
+| `keri/witness` | `Witness`, the `Store` port and `MemoryStore`                                                                |
 
 `Message` is the one name in both of the first two, because every constructor returns one. There is
 no per-protocol subpath: `keri/key-events` would hand out `incept` with the namespace stripped off,
