@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
-import { decodePrimitive } from "../cesr/internal.ts";
-import { indexedSignatures, signatures } from "../cesr/main.ts";
+import { decodePrimitive, indexedSignatures, signatures } from "../cesr/main.ts";
 import { generateKeyPair, verifySignature } from "../keys/main.ts";
 import { incept } from "./key-event.ts";
 import { applyReceipt, receipt } from "./receipt-event.ts";

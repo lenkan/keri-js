@@ -1,5 +1,4 @@
-import { encodePrimitive } from "../cesr/internal.ts";
-import { decodeUtf8, salts, VersionString } from "../cesr/main.ts";
+import { decodeUtf8, encodePrimitive, salts, VersionString } from "../cesr/main.ts";
 import type { VerifyResult } from "../keys/main.ts";
 import { serialize } from "./message.ts";
 import { saidify } from "./said.ts";

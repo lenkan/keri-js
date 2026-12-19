@@ -1,5 +1,5 @@
 export { decodeBase64Int, decodeBase64Url, encodeBase64Int, encodeBase64Url } from "./base64.ts";
-export { type DecodeOptions, Decoder, type DecoderOptions } from "./decoder.ts";
+export { Decoder, type DecoderOptions } from "./decoder.ts";
 export { Encoder, type EncoderOptions } from "./encoder.ts";
 export type {
   Body,
@@ -13,6 +13,8 @@ export type {
   PrimitiveOf,
   UnknownGroup,
 } from "./items.ts";
+export { Parser, type ParserOptions } from "./parser.ts";
+export { decodePrimitive, encodePrimitive } from "./primitive.ts";
 export { indexedSignatures } from "./tables/indexed-signatures.ts";
 export { v1 } from "./tables/keri-acdc-v1.ts";
 export { v2 } from "./tables/keri-acdc-v2.ts";

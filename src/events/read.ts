@@ -1,18 +1,16 @@
-import { encodePrimitive } from "../cesr/internal.ts";
 import {
   type Body,
-  Decoder,
   decodeUtf8,
   digests,
+  encodePrimitive,
   encodeUtf8,
   type GroupContent,
   indexedSignatures,
   keys,
+  Parser,
   prefixes,
   signatures,
   VersionString,
-  type v1,
-  type v2,
 } from "../cesr/main.ts";
 import type { Signature } from "../keys/main.ts";
 import { isCredentialBody, isKeyEventBody, isReceiptBody, isRegistryBody, isRoutedBody } from "./body.ts";
@@ -20,7 +18,7 @@ import { toHex } from "./codec.ts";
 import type { Endorsement, KeriMessage, SourceSeal } from "./message.ts";
 import { serialize } from "./message.ts";
 
-type Content = GroupContent<typeof v1 | typeof v2>;
+type Content = GroupContent;
 
 export type ParseInput = Uint8Array | string | AsyncIterable<Uint8Array>;
 
@@ -217,16 +215,17 @@ function readMessage(raw: Uint8Array, protocol: string, content: readonly Conten
  * in a group have no length.
  */
 export class MessageReader {
-  readonly #decoder = new Decoder();
+  readonly #parser = new Parser();
   #body: Body | null = null;
   #content: Content[] = [];
 
   push(chunk: Uint8Array): KeriMessage[] {
-    return this.#collect(this.#decoder.decode(chunk, { stream: true }));
+    return this.#collect(this.#parser.push(chunk));
   }
 
   end(): KeriMessage[] {
-    return [...this.#collect(this.#decoder.decode()), ...this.#flush()];
+    this.#parser.end();
+    return this.#flush();
   }
 
   #collect(items: readonly (Body | Content)[]): KeriMessage[] {

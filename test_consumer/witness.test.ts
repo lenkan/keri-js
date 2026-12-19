@@ -1,7 +1,7 @@
 import assert from "node:assert";
 import { describe, test } from "node:test";
 import { encodeAttachments, generateKeyPair, KeyEvent, parse, sign } from "keri";
-import { Decoder, signatures } from "keri/cesr";
+import { decodePrimitive, signatures } from "keri/cesr";
 import { MemoryStore, Witness } from "keri/witness";
 
 describe("keri/witness", () => {
@@ -41,8 +41,7 @@ describe("keri/witness", () => {
 
     const [couple] = receipt.couples;
     assert.strictEqual(couple.publicKey, witness.aid);
-    const [signature] = new Decoder({ type: signatures }).decode(couple.signature);
-    assert.strictEqual(signature.value.length, 64);
+    assert.strictEqual(decodePrimitive(signatures, couple.signature).value.length, 64);
   });
 
   test("serves the receipted identifier back as an OOBI", async () => {

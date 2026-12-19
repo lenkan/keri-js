@@ -1,6 +1,5 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
-import { decodePrimitive } from "../cesr/internal.ts";
-import { indexedSignatures, keys as keyCodes, type Primitive, signatures } from "../cesr/main.ts";
+import { decodePrimitive, indexedSignatures, keys as keyCodes, type Primitive, signatures } from "../cesr/main.ts";
 import { parseThreshold, type Threshold } from "./threshold.ts";
 
 export interface VerifyOptions {

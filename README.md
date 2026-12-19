@@ -201,18 +201,17 @@ const iss = Registry.issue({ i: acdc.body.d, ri: vcp.body.i });
 ### CESR primitives and streams
 
 ```ts
-import { Decoder, decodeUtf8, digests, Encoder } from "keri/cesr";
+import { digests, encodePrimitive, Parser } from "keri/cesr";
 
-const decoder = new Decoder();
+const parser = new Parser();
 for await (const chunk of stream) {
-  for (const item of decoder.decode(chunk, { stream: true })) {
+  for (const item of parser.push(chunk)) {
     console.log(item.type); // "body", "group", …
   }
 }
-decoder.decode(); // throws if the stream was cut off
+parser.end(); // throws if the stream was cut off
 
-const encoder = new Encoder({ type: digests });
-const qb64 = decodeUtf8(encoder.encode([{ code: "E", value: blake3(bytes) }]));
+const digest = encodePrimitive(digests, { code: "E", value: blake3(bytes) });
 ```
 
 Base64url and UTF-8 helpers come from the same place:
@@ -259,11 +258,11 @@ one, over Deno KV.
 
 Three.
 
-| Import         | Contents                                                                                    |
-| -------------- | ------------------------------------------------------------------------------------------- |
-| `keri`         | the four namespaces, `KeyEventLog`, signing and endorsement, keys, verification, `Message`  |
-| `keri/cesr`    | the byte layer: `Encoder`, `Decoder`, the code tables, `VersionString`, base64url and UTF-8 |
-| `keri/witness` | `Witness`, the `Store` port and `MemoryStore`                                               |
+| Import         | Contents                                                                                              |
+| -------------- | ----------------------------------------------------------------------------------------------------- |
+| `keri`         | the four namespaces, `KeyEventLog`, signing and endorsement, keys, verification, `Message`            |
+| `keri/cesr`    | the byte layer: `Parser`, `Decoder`, `Encoder`, the code tables, `VersionString`, base64url and UTF-8 |
+| `keri/witness` | `Witness`, the `Store` port and `MemoryStore`                                                         |
 
 `Message` is the one name in both of the first two, because every constructor returns one. There is
 no per-protocol subpath: `keri/key-events` would hand out `incept` with the namespace stripped off,

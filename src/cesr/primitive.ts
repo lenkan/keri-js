@@ -120,6 +120,15 @@ function encodeInt(value: number, chars: number): string {
   return encodeBase64Int(value, chars);
 }
 
+/**
+ * Encodes one primitive as text
+ *
+ * @example
+ *
+ * ```ts
+ * const publicKey = encodePrimitive(keys, { code: "D", value: bytes });
+ * ```
+ */
 export function encodePrimitive<T extends CodeTable>(table: T, primitive: PrimitiveOf<T>): string;
 export function encodePrimitive(table: CodeTable, primitive: Primitive): string {
   const given = getCode(table, primitive.code);

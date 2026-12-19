@@ -1,5 +1,6 @@
-import { concat, decodePrimitive } from "../cesr/internal.ts";
+import { concat } from "../cesr/internal.ts";
 import {
+  decodePrimitive,
   decodeUtf8,
   digests,
   Encoder,

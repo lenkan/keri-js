@@ -1,6 +1,5 @@
 import { blake3 } from "@noble/hashes/blake3.js";
-import { encodePrimitive } from "../cesr/internal.ts";
-import { digests, encodeUtf8 } from "../cesr/main.ts";
+import { digests, encodePrimitive, encodeUtf8 } from "../cesr/main.ts";
 
 /**
  * The digest committing to a next public key, for the `n` field of an

@@ -122,48 +122,35 @@ function writeBody(table: Table, { version, raw }: Body): Uint8Array {
   return raw;
 }
 
-export interface EncoderOptions<T extends Table, K> {
+export interface EncoderOptions<T extends Table> {
   /** Defaults to v1. */
   table?: T;
-  /** Encode single values of this table, like `keys`, instead of a stream. */
-  type?: K;
   domain?: Domain;
   /** Start the stream with a genus code, unless it already does. Defaults to true except for v1. */
   genus?: boolean;
 }
 
-type Encodable<T extends Table, K> = K extends CodeTable ? PrimitiveOf<K> : Item<T>;
-
 /**
  * @example
  *
  * ```ts
- * const encoder = new Encoder({ type: keys });
- * const bytes = encoder.encode([{ code: "D", value: publicKey }]);
+ * const encoder = new Encoder({ table: v2 });
+ * const bytes = encoder.encode([{ type: "group", name: "ControllerIdxSigs", items: [{ sig }] }]);
  * ```
  */
-export class Encoder<const T extends Table = typeof v1, K extends CodeTable | undefined = undefined> {
+export class Encoder<const T extends Table = typeof v1> {
   readonly #table: Table;
-  readonly #type: CodeTable | undefined;
   readonly #domain: Domain;
   #needsGenus: boolean;
 
-  constructor(options: EncoderOptions<T, K> = {}) {
+  constructor(options: EncoderOptions<T> = {}) {
     this.#table = options.table ?? v1;
-    this.#type = options.type;
     this.#domain = options.domain ?? "text";
     this.#needsGenus = options.genus ?? this.#table.major !== 1;
   }
 
-  encode(values: readonly Encodable<T, K>[]): Uint8Array {
-    if (this.#type) {
-      const type = this.#type;
-      const primitives = values as readonly PrimitiveOf<CodeTable>[];
-      return this.#toBytes(primitives.map((value) => writePrimitive(type, value)).join(""));
-    }
-
-    const items = values as readonly (Body | AnyContent)[];
-    const chunks = items.map((item) =>
+  encode(items: readonly Item<T>[]): Uint8Array {
+    const chunks = (items as readonly (Body | AnyContent)[]).map((item) =>
       item.type === "body" ? writeBody(this.#table, item) : this.#toBytes(writeContent(this.#table, item)),
     );
 

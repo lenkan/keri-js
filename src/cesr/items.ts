@@ -1,3 +1,5 @@
+import type { v1 } from "./tables/keri-acdc-v1.ts";
+import type { v2 } from "./tables/keri-acdc-v2.ts";
 import type { CodeTable, Field, Table } from "./tables/table.ts";
 import type { VersionString } from "./version-string.ts";
 
@@ -64,8 +66,9 @@ export type Group<T extends Table, N extends GroupName<T> = GroupName<T>> = {
     : { readonly type: "group"; readonly name: K; readonly raw: Uint8Array };
 }[N];
 
-export type GroupContent<T extends Table> = GenusVersion | UnknownGroup | (T extends Table ? Group<T> : never);
-export type Item<T extends Table> = Body | GroupContent<T>;
+export type GroupContent<T extends Table = typeof v1 | typeof v2> =
+  GenusVersion | UnknownGroup | (T extends Table ? Group<T> : never);
+export type Item<T extends Table = typeof v1 | typeof v2> = Body | GroupContent<T>;
 
 export interface AnyGroup {
   readonly type: "group";

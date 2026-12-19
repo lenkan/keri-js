@@ -3,8 +3,7 @@ import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { signRaw } from "../../test_utils/signing.ts";
-import { decodePrimitive } from "../cesr/internal.ts";
-import { decodeUtf8, keys, signatures } from "../cesr/main.ts";
+import { decodePrimitive, decodeUtf8, keys, signatures } from "../cesr/main.ts";
 import {
   encodeAttachments,
   generateKeyPair,

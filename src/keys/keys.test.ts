@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
-import { encodePrimitive } from "../cesr/internal.ts";
-import { digests, keys } from "../cesr/main.ts";
+import { digests, encodePrimitive, keys } from "../cesr/main.ts";
 import { generateKeyPair, isTransferable } from "./keys.ts";
 
 describe(basename(import.meta.url), () => {

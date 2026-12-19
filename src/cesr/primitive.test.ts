@@ -2,9 +2,16 @@ import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { AID, indexedSig, KEY, SAID, SIGNATURE } from "../../test_utils/samples.ts";
+import type { PrimitiveOf } from "./items.ts";
 import { decodePrimitive, encodePrimitive } from "./primitive.ts";
 import { indexedSignatures } from "./tables/indexed-signatures.ts";
-import { digests, keys, paths, prefixes, signatures } from "./tables/primitives.ts";
+import { dates, digests, keys, numbers, paths, prefixes, signatures, tags } from "./tables/primitives.ts";
+import type { CodeTable } from "./tables/table.ts";
+
+/** Without the type check, to pass values that do not fit */
+function encodeValue(table: CodeTable, value: object): string {
+  return encodePrimitive(table, value as PrimitiveOf<CodeTable>);
+}
 
 describe(basename(import.meta.url), () => {
   test("should read and write a prefix that is a key", () => {
@@ -37,6 +44,36 @@ describe(basename(import.meta.url), () => {
     assert.equal(encodePrimitive(indexedSignatures, signature), indexedSig(3));
   });
 
+  test("should read every format", () => {
+    assert.deepEqual(decodePrimitive(numbers, "MAAF"), { code: "M", value: 5n });
+    assert.deepEqual(decodePrimitive(dates, "1AAG2021-06-27T21c26c21d233257p00c00"), {
+      code: "1AAG",
+      value: "2021-06-27T21:26:21.233257+00:00",
+    });
+    assert.deepEqual(decodePrimitive(tags, "Xicp"), { code: "X", value: "icp" });
+    assert.deepEqual(decodePrimitive(tags, "0J_a"), { code: "0J", value: "a" });
+    assert.deepEqual(decodePrimitive(paths, "4AACA-e-acdc"), { code: "4A", value: "-e-acdc" });
+    assert.equal(decodePrimitive(keys, `D${"A".repeat(43)}`).value.length, 32);
+  });
+
+  test("should follow KERIpy on when a signature has an ondex", () => {
+    function pick(text: string) {
+      const { code, index, ondex } = decodePrimitive(indexedSignatures, text + "B".repeat(86));
+      return [code, index, ondex];
+    }
+
+    assert.deepEqual(pick("AD"), ["A", 3, 3]);
+    assert.deepEqual(pick("BD"), ["B", 3, undefined]);
+    assert.deepEqual(pick("2AADAE"), ["2A", 3, 4]);
+    assert.deepEqual(pick("2BBGAA"), ["2B", 70, undefined]);
+    assert.throws(() => pick("2BBGAB"), /Malformed value for code 2B/);
+  });
+
+  test("should throw on bits that would be lost", () => {
+    assert.throws(() => decodePrimitive(keys, `D${"_".repeat(43)}`), /Malformed value for code D/);
+    assert.throws(() => decodePrimitive(tags, "0JAa"), /Malformed value for code 0J/);
+  });
+
   test("should throw on a code of another table", () => {
     assert.throws(() => decodePrimitive(keys, SAID), /Expected key, got EBBB/);
     assert.throws(() => decodePrimitive(digests, AID), /Expected digest, got DBBB/);
@@ -48,5 +85,47 @@ describe(basename(import.meta.url), () => {
     assert.throws(() => decodePrimitive(keys, KEY + KEY), /Expected 44 characters for code B, got 88/);
     assert.throws(() => decodePrimitive(paths, "4AAB-a-b4AAB-a-b"), /Malformed value for code 4A/);
     assert.throws(() => decodePrimitive(paths, "4AAB-a-"), /Malformed value for code 4A/);
+  });
+
+  test("should pick the variable code that fits", () => {
+    assert.equal(encodeValue(paths, { code: "4A", value: "-e-acdc" }), "4AACA-e-acdc");
+    assert.equal(encodeValue(paths, { code: "4A", value: "-a-b" }), "4AAB-a-b");
+    assert.equal(encodeValue(paths, { code: "4A", value: "-ab-c" }), "6AACAAA-ab-c");
+    assert.ok(encodeValue(paths, { code: "4B", value: "é".repeat(8000) }).startsWith("9AAB"));
+  });
+
+  test("should keep a large code for a small value", () => {
+    const text = "7AAAAAAB-a-b";
+    assert.equal(encodeValue(paths, decodePrimitive(paths, text)), text);
+  });
+
+  test("should throw on values that do not fit", () => {
+    const raw = new Uint8Array(64);
+    assert.throws(
+      () => encodeValue(keys, { code: "D", value: new Uint8Array(31) }),
+      /Expected 32 bytes for code D, got 31/,
+    );
+    assert.throws(() => encodeValue(keys, { code: "E", value: new Uint8Array(32) }), /Unexpected code E/);
+    assert.throws(() => encodeValue(keys, { code: "D", value: "text" }), /Expected a value of format bytes/);
+    assert.throws(() => encodeValue(numbers, { code: "M", value: 65536n }), /at most 2 bytes/);
+    assert.throws(() => encodeValue(numbers, { code: "M", value: -1n }), /at most 2 bytes/);
+    assert.throws(
+      () => encodeValue(dates, { code: "1AAG", value: "2021-06-27T21:26:21.233Z" }),
+      /Expected a date like/,
+    );
+    assert.throws(() => encodeValue(tags, { code: "X", value: "ab" }), /Expected 3 characters/);
+    assert.throws(() => encodeValue(tags, { code: "X", value: "a b" }), /Expected base64 characters/);
+    assert.throws(() => encodeValue(paths, { code: "4A", value: "Abcd" }), /leading A/);
+    assert.throws(() => encodeValue(indexedSignatures, { code: "A", value: raw, index: 64 }), /too big/);
+    assert.throws(() => encodeValue(indexedSignatures, { code: "A", value: raw, index: -1 }), /positive integer/);
+    assert.throws(
+      () => encodeValue(indexedSignatures, { code: "A", value: raw, index: 1, ondex: 2 }),
+      /Expected ondex 1/,
+    );
+    assert.throws(() => encodeValue(indexedSignatures, { code: "2A", value: raw, index: 1 }), /Expected an ondex/);
+    assert.throws(
+      () => encodeValue(indexedSignatures, { code: "2B", value: raw, index: 1, ondex: 1 }),
+      /Expected no ondex/,
+    );
   });
 });

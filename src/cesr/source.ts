@@ -24,6 +24,10 @@ export class Source {
   }
 
   push(chunk: Uint8Array): void {
+    if (this.#closed) {
+      throw new Error("The stream has ended");
+    }
+
     if (this.#end + chunk.length > this.#buffer.length) {
       const length = this.length + chunk.length;
       const buffer = new Uint8Array(this.#buffer.length === 0 ? length : Math.max(length, 2 * this.length));

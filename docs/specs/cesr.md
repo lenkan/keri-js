@@ -11,7 +11,9 @@ This codebase reads and writes **both CESR v1 and v2**. KERI/ACDC events default
 | Concern | File(s) |
 | --- | --- |
 | Code tables and groups | `src/cesr/tables/` |
-| Streams to and from structure | `src/cesr/decoder.ts`, `src/cesr/encoder.ts` |
+| A stream of any version, in chunks | `src/cesr/parser.ts` |
+| Complete input of one version | `src/cesr/decoder.ts`, `src/cesr/encoder.ts` |
+| Reading items, shared by the parser and the decoder | `src/cesr/reader.ts` |
 | One primitive to and from text | `src/cesr/primitive.ts` |
 | Types of the structure | `src/cesr/items.ts` |
 | Version string | `src/cesr/version-string.ts` |
@@ -61,7 +63,7 @@ Min code length follows pad size: pad 0 → 4 chars, pad 1 → 1 char, pad 2 →
 | `0b110` | MGPK Map16 / Map32 | — |
 | `0b111` | CESR 'B' Count or Op Code | — |
 
-`Decoder` (`src/cesr/decoder.ts`) reads v1 and v2 count codes in both domains, and JSON. It throws on the others.
+`src/cesr/reader.ts` reads count codes in both domains, and JSON. It throws on the others.
 
 For JSON / CBOR / MGPK messages the `v` (version string) field carries protocol genus, version, and body length. For CESR groups, the count code declares the quadlet/triplet count.
 

@@ -3,7 +3,7 @@ import { Buffer } from "node:buffer";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test, { describe } from "node:test";
-import { Decoder, decodeUtf8, indexedSignatures } from "../src/cesr/main.ts";
+import { decodePrimitive, decodeUtf8, indexedSignatures } from "../src/cesr/main.ts";
 import { parseAll } from "../src/events/main.ts";
 import {
   Credential,
@@ -71,8 +71,6 @@ function load(): Fixture[] {
   return fixtures;
 }
 
-const indexes = new Decoder({ type: indexedSignatures });
-
 function message(entry: Case): string {
   return entry.raw + entry.attachments;
 }
@@ -95,7 +93,7 @@ function signers(entry: Case, keys: string[], available: ReadonlyMap<string, Sig
   assert.ok(event?.kind === "key-event", `${entry.name} is not a key event`);
 
   return event.signatures.map((sig) => {
-    const key = keys[indexes.decode(sig)[0].index];
+    const key = keys[decodePrimitive(indexedSignatures, sig).index];
     const signer = available.get(key);
     assert.ok(signer, `${entry.name} is signed by ${key}, which the log declares no seed for`);
     return signer;

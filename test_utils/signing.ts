@@ -1,6 +1,5 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
-import { encodePrimitive } from "../src/cesr/internal.ts";
-import { indexedSignatures, signatures } from "../src/cesr/main.ts";
+import { encodePrimitive, indexedSignatures, signatures } from "../src/cesr/main.ts";
 import type { KeyPair } from "../src/keys/main.ts";
 
 /** Signs without checking that the key is one of the event, so that a test can also build a wrong signature */

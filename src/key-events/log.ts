@@ -1,5 +1,4 @@
-import { decodePrimitive } from "../cesr/internal.ts";
-import { keys, prefixes } from "../cesr/main.ts";
+import { decodePrimitive, keys, prefixes } from "../cesr/main.ts";
 import {
   bodyOf,
   type KeyEventMessage,

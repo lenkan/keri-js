@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
-import { decodePrimitive } from "../cesr/internal.ts";
-import { salts } from "../cesr/main.ts";
+import { decodePrimitive, salts } from "../cesr/main.ts";
 import { incept } from "./registry-event.ts";
 
 describe(basename(import.meta.url), () => {

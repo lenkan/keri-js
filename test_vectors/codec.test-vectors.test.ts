@@ -5,11 +5,11 @@ import test, { describe } from "node:test";
 import vectors from "../fixtures/cesr_test_vectors.json" with { type: "json" };
 import {
   type CodeTable,
-  Decoder,
   dates,
-  decodeUtf8,
+  decodeBase64Url,
+  decodePrimitive,
   digests,
-  Encoder,
+  encodePrimitive,
   indexedSignatures,
   keys,
   numbers,
@@ -44,17 +44,14 @@ describe(path.parse(import.meta.url).base, () => {
 
       test(`${type.name} ${entry.name} - ${entry.qb64.substring(0, 10)}`, () => {
         const qb2 = Uint8Array.from(Buffer.from(entry.qb2, "hex"));
-        const text = new Decoder({ type }).decode(entry.qb64);
-        const binary = new Decoder({ type, domain: "binary" }).decode(qb2);
-
-        assert.equal(text.length, 1);
-        assert.deepEqual(binary, text);
+        const primitive = decodePrimitive(type, entry.qb64);
         if (type.format === "bytes" || type.format === "indexed") {
-          assert.deepEqual(text[0].value, Uint8Array.from(Buffer.from(entry.raw, "hex")));
+          assert.deepEqual(primitive.value, Uint8Array.from(Buffer.from(entry.raw, "hex")));
         }
 
-        assert.equal(decodeUtf8(new Encoder({ type }).encode(text)), entry.qb64);
-        assert.deepEqual(new Encoder({ type, domain: "binary" }).encode(text), qb2);
+        const text = encodePrimitive(type, primitive);
+        assert.equal(text, entry.qb64);
+        assert.deepEqual(decodeBase64Url(text), qb2);
       });
     }
   }

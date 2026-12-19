@@ -1,5 +1,4 @@
-import { decodePrimitive } from "../cesr/internal.ts";
-import { indexedSignatures } from "../cesr/main.ts";
+import { decodePrimitive, indexedSignatures } from "../cesr/main.ts";
 import {
   bodyOf,
   DUMMY_VERSION,

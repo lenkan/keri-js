@@ -1,6 +1,5 @@
 import { blake3 } from "@noble/hashes/blake3.js";
-import { encodePrimitive } from "../cesr/internal.ts";
-import { digests, encodeUtf8 } from "../cesr/main.ts";
+import { digests, encodePrimitive, encodeUtf8 } from "../cesr/main.ts";
 
 function calculateSaid(event: Record<string, unknown>): string {
   return encodePrimitive(digests, { code: "E", value: blake3(encodeUtf8(JSON.stringify(event)), { dkLen: 32 }) });

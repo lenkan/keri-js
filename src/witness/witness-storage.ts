@@ -1,5 +1,4 @@
-import { decodePrimitive } from "../cesr/internal.ts";
-import { decodeUtf8, indexedSignatures } from "../cesr/main.ts";
+import { decodePrimitive, decodeUtf8, indexedSignatures } from "../cesr/main.ts";
 import {
   encode,
   formatDate,

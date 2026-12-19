@@ -1,6 +1,5 @@
 import { blake3 } from "@noble/hashes/blake3.js";
-import { decodePrimitive } from "../cesr/internal.ts";
-import { prefixes } from "../cesr/main.ts";
+import { decodePrimitive, prefixes } from "../cesr/main.ts";
 import { nextKeyDigest } from "./digest.ts";
 import { ed25519Signer, type Signer } from "./signer.ts";
 
