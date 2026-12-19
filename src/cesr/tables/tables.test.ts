@@ -16,8 +16,8 @@ const tables: [string, Table][] = [
 describe(basename(import.meta.url), () => {
   test("should match the JSON files", async () => {
     const primitives = await json("./primitives.json");
-    assert.deepEqual(v1, { ...primitives, ...(await json("./aaa-1.json")) });
-    assert.deepEqual(v2, { ...primitives, ...(await json("./aaa-2.json")) });
+    assert.deepEqual(v1, { ...primitives, ...(await json("./keri-acdc-v1.json")) });
+    assert.deepEqual(v2, { ...primitives, ...(await json("./keri-acdc-v2.json")) });
   });
 
   for (const [name, table] of tables) {

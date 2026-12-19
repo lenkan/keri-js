@@ -127,8 +127,18 @@ Tritets only apply at the top level, which is also the only place JSON, CBOR and
 | File | Content | Source |
 | --- | --- | --- |
 | `primitives.json` | Code tables, and the types that say what a primitive means in a group | Spec (`7a6adca6`), type codes from KERIpy |
-| `aaa-1.json` | v1 groups | KERIpy 1.3.6. The spec has no v1 table |
-| `aaa-2.json` | v2 groups | Spec (`7a6adca6`) |
+| `keri-acdc-v1.json` | v1 groups | KERIpy 1.3.6. The spec has no v1 table |
+| `keri-acdc-v2.json` | v2 groups | Spec (`7a6adca6`) |
+
+The **genus** names a set of code tables, and its version is the version of those tables. `AAA` is the spec's code for the KERI/ACDC protocol stack, which shares one set. The **protocol** and version in a version string (`KERI`, `ACDC`) say how to interpret a message body instead. One stream can hold messages of both protocols under the same genus.
+
+| Version string | Format | Example |
+| --- | --- | --- |
+| v1 | protocol, version, kind, size | `KERI10JSON000180_` |
+| v2, spec and KERIpy 2.x | protocol, version, **genus version**, kind, size | `KERICAACAAJSONAAGA.` |
+| v2, KERIpy 1.x | as above without the genus version | `KERICAAJSONAAGA.` |
+
+`VersionString` does not read the second one yet.
 
 v1 counts *items* in most groups, so their length is only known by reading them. v2 always counts quadlets.
 

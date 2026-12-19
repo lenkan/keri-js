@@ -61,7 +61,9 @@ export type Group =
   | { readonly code: string; readonly count: "quadlets"; readonly item?: readonly Field[] };
 
 export interface Table extends Primitives {
+  /** The genus as written in a genus code. `AAA` is the KERI/ACDC protocol stack. */
   readonly genus: string;
+  /** Version of the genus, so of these tables. Not the protocol version in a version string. */
   readonly major: number;
   /** What comes before the genus in a genus code. The first is written, all are read. */
   readonly genusPrefix: readonly string[];

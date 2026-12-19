@@ -23,9 +23,9 @@ import type { Primitives, Table } from "./table.ts";
 
 const primitives = ${JSON.stringify(await read("primitives.json"))} as const satisfies Primitives;
 
-export const v1 = ${await table("aaa-1.json")};
+export const v1 = ${await table("keri-acdc-v1.json")};
 
-export const v2 = ${await table("aaa-2.json")};
+export const v2 = ${await table("keri-acdc-v2.json")};
 `,
 );
 
