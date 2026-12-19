@@ -1,7 +1,7 @@
 apispec==6.8.2
 attrs==25.3.0
 blake3==1.0.5
-cbor2==5.6.5
+cbor2==5.9.0
 cffi==1.17.1
 cryptography==45.0.4
 falcon==4.0.2
