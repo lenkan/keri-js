@@ -153,3 +153,18 @@ export function decodeText(input: string | Uint8Array, entry: FrameSize): Frame 
 
   return result.frame;
 }
+
+/**
+ * Decodes a frame that must span the whole input
+ */
+export function decodeExactText(input: string | Uint8Array, entry: FrameSize): Frame {
+  const bytes = typeof input === "string" ? encodeUtf8(input) : input;
+  const frame = decodeText(bytes, entry);
+  const size = resolveQuadletCount(frame) * 4;
+
+  if (bytes.length !== size) {
+    throw new Error(`Expected ${size} characters for code ${frame.code}, got ${bytes.length}`);
+  }
+
+  return frame;
+}

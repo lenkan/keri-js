@@ -336,6 +336,31 @@ describe(basename(import.meta.url), () => {
       await assert.rejects(collect(parse(split())), /not enough data/);
     });
 
+    test("should keep every group when chunks end between bare groups", async () => {
+      const message = new Message(
+        { v: VersionString.KERI_LEGACY, t: "icp" },
+        {
+          ControllerIdxSigs: [sig0],
+          SealSourceCouples: [{ snu: "1", digest: "EEXV71avZSL6fKJnQky_oxHqRPlNYR3zNGD-OpJe0DJa" }],
+        },
+      );
+
+      const bare = decodeUtf8(message.raw) + encodeText(message.attachments.frames().slice(1));
+      const bytes = encodeUtf8(bare);
+      const boundary = bare.indexOf("-GAB");
+
+      async function* split(): AsyncIterable<Uint8Array> {
+        yield bytes.slice(0, boundary);
+        yield bytes.slice(boundary, boundary + 2);
+        yield bytes.slice(boundary + 2);
+      }
+
+      const events = await collect(parse(split()));
+
+      assert.strictEqual(events.length, 1);
+      assert.deepStrictEqual(events[0].attachments, message.attachments);
+    });
+
     test("should parse CESR 2.0 fixture", async () => {
       const input = await readFile(fixture("cesr_20.cesr"));
       const result = await collect(parse(input, { version: 2 }));

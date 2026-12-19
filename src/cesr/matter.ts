@@ -1,7 +1,7 @@
 import { concat } from "./array-utils.ts";
 import { decodeBase64Int, decodeBase64Url, encodeBase64Url } from "./base64.ts";
 import { MatterCode, MatterTableInit } from "./codes.ts";
-import { decodeText, type Frame, type FrameSize, peekText, type ReadResult } from "./frame.ts";
+import { decodeExactText, type Frame, type FrameSize, peekText, type ReadResult } from "./frame.ts";
 import { decodeUtf8, encodeUtf8 } from "./utf8.ts";
 
 const REGEX_BASE64_CHARACTER = /^[A-Za-z0-9\-_]+$/;
@@ -216,7 +216,7 @@ const PrimitiveMatter = {
         throw new Error("Invalid date");
       }
 
-      const YYYY = date.getFullYear();
+      const YYYY = date.getUTCFullYear();
       const MM = padNumber(date.getUTCMonth() + 1, 2);
       const dd = padNumber(date.getUTCDate(), 2);
       const hh = padNumber(date.getUTCHours(), 2);
@@ -329,7 +329,7 @@ export class Matter implements Frame, MatterInit {
 
   static parse(input: string | Uint8Array): Matter {
     const entry = lookup(input);
-    const frame = decodeText(input, entry);
+    const frame = decodeExactText(input, entry);
     return new Matter({
       code: frame.code,
       raw: frame.raw ?? new Uint8Array(0),

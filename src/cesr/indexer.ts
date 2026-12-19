@@ -1,6 +1,13 @@
 import { decodeBase64Int, encodeBase64Int } from "./base64.ts";
 import { IndexCode, IndexTableInit } from "./codes.ts";
-import { decodeText, type Frame, type FrameSize, peekText, type ReadResult, resolveQuadletCount } from "./frame.ts";
+import {
+  decodeExactText,
+  type Frame,
+  type FrameSize,
+  peekText,
+  type ReadResult,
+  resolveQuadletCount,
+} from "./frame.ts";
 import { Matter } from "./matter.ts";
 
 export interface IndexerInit {
@@ -11,6 +18,17 @@ export interface IndexerInit {
 }
 
 type IndexCodeTableEntry = FrameSize & { os: number };
+
+/** The largest index that fits in the single character of a small code. */
+const MAX_SMALL_INDEX = 63;
+
+/** Codes for a signature that counts towards the current keys only, and so has no ondex. */
+const CurrentOnly = new Set<string>(
+  Object.entries(IndexCode)
+    .filter(([name]) => name.endsWith("_Crt_Sig"))
+    .map(([, code]) => code),
+);
+
 const Hards: Record<string, number> = {};
 const Table: Record<string, IndexCodeTableEntry> = {};
 
@@ -53,12 +71,17 @@ function resolveIndexerInit(frame: Frame, entry: IndexCodeTableEntry): IndexerIn
   const text = encodeBase64Int(frame.soft ?? 0, entry.ss);
   const index = decodeBase64Int(text.slice(0, ms));
   const ondex = os > 0 ? decodeBase64Int(text.slice(ms)) : undefined;
+  const currentOnly = CurrentOnly.has(frame.code);
+
+  if (currentOnly && ondex) {
+    throw new Error(`Expected no ondex for code ${frame.code}, got ${ondex}`);
+  }
 
   return {
     code: frame.code,
     raw: frame.raw || new Uint8Array(),
     index,
-    ondex,
+    ondex: currentOnly ? undefined : ondex,
   };
 }
 
@@ -113,7 +136,7 @@ export class Indexer implements IndexerInit, Frame {
 
   static parse(input: string | Uint8Array): Indexer {
     const entry = lookup(input);
-    const frame = decodeText(input, entry);
+    const frame = decodeExactText(input, entry);
 
     return new Indexer(resolveIndexerInit(frame, entry));
   }
@@ -167,22 +190,22 @@ export class Indexer implements IndexerInit, Frame {
         return Indexer.from(Indexer.Code.Ed25519_Big_Sig, raw, index, ondex);
       }
 
-      if (index > 64) {
-        return Indexer.from(Indexer.Code.Ed25519_Big_Crt_Sig, raw, index);
+      if (index > MAX_SMALL_INDEX) {
+        return Indexer.from(Indexer.Code.Ed25519_Big_Sig, raw, index, index);
       }
 
       return Indexer.from(Indexer.Code.Ed25519_Sig, raw, index);
     },
     ed448_sig(raw: Uint8Array, index: number, ondex?: number): Indexer {
       if (ondex !== undefined) {
-        if (index > 64 || ondex > 64) {
+        if (index > MAX_SMALL_INDEX || ondex > MAX_SMALL_INDEX) {
           return Indexer.from(Indexer.Code.Ed448_Big_Sig, raw, index, ondex);
         }
 
         return Indexer.from(Indexer.Code.Ed448_Sig, raw, index, ondex);
       }
 
-      if (index > 64) {
+      if (index > MAX_SMALL_INDEX) {
         return Indexer.from(Indexer.Code.Ed448_Big_Crt_Sig, raw, index);
       }
 
@@ -193,8 +216,8 @@ export class Indexer implements IndexerInit, Frame {
         return Indexer.from(Indexer.Code.ECDSA_256k1_Big_Sig, raw, index, ondex);
       }
 
-      if (index > 64) {
-        return Indexer.from(Indexer.Code.ECDSA_256k1_Big_Sig, raw, index);
+      if (index > MAX_SMALL_INDEX) {
+        return Indexer.from(Indexer.Code.ECDSA_256k1_Big_Sig, raw, index, index);
       }
 
       return Indexer.from(Indexer.Code.ECDSA_256k1_Sig, raw, index, ondex);
@@ -204,8 +227,8 @@ export class Indexer implements IndexerInit, Frame {
         return Indexer.from(Indexer.Code.ECDSA_256r1_Big_Sig, raw, index, ondex);
       }
 
-      if (index > 64) {
-        return Indexer.from(Indexer.Code.ECDSA_256r1_Big_Sig, raw, index);
+      if (index > MAX_SMALL_INDEX) {
+        return Indexer.from(Indexer.Code.ECDSA_256r1_Big_Sig, raw, index, index);
       }
 
       return Indexer.from(Indexer.Code.ECDSA_256r1_Sig, raw, index, ondex);

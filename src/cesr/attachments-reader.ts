@@ -206,7 +206,10 @@ export class AttachmentsReader {
     };
   }
 
-  readAttachments(): Attachments | null {
+  /**
+   * @param attachments Collects what is read. Pass the result of an earlier read to continue it.
+   */
+  readAttachments(attachments = new Attachments()): Attachments | null {
     if (this.#buffer.length === 0) {
       return null;
     }
@@ -241,8 +244,6 @@ export class AttachmentsReader {
       end = this.#buffer.length - counter.count * 4;
       framed = true;
     }
-
-    const attachments = new Attachments();
 
     while (this.#buffer.length > end) {
       // An attachment group counter declares how much follows; a bare one does not, so it runs

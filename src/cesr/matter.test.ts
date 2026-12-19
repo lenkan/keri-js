@@ -68,6 +68,23 @@ describe(basename(import.meta.url), () => {
     });
   });
 
+  describe("parse", () => {
+    const key = encodeText(Matter.crypto.ed25519(new Uint8Array(32)));
+
+    test("should parse a value that spans the whole input", () => {
+      assert.strictEqual(Matter.parse(key).code, Matter.Code.Ed25519);
+    });
+
+    test("should throw on anything after the value", () => {
+      assert.throws(() => Matter.parse(`${key}!!garbage`), /Expected 44 characters for code D, got 53/);
+      assert.throws(() => Matter.parse(key + key), /Expected 44 characters for code D, got 88/);
+    });
+
+    test("should throw on a truncated value", () => {
+      assert.throws(() => Matter.parse(key.slice(0, -1)), /Could not parse frame from input/);
+    });
+  });
+
   describe("encode tags", () => {
     test("should encode single character tag", () => {
       const matter = Matter.primitive.tag("a");
@@ -312,6 +329,13 @@ describe(basename(import.meta.url), () => {
       }
 
       assert.strictEqual(current.toISOString(), original.toISOString());
+    });
+
+    test("should use the UTC year when the local year differs", () => {
+      const date = new Date("2025-01-01T00:30:00.000Z");
+      date.getFullYear = () => 2024;
+
+      assert.strictEqual(encodeText(Matter.primitive.date(date)), "1AAG2025-01-01T00c30c00d000000p00c00");
     });
 
     test("should handle leap year date", () => {

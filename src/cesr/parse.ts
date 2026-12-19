@@ -1,7 +1,6 @@
 import { concat } from "./array-utils.ts";
 import type { Attachments } from "./attachments.ts";
 import { AttachmentsReader } from "./attachments-reader.ts";
-import { CountCode_10, CountCode_20 } from "./codes.ts";
 import { Counter } from "./counter.ts";
 import { resolveQuadletCount } from "./frame.ts";
 import { Genus } from "./genus.ts";
@@ -100,35 +99,15 @@ export async function* parse(input: ParseInput, options?: ParseOptions): AsyncIt
           break;
         }
 
-        const counter = Counter.parse(buffer);
+        const reader = new AttachmentsReader(buffer, { version: genus.major });
+        const result = reader.readAttachments(attachments ?? undefined);
 
-        if (
-          (genus.major === 1 && counter.code === CountCode_10.AttachmentGroup) ||
-          (genus.major === 2 && counter.code === CountCode_20.AttachmentGroup)
-        ) {
-          if (buffer.length < counter.code.length + counter.count * 4) {
-            // Not enough data to read the whole attachment group
-            break;
-          }
-
-          const reader = new AttachmentsReader(buffer, { version: genus.major });
-          attachments = reader.readAttachments();
-
-          if (!attachments) {
-            break;
-          }
-
-          buffer = buffer.slice(reader.bytesRead);
-        } else {
-          const reader = new AttachmentsReader(buffer, { version: genus.major });
-          attachments = reader.readAttachments();
-
-          if (!attachments) {
-            break;
-          }
-
-          buffer = buffer.slice(reader.bytesRead);
+        if (!result) {
+          break;
         }
+
+        attachments = result;
+        buffer = buffer.slice(reader.bytesRead);
       } else {
         throw new Error(`Unexpected start byte: ${start}`);
       }

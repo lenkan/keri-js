@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
-import { generateKeyPair } from "./keys.ts";
+import { encodeText, Matter } from "../cesr/main.ts";
+import { generateKeyPair, isTransferable } from "./keys.ts";
 
 describe(basename(import.meta.url), () => {
   test("should return a key pair with privateKey, publicKey, and publicKeyDigest", () => {
@@ -48,6 +49,18 @@ describe(basename(import.meta.url), () => {
     const pair = generateKeyPair({ insecureSeed: "digest-test" });
     assert.equal(pair.publicKeyDigest[0], "E");
     assert.equal(pair.publicKeyDigest.length, 44);
+  });
+
+  test("should recognise every non-transferable key code", () => {
+    const { Ed25519N, ECDSA_256k1N, ECDSA_256r1N, Ed448N, Ed25519, ECDSA_256r1 } = Matter.Code;
+    const key = (code: string, size: number) => encodeText(Matter.from(code, new Uint8Array(size)));
+
+    assert.equal(isTransferable(key(Ed25519N, 32)), false);
+    assert.equal(isTransferable(key(ECDSA_256k1N, 33)), false);
+    assert.equal(isTransferable(key(ECDSA_256r1N, 33)), false);
+    assert.equal(isTransferable(key(Ed448N, 57)), false);
+    assert.equal(isTransferable(key(Ed25519, 32)), true);
+    assert.equal(isTransferable(key(ECDSA_256r1, 33)), true);
   });
 
   test("should combine seed and nonTransferable", () => {

@@ -38,6 +38,7 @@ export function isTransferable(key: string) {
   const raw = Matter.parse(key);
   switch (raw.code) {
     case Matter.Code.ECDSA_256k1N:
+    case Matter.Code.ECDSA_256r1N:
     case Matter.Code.Ed25519N:
     case Matter.Code.Ed448N:
       return false;
