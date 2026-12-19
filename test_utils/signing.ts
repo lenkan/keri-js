@@ -1,21 +1,15 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
-import { encodeText, Indexer, Matter } from "../src/cesr/main.ts";
+import { encodePrimitive } from "../src/cesr/internal.ts";
+import { indexedSignatures, signatures } from "../src/cesr/main.ts";
 import type { KeyPair } from "../src/keys/main.ts";
 
-/**
- * Signing helpers shared by the unit tests.
- *
- * `signEvent` is the API consumers should use, but most tests here build a KEL
- * inside a synchronous helper that needs the raw indexed signature. These
- * produce byte-identical output: `Indexer.convert` dispatches to the same
- * `ed25519_sig` constructor.
- */
+/** Signs without checking that the key is one of the event, so that a test can also build a wrong signature */
 export function signRaw(payload: Uint8Array, key: Uint8Array, index?: number): string {
-  const raw = ed25519.sign(payload, key);
+  const value = ed25519.sign(payload, key);
 
   return index === undefined
-    ? encodeText(Matter.crypto.ed25519_sig(raw))
-    : encodeText(Indexer.crypto.ed25519_sig(raw, index));
+    ? encodePrimitive(signatures, { code: "0B", value })
+    : encodePrimitive(indexedSignatures, { code: "A", value, index });
 }
 
 /** One indexed signature per key, indexed by position — the order the signing keys are listed in. */

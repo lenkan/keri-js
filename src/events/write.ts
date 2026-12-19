@@ -1,6 +1,21 @@
-import { decodeUtf8, Encoder, encodeUtf8, type Group, type GroupContent, VersionString, v1, v2 } from "../cesr/main.ts";
+import { concat, decodePrimitive } from "../cesr/internal.ts";
+import {
+  decodeUtf8,
+  digests,
+  Encoder,
+  encodeUtf8,
+  type Group,
+  type GroupContent,
+  indexedSignatures,
+  keys,
+  prefixes,
+  signatures,
+  VersionString,
+  v1,
+  v2,
+} from "../cesr/main.ts";
 import type { Signature } from "../keys/main.ts";
-import { aid, digest as digestCodec, fromHex, indexedSignature, key, path, signature } from "./codec.ts";
+import { fromHex, path } from "./codec.ts";
 import type { Endorsement, KeriMessage, SourceSeal } from "./message.ts";
 
 type V1 = typeof v1;
@@ -27,7 +42,7 @@ function controllerSignatures(signatures: readonly string[]): Group<V1, "Control
   return {
     type: "group",
     name: "ControllerIdxSigs",
-    items: signatures.map((sig) => ({ sig: indexedSignature.decode(sig) })),
+    items: signatures.map((sig) => ({ sig: decodePrimitive(indexedSignatures, sig) })),
   };
 }
 
@@ -39,17 +54,19 @@ function witnessSignatures(signatures: readonly string[]): Out[] {
     {
       type: "group",
       name: "WitnessIdxSigs",
-      items: signatures.map((sig) => ({ sig: indexedSignature.decode(sig) })),
+      items: signatures.map((sig) => ({ sig: decodePrimitive(indexedSignatures, sig) })),
     },
   ];
 }
 
 function sourceSeals(seals: readonly SourceSeal[]): Out[] {
   const triples = seals.flatMap(({ i, s, d }) =>
-    i === undefined ? [] : [{ prefix: aid.decode(i), snu: fromHex(s), digest: digestCodec.decode(d) }],
+    i === undefined
+      ? []
+      : [{ prefix: decodePrimitive(prefixes, i), snu: fromHex(s), digest: decodePrimitive(digests, d) }],
   );
   const couples = seals.flatMap(({ i, s, d }) =>
-    i === undefined ? [{ snu: fromHex(s), digest: digestCodec.decode(d) }] : [],
+    i === undefined ? [{ snu: fromHex(s), digest: decodePrimitive(digests, d) }] : [],
   );
 
   return [
@@ -67,8 +84,8 @@ function receiptCouples(couples: readonly Signature[]): Out[] {
       type: "group",
       name: "NonTransReceiptCouples",
       items: couples.map((couple) => ({
-        prefix: key.decode(couple.publicKey),
-        sig: signature.decode(couple.signature),
+        prefix: decodePrimitive(keys, couple.publicKey),
+        sig: decodePrimitive(signatures, couple.signature),
       })),
     },
   ];
@@ -79,16 +96,16 @@ function endorsementGroups(endorsements: readonly Endorsement[]): Out[] {
     establishment
       ? [
           {
-            prefix: aid.decode(i),
+            prefix: decodePrimitive(prefixes, i),
             snu: fromHex(establishment.s),
-            digest: digestCodec.decode(establishment.d),
+            digest: decodePrimitive(digests, establishment.d),
             sigs: controllerSignatures(signatures),
           },
         ]
       : [],
   );
   const latest = endorsements.flatMap(({ i, establishment, signatures }) =>
-    establishment ? [] : [{ prefix: aid.decode(i), sigs: controllerSignatures(signatures) }],
+    establishment ? [] : [{ prefix: decodePrimitive(prefixes, i), sigs: controllerSignatures(signatures) }],
   );
 
   return [
@@ -157,14 +174,5 @@ export function encodeAttachments(message: KeriMessage): string {
 }
 
 export function encode(messages: readonly KeriMessage[]): Uint8Array {
-  const chunks = messages.flatMap((message) => [message.raw, encodeUtf8(encodeAttachments(message))]);
-  const result = new Uint8Array(chunks.reduce((length, chunk) => length + chunk.length, 0));
-
-  let offset = 0;
-  for (const chunk of chunks) {
-    result.set(chunk, offset);
-    offset += chunk.length;
-  }
-
-  return result;
+  return concat(messages.flatMap((message) => [message.raw, encodeUtf8(encodeAttachments(message))]));
 }

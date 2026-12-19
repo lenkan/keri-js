@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
-import { Indexer, Matter } from "../cesr/main.ts";
+import { decodePrimitive } from "../cesr/internal.ts";
+import { indexedSignatures, signatures } from "../cesr/main.ts";
 import { generateKeyPair, verifySignature } from "../keys/main.ts";
 import { incept } from "./key-event.ts";
 import { applyReceipt, receipt } from "./receipt-event.ts";
@@ -66,7 +67,7 @@ describe(basename(import.meta.url), () => {
       const rct = receipt(event, { signers: [witnesses[1]], backers });
 
       assert.equal(rct.couples.length, 0);
-      assert.equal(Indexer.parse(rct.witnessSignatures[0]).index, 1);
+      assert.equal(decodePrimitive(indexedSignatures, rct.witnessSignatures[0]).index, 1);
     });
 
     test("should write a bare couple for a signer outside the backer set", () => {
@@ -123,8 +124,11 @@ describe(basename(import.meta.url), () => {
       const applied = applyReceipt(event, receipt(event, { signers: [witnesses[1]] }), backers);
 
       const [sig] = applied.witnessSignatures;
-      assert.equal(Indexer.parse(sig).index, 1);
-      assert.deepEqual(Indexer.parse(sig).raw, Matter.parse(witnesses[1].sign(event.raw)).raw);
+      assert.equal(decodePrimitive(indexedSignatures, sig).index, 1);
+      assert.deepEqual(
+        decodePrimitive(indexedSignatures, sig).value,
+        decodePrimitive(signatures, witnesses[1].sign(event.raw)).value,
+      );
     });
 
     test("should drop a couple from outside the backer set", () => {
@@ -143,7 +147,7 @@ describe(basename(import.meta.url), () => {
       const both = applyReceipt(first, receipt(event, { signers: [witnesses[1]] }), backers);
 
       assert.deepEqual(
-        both.witnessSignatures.map((sig) => Indexer.parse(sig).index),
+        both.witnessSignatures.map((sig) => decodePrimitive(indexedSignatures, sig).index),
         [0, 1],
       );
     });

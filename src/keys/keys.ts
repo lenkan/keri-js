@@ -1,5 +1,6 @@
 import { blake3 } from "@noble/hashes/blake3.js";
-import { Matter } from "../cesr/main.ts";
+import { decodePrimitive } from "../cesr/internal.ts";
+import { prefixes } from "../cesr/main.ts";
 import { nextKeyDigest } from "./digest.ts";
 import { ed25519Signer, type Signer } from "./signer.ts";
 
@@ -34,15 +35,9 @@ export function generateKeyPair(options?: GenerateKeyPairOptions): KeyPair {
   return { ...signer, privateKey, publicKeyDigest: nextKeyDigest(signer.publicKey) };
 }
 
-export function isTransferable(key: string) {
-  const raw = Matter.parse(key);
-  switch (raw.code) {
-    case Matter.Code.ECDSA_256k1N:
-    case Matter.Code.ECDSA_256r1N:
-    case Matter.Code.Ed25519N:
-    case Matter.Code.Ed448N:
-      return false;
-    default:
-      return true;
-  }
+/** The codes whose name ends with an `N` */
+const NON_TRANSFERABLE: ReadonlySet<string> = new Set(["B", "1AAA", "1AAC", "1AAI"]);
+
+export function isTransferable(prefix: string): boolean {
+  return !NON_TRANSFERABLE.has(decodePrimitive(prefixes, prefix).code);
 }

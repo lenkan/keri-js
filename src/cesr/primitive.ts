@@ -1,7 +1,7 @@
 import { prepad } from "./array-utils.ts";
 import { decodeBase64Int, decodeBase64Url, encodeBase64Int, encodeBase64Url } from "./base64.ts";
-import type { IndexedSignature, Primitive } from "./items.ts";
-import { findCode, getCode, softLength } from "./tables/resolve.ts";
+import type { IndexedSignature, Primitive, PrimitiveOf } from "./items.ts";
+import { getCode, readCode, softLength } from "./tables/resolve.ts";
 import type { Code, CodeTable, Format, SoftPart } from "./tables/table.ts";
 import { decodeUtf8, encodeUtf8 } from "./utf8.ts";
 
@@ -120,6 +120,7 @@ function encodeInt(value: number, chars: number): string {
   return encodeBase64Int(value, chars);
 }
 
+export function encodePrimitive<T extends CodeTable>(table: T, primitive: PrimitiveOf<T>): string;
 export function encodePrimitive(table: CodeTable, primitive: Primitive): string {
   const given = getCode(table, primitive.code);
   const isSoftText = given.soft?.text !== undefined;
@@ -169,9 +170,15 @@ export function encodePrimitive(table: CodeTable, primitive: Primitive): string 
   return prefix + encodeBase64Url(prepad(raw, pad + lead)).slice(pad);
 }
 
+/** Decodes a text that is exactly one primitive */
+export function decodePrimitive<T extends CodeTable>(table: T, text: string): PrimitiveOf<T>;
 export function decodePrimitive(table: CodeTable, text: string): Primitive | IndexedSignature {
-  const code = findCode(table, text) ?? "";
+  const code = readCode(table, text);
   const entry = getCode(table, code);
+  if (entry.size !== undefined && text.length !== entry.size) {
+    throw new Error(`Expected ${entry.size} characters for code ${code}, got ${text.length}`);
+  }
+
   const { lead = 0, soft = {} } = entry;
 
   const parts: Partial<Record<SoftPart, string>> = {};
@@ -206,7 +213,7 @@ export function decodePrimitive(table: CodeTable, text: string): Primitive | Ind
   }
 
   // Pad and lead bits that are not zero would be lost, and give one value several encodings.
-  if (encodePrimitive(table, primitive) !== text) {
+  if (encodePrimitive(table, primitive as PrimitiveOf<CodeTable>) !== text) {
     throw new Error(`Malformed value for code ${code}`);
   }
 

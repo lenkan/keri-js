@@ -48,4 +48,16 @@ describe(basename(import.meta.url), () => {
       },
     });
   });
+
+  test("should write a date with microseconds", () => {
+    const args = {
+      i: "EAK1H-RJM-mRzgNa7oNTv71FBvJERCHLunYI9ja9KW7w",
+      ri: "EEXV71avZSL6fKJnQky_oxHqRPlNYR3zNGD-OpJe0DJa",
+      s: "EBfdlu8R27Fbx-ehrqwImnK-8Cm79sqbAQ4MmvEAYqao",
+    };
+    const fromDate = createCredential({ ...args, a: { dt: new Date("2025-04-17T21:53:17.019Z"), name: "John Doe" } });
+    const fromText = createCredential({ ...args, a: { dt: "2025-04-17T21:53:17.019000+00:00", name: "John Doe" } });
+
+    assert.deepEqual(fromDate.body, fromText.body);
+  });
 });

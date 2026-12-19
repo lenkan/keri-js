@@ -1,4 +1,5 @@
-import { keys, Matter } from "../cesr/main.ts";
+import { decodePrimitive } from "../cesr/internal.ts";
+import { keys, prefixes } from "../cesr/main.ts";
 import {
   bodyOf,
   type KeyEventMessage,
@@ -273,7 +274,7 @@ function verifyInception(body: InceptEventBody | DipEventBody): void {
     throw new Error(`Inception event must have sequence number 0, got ${body.s}`);
   }
 
-  if (body.t === "dip" || !Object.hasOwn(keys.codes, Matter.parse(body.i).code)) {
+  if (body.t === "dip" || !Object.hasOwn(keys.codes, decodePrimitive(prefixes, body.i).code)) {
     verifySaid(body, ["d", "i"]);
     return;
   }

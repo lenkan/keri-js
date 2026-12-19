@@ -149,7 +149,7 @@ describe(basename(import.meta.url), () => {
 
     test("should decode binary groups between text", () => {
       const binary = decodeBase64Url(`-AAB${SIG0}-GAB${SEAL}`);
-      const bytes = concat(concat(encodeUtf8(LEGACY), binary), encodeUtf8(`${LEGACY}-AAB${SIG1}`));
+      const bytes = concat([encodeUtf8(LEGACY), binary, encodeUtf8(`${LEGACY}-AAB${SIG1}`)]);
       const expected = decode(`${LEGACY}-AAB${SIG0}-GAB${SEAL}${LEGACY}-AAB${SIG1}`);
 
       for (let cut = 0; cut <= bytes.length; cut++) {

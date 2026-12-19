@@ -3,7 +3,8 @@ import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { signRaw } from "../../test_utils/signing.ts";
-import { decodeUtf8, Matter } from "../cesr/main.ts";
+import { decodePrimitive } from "../cesr/internal.ts";
+import { decodeUtf8, keys, signatures } from "../cesr/main.ts";
 import {
   encodeAttachments,
   generateKeyPair,
@@ -206,9 +207,9 @@ describe(basename(import.meta.url), () => {
       assert.strictEqual(couples.length, 1);
 
       const couple = couples[0];
-      const sigMatter = Matter.parse(couple.signature);
-      const keyMatter = Matter.parse(couple.publicKey);
-      assert(ed25519.verify(sigMatter.raw, context.icp.raw, keyMatter.raw));
+      const sig = decodePrimitive(signatures, couple.signature);
+      const key = decodePrimitive(keys, couple.publicKey);
+      assert(ed25519.verify(sig.value, context.icp.raw, key.value));
     });
 
     test("should respond on oobi request for the new identifier", async () => {

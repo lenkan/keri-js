@@ -264,7 +264,7 @@ describe(basename(import.meta.url), () => {
       const notDate = messageWith(icp, { firstSeen: { fn: "0", dt: "yesterday" } });
 
       assert.throws(() => encodeAttachments(nonsense));
-      assert.throws(() => encodeAttachments(notIndexed), /Expected indexedSignature|Unexpected/);
+      assert.throws(() => encodeAttachments(notIndexed), /Expected 156 characters for code 0B, got 88/);
       assert.throws(() => encodeAttachments(notHex), /Expected a hex number/);
       assert.throws(() => encodeAttachments(notDigest), /Expected digest, got D/);
       assert.throws(() => encodeAttachments(notDate), /Expected a date/);

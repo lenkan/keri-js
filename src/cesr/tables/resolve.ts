@@ -9,9 +9,13 @@ export function softLength({ soft = {} }: Code): number {
   return Object.values<number>(soft).reduce((total, chars) => total + chars, 0);
 }
 
-/** Finds the code at the start of a text. The first character determines the length, so only one can match. */
-export function findCode(table: CodeTable, text: string): string | undefined {
-  return [1, 2, 4].map((length) => text.slice(0, length)).find((code) => Object.hasOwn(table.codes, code));
+/** Reads the code at the start of a text. The first character determines the length, so only one can match. */
+export function readCode(table: CodeTable, text: string): string {
+  const code = [1, 2, 4].map((length) => text.slice(0, length)).find((code) => Object.hasOwn(table.codes, code));
+  if (code === undefined) {
+    throw new Error(`Expected ${table.name}, got ${text.slice(0, 4)}`);
+  }
+  return code;
 }
 
 export function getCode(table: CodeTable, code: string): Code {

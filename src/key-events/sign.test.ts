@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
-import { Indexer } from "../cesr/main.ts";
+import { decodePrimitive } from "../cesr/internal.ts";
+import { indexedSignatures } from "../cesr/main.ts";
 import { generateKeyPair, type KeyPair, verifyThreshold } from "../keys/main.ts";
 import { incept, interact } from "./key-event.ts";
 import { KeyEventLog } from "./log.ts";
@@ -67,7 +68,7 @@ describe(basename(import.meta.url), () => {
         { signers: [key1] },
       );
 
-      assert.equal(Indexer.parse(event.signatures[0]).index, 1);
+      assert.equal(decodePrimitive(indexedSignatures, event.signatures[0]).index, 1);
       const result = verifyThreshold(event.raw, {
         keys: [key0.publicKey, key1.publicKey],
         sigs: event.signatures,

@@ -1,3 +1,4 @@
+import { concat } from "./array-utils.ts";
 import { decodeBase64Url, encodeBase64Int, encodeBase64Url } from "./base64.ts";
 import type {
   AnyContent,
@@ -8,7 +9,6 @@ import type {
   Domain,
   GenusVersion,
   Item,
-  Primitive,
   PrimitiveOf,
 } from "./items.ts";
 import { encodePrimitive } from "./primitive.ts";
@@ -26,7 +26,7 @@ function writeGenus(table: Table, { genus, major, minor }: Omit<GenusVersion, "t
   return `${table.genusPrefix[0]}${genus}${encodeBase64Int(major, 1)}${encodeBase64Int(minor, 2)}`;
 }
 
-function writePrimitive(table: CodeTable, primitive: Primitive): string {
+function writePrimitive(table: CodeTable, primitive: PrimitiveOf<CodeTable>): string {
   try {
     return encodePrimitive(table, primitive);
   } catch (error) {
@@ -56,7 +56,7 @@ function writeField(table: Table, field: Field, value: AnyValue | undefined, isF
     throw new Error(`Missing field ${field.name}`);
   }
   if ("table" in field) {
-    return writePrimitive(field.table, value as Primitive);
+    return writePrimitive(field.table, value as PrimitiveOf<CodeTable>);
   }
   if (field.group === "*") {
     return (value as AnyContent[])
@@ -122,16 +122,6 @@ function writeBody(table: Table, { version, raw }: Body): Uint8Array {
   return raw;
 }
 
-function concat(chunks: Uint8Array[]): Uint8Array {
-  const result = new Uint8Array(chunks.reduce((total, chunk) => total + chunk.length, 0));
-  let offset = 0;
-  for (const chunk of chunks) {
-    result.set(chunk, offset);
-    offset += chunk.length;
-  }
-  return result;
-}
-
 export interface EncoderOptions<T extends Table, K> {
   /** Defaults to v1. */
   table?: T;
@@ -168,7 +158,7 @@ export class Encoder<const T extends Table = typeof v1, K extends CodeTable | un
   encode(values: readonly Encodable<T, K>[]): Uint8Array {
     if (this.#type) {
       const type = this.#type;
-      const primitives = values as readonly Primitive[];
+      const primitives = values as readonly PrimitiveOf<CodeTable>[];
       return this.#toBytes(primitives.map((value) => writePrimitive(type, value)).join(""));
     }
 

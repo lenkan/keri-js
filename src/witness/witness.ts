@@ -1,4 +1,4 @@
-import { encodeText, Indexer, Matter } from "../cesr/main.ts";
+import { indexSignatures } from "../keys/main.ts";
 import {
   type ExchangeEventBody,
   ed25519Signer,
@@ -256,7 +256,7 @@ export class Witness {
       if (at === -1) {
         return [];
       }
-      const sig = encodeText(Indexer.convert(Matter.parse(couple.signature), at));
+      const [sig] = indexSignatures([couple], kel.state.backers);
       return [this.#storage.addWitnessSignature(body.i, storedEvent.body.s, body.d, at, sig)];
     });
 

@@ -15,7 +15,7 @@ import { decodePrimitive } from "./primitive.ts";
 import { Source } from "./source.ts";
 import { v1 } from "./tables/keri-acdc-v1.ts";
 import { v2 } from "./tables/keri-acdc-v2.ts";
-import { countsOnlyQuadlets, findCode, getCode, softLength } from "./tables/resolve.ts";
+import { countsOnlyQuadlets, getCode, readCode, softLength } from "./tables/resolve.ts";
 import type { CodeTable, Field, Table } from "./tables/table.ts";
 import { decodeUtf8, encodeUtf8 } from "./utf8.ts";
 import { VersionString } from "./version-string.ts";
@@ -68,13 +68,7 @@ function findTable(tables: readonly Table[], genus: string, major: number): Tabl
 }
 
 function* readPrimitive(context: Context, table: CodeTable): Reader<Primitive | IndexedSignature> {
-  const start = yield* peekText(context, 4);
-  const code = findCode(table, start);
-
-  if (code === undefined) {
-    throw new Error(`Expected ${table.name}, got ${start}`);
-  }
-
+  const code = readCode(table, yield* peekText(context, 4));
   const entry = getCode(table, code);
   let { size } = entry;
   if (size === undefined) {

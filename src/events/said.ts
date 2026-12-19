@@ -1,17 +1,9 @@
 import { blake3 } from "@noble/hashes/blake3.js";
-import { encodeText, Matter } from "../cesr/main.ts";
+import { encodePrimitive } from "../cesr/internal.ts";
+import { digests, encodeUtf8 } from "../cesr/main.ts";
 
 function calculateSaid(event: Record<string, unknown>): string {
-  const digest = encodeText(
-    new Matter({
-      code: Matter.Code.Blake3_256,
-      raw: blake3
-        .create({ dkLen: 32 })
-        .update(new TextEncoder().encode(JSON.stringify(event)))
-        .digest(),
-    }),
-  );
-  return digest;
+  return encodePrimitive(digests, { code: "E", value: blake3(encodeUtf8(JSON.stringify(event)), { dkLen: 32 }) });
 }
 
 export interface SaidArgs {

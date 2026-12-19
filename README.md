@@ -201,14 +201,18 @@ const iss = Registry.issue({ i: acdc.body.d, ri: vcp.body.i });
 ### CESR primitives and streams
 
 ```ts
-import { encodeText, Matter, parse } from "keri/cesr";
+import { Decoder, decodeUtf8, digests, Encoder } from "keri/cesr";
 
-for await (const message of parse(stream)) {
-  console.log(message.body.t, message.attachments.ControllerIdxSigs);
+const decoder = new Decoder();
+for await (const chunk of stream) {
+  for (const item of decoder.decode(chunk, { stream: true })) {
+    console.log(item.type); // "body", "group", …
+  }
 }
+decoder.decode(); // throws if the stream was cut off
 
-const digest = Matter.crypto.blake3_256(bytes);
-const qb64 = encodeText(digest);
+const encoder = new Encoder({ type: digests });
+const qb64 = decodeUtf8(encoder.encode([{ code: "E", value: blake3(bytes) }]));
 ```
 
 Base64url and UTF-8 helpers come from the same place:
@@ -255,11 +259,11 @@ one, over Deno KV.
 
 Three.
 
-| Import         | Contents                                                                                                                           |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `keri`         | the four namespaces, `KeyEventLog`, signing and endorsement, keys, verification, `Message`                                         |
-| `keri/cesr`    | the byte layer: `Encoder`, `Decoder`, `Matter`, `Indexer`, `Counter`, `Attachments`, `parse`, `VersionString`, base64url and UTF-8 |
-| `keri/witness` | `Witness`, the `Store` port and `MemoryStore`                                                                                      |
+| Import         | Contents                                                                                    |
+| -------------- | ------------------------------------------------------------------------------------------- |
+| `keri`         | the four namespaces, `KeyEventLog`, signing and endorsement, keys, verification, `Message`  |
+| `keri/cesr`    | the byte layer: `Encoder`, `Decoder`, the code tables, `VersionString`, base64url and UTF-8 |
+| `keri/witness` | `Witness`, the `Store` port and `MemoryStore`                                               |
 
 `Message` is the one name in both of the first two, because every constructor returns one. There is
 no per-protocol subpath: `keri/key-events` would hand out `incept` with the namespace stripped off,
@@ -282,9 +286,8 @@ npm run test:deno       # The same suite on Deno, straight off src
 `test:deno` runs with `--allow-read` and nothing else. The only reads are fixture files; if a
 change makes the library touch the network, the environment or the filesystem, that job fails.
 
-`src/cesr/codes.ts` is generated from KERIpy's code tables, `fixtures/cesr_test_vectors.json` from
-its primitives, `fixtures/events/` from its event constructors and `fixtures/credentials/` from its
-registry and ACDC constructors. The last two need a `.venv` with KERIpy from `requirements.txt`:
+`fixtures/cesr_test_vectors.json` is generated from KERIpy's primitives, `fixtures/events/` from its
+event constructors and `fixtures/credentials/` from its registry and ACDC constructors. The last two need a `.venv` with KERIpy from `requirements.txt`:
 
 ```sh
 python -m venv .venv && .venv/bin/pip install -r requirements.txt
@@ -292,9 +295,8 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python scripts/generate-credential-vectors.py fixtures/credentials
 ```
 
-Do **not** regenerate `codes.ts` or `cesr_test_vectors.json` (`generate-codec.py` and
-`generate-test-vector.py`) with that KERIpy. Both came from a 2.x development release, whose tables
-differ, so 1.3.6 would replace them with older ones.
+Do **not** regenerate `cesr_test_vectors.json` (`generate-test-vector.py`) with that KERIpy. It came
+from a 2.x development release, whose tables differ, so 1.3.6 would replace it with older ones.
 
 The CESR tables in `src/cesr/tables/` are written by hand: v1 from KERIpy 1.x, v2 from the CESR spec.
 

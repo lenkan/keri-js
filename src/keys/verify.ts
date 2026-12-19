@@ -1,11 +1,13 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
-import { Indexer, Matter } from "../cesr/main.ts";
+import { decodePrimitive } from "../cesr/internal.ts";
+import { indexedSignatures, keys as keyCodes, type Primitive, signatures } from "../cesr/main.ts";
 import { parseThreshold, type Threshold } from "./threshold.ts";
 
 export interface VerifyOptions {
   threshold: Threshold;
   keys: readonly string[];
-  sigs: readonly string[]; // Indexer-encoded; sig.index identifies which key it signs for
+  /** Indexed signatures, whose index says which key they are of */
+  sigs: readonly string[];
 }
 
 export type VerifyResult =
@@ -18,11 +20,11 @@ export type VerifyResult =
       error: string;
     };
 
-function verifyRaw(payload: Uint8Array, key: Matter, sig: Uint8Array): boolean {
+function verifyRaw(payload: Uint8Array, key: Primitive<Uint8Array>, sig: Uint8Array): boolean {
   switch (key.code) {
-    case Matter.Code.Ed25519:
-    case Matter.Code.Ed25519N:
-      return ed25519.verify(sig, payload, key.raw);
+    case "B":
+    case "D":
+      return ed25519.verify(sig, payload, key.value);
     default:
       throw new Error(`Unsupported key code: ${key.code}`);
   }
@@ -36,9 +38,9 @@ function verifyRaw(payload: Uint8Array, key: Matter, sig: Uint8Array): boolean {
  */
 export function verifySignature(payload: Uint8Array, publicKey: string, signature: string): VerifyResult {
   try {
-    const key = Matter.parse(publicKey);
-    const sig = Matter.parse(signature);
-    return verifyRaw(payload, key, sig.raw) ? { ok: true } : { ok: false, error: "Invalid signature" };
+    const key = decodePrimitive(keyCodes, publicKey);
+    const sig = decodePrimitive(signatures, signature);
+    return verifyRaw(payload, key, sig.value) ? { ok: true } : { ok: false, error: "Invalid signature" };
   } catch (error) {
     // Covers both a malformed primitive and verifyRaw's unsupported-code throw.
     return { ok: false, error: error instanceof Error ? error.message : String(error) };
@@ -46,8 +48,8 @@ export function verifySignature(payload: Uint8Array, publicKey: string, signatur
 }
 
 export function verifyThreshold(payload: Uint8Array, options: VerifyOptions): VerifyResult {
-  const keys = options.keys.map((key) => Matter.parse(key));
-  const sigs = options.sigs.map((sig) => Indexer.parse(sig));
+  const keys = options.keys.map((key) => decodePrimitive(keyCodes, key));
+  const sigs = options.sigs.map((sig) => decodePrimitive(indexedSignatures, sig));
   const threshold = parseThreshold(options.threshold, options.keys.length);
 
   let sum = 0;
@@ -58,7 +60,7 @@ export function verifyThreshold(payload: Uint8Array, options: VerifyOptions): Ve
       continue;
     }
 
-    if (!verifyRaw(payload, keys[idx], sig.raw)) {
+    if (!verifyRaw(payload, keys[idx], sig.value)) {
       return { ok: false, error: `Invalid signature for key at index ${idx}` };
     }
 
@@ -84,13 +86,13 @@ export function verifyThresholdOrThrow(payload: Uint8Array, options: VerifyOptio
  * but does NOT check that the threshold is met.
  */
 export function verifySignatures(payload: Uint8Array, options: VerifyOptions): VerifyResult {
-  const keys = options.keys.map((key) => Matter.parse(key));
-  const sigs = options.sigs.map((sig) => Indexer.parse(sig));
+  const keys = options.keys.map((key) => decodePrimitive(keyCodes, key));
+  const sigs = options.sigs.map((sig) => decodePrimitive(indexedSignatures, sig));
 
   for (let idx = 0; idx < keys.length; idx++) {
     const sig = sigs.find((s) => s.index === idx);
     if (!sig) continue;
-    if (!verifyRaw(payload, keys[idx], sig.raw)) {
+    if (!verifyRaw(payload, keys[idx], sig.value)) {
       return { ok: false, error: `Invalid signature for key at index ${idx}` };
     }
   }

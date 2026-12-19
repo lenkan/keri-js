@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
-import { CountCode_10, CountCode_20, IndexCode, IndexTableInit, MatterCode, MatterTableInit } from "../codes.ts";
 import { indexedSignatures } from "./indexed-signatures.ts";
 import { v1 } from "./keri-acdc-v1.ts";
 import { v2 } from "./keri-acdc-v2.ts";
@@ -153,19 +152,8 @@ function currentOnlyCodes(table: CodeTable): string[] {
   return Object.keys(table.codes).filter((code) => table.codes[code].currentOnly);
 }
 
-function letters(table: Table): Record<string, string> {
-  return Object.fromEntries(Object.entries(table.groups).map(([name, group]) => [name, group.code]));
-}
-
 /** Differences are listed as `code: ours -> theirs`, with sizes as `hs/ss/xs/os/fs/ls` */
 describe(basename(import.meta.url), () => {
-  test("should hold the same codes as codes.ts", () => {
-    assert.deepEqual(diffCodes(ALL, { codes: MatterCode, sizes: MatterTableInit }), []);
-    assert.deepEqual(diffCodes(indexedSignatures, { codes: IndexCode, sizes: IndexTableInit }), []);
-    assert.deepEqual(letters(v2), CountCode_20);
-    assert.partialDeepStrictEqual(CountCode_10, letters(v1));
-  });
-
   // Its v2 table is incompatible with the spec, so only v1 is compared.
   describe("KERIpy 1.3.6", () => {
     test("should have the known differences in v1 groups", async () => {

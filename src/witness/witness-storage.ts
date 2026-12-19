@@ -1,4 +1,5 @@
-import { decodeUtf8, Indexer } from "../cesr/main.ts";
+import { decodePrimitive } from "../cesr/internal.ts";
+import { decodeUtf8, indexedSignatures } from "../cesr/main.ts";
 import {
   encode,
   formatDate,
@@ -175,7 +176,7 @@ export class WitnessStorage {
    * would let a later partial set overwrite a different signer's signature.
    */
   #putSignatures(prefix: string, sigs: readonly string[]): Promise<void>[] {
-    return sigs.map((sig) => this.#store.put(`${prefix}:${index(Indexer.parse(sig).index)}`, sig));
+    return sigs.map((sig) => this.#store.put(`${prefix}:${index(decodePrimitive(indexedSignatures, sig).index)}`, sig));
   }
 
   /**

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
-import { Matter } from "../cesr/main.ts";
+import { decodePrimitive } from "../cesr/internal.ts";
+import { salts } from "../cesr/main.ts";
 import { incept } from "./registry-event.ts";
 
 describe(basename(import.meta.url), () => {
@@ -34,8 +35,8 @@ describe(basename(import.meta.url), () => {
       ii: "EGpWO66krJQ5KqdGbB35e_V_vF0BfHR8APf__IkZEkI3",
     });
 
-    const salt = Matter.parse(event.body.n);
+    const salt = decodePrimitive(salts, event.body.n);
 
-    assert.strictEqual(salt.code, Matter.Code.Salt_128);
+    assert.strictEqual(salt.code, "0A");
   });
 });

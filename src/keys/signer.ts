@@ -1,5 +1,6 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
-import { encodeText, Indexer, Matter } from "../cesr/main.ts";
+import { decodePrimitive, encodePrimitive } from "../cesr/internal.ts";
+import { indexedSignatures, keys, signatures } from "../cesr/main.ts";
 
 /**
  * Produces signatures for one key.
@@ -29,12 +30,12 @@ export interface Ed25519SignerOptions {
 }
 
 export function ed25519Signer(privateKey: Uint8Array, options?: Ed25519SignerOptions): Signer {
-  const code = options?.nonTransferable ? Matter.Code.Ed25519N : Matter.Code.Ed25519;
+  const code = options?.nonTransferable ? "B" : "D";
 
   return {
-    publicKey: encodeText(new Matter({ code, raw: ed25519.getPublicKey(privateKey) })),
+    publicKey: encodePrimitive(keys, { code, value: ed25519.getPublicKey(privateKey) }),
     sign(payload: Uint8Array): string {
-      return encodeText(Matter.crypto.ed25519_sig(ed25519.sign(payload, privateKey)));
+      return encodePrimitive(signatures, { code: "0B", value: ed25519.sign(payload, privateKey) });
     },
   };
 }
@@ -64,6 +65,25 @@ export function collectSignatures(message: { readonly raw: Uint8Array }, options
   ];
 }
 
+/** The indexed codes of each signature code, for an index of one character and for a larger one */
+const INDEXED_CODES = {
+  "0B": ["A", "2A"],
+  "0C": ["C", "2C"],
+  "0I": ["E", "2E"],
+  "1AAE": ["0B", "3B"],
+} as const;
+
+const MAX_SMALL_INDEX = 63;
+
+function indexSignature(signature: string, index: number): string {
+  const { code, value } = decodePrimitive(signatures, signature);
+  const [small, large] = INDEXED_CODES[code];
+  const indexed = index > MAX_SMALL_INDEX ? large : small;
+  const { currentOnly } = indexedSignatures.codes[indexed];
+
+  return encodePrimitive(indexedSignatures, { code: indexed, value, index, ondex: currentOnly ? undefined : index });
+}
+
 /**
  * Index each signature by where its key sits in `keys` — the position
  * `verifyThreshold` resolves it back from. Argument order carries no meaning,
@@ -76,7 +96,7 @@ export function indexSignatures(signatures: Signature[], keys: string[]): string
       throw new Error(`Key ${publicKey} is not one of the signing keys: ${keys.join(", ")}`);
     }
 
-    return encodeText(Indexer.convert(Matter.parse(signature), idx));
+    return indexSignature(signature, idx);
   });
 }
 

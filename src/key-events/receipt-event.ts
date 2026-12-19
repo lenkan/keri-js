@@ -1,4 +1,5 @@
-import { encodeText, Indexer, Matter } from "../cesr/main.ts";
+import { decodePrimitive } from "../cesr/internal.ts";
+import { indexedSignatures } from "../cesr/main.ts";
 import {
   bodyOf,
   DUMMY_VERSION,
@@ -8,7 +9,14 @@ import {
   type ReceiptMessage,
   receiptMessage,
 } from "../events/main.ts";
-import { collectSignatures, isTransferable, type Signature, type Signer, unique } from "../keys/main.ts";
+import {
+  collectSignatures,
+  indexSignatures,
+  isTransferable,
+  type Signature,
+  type Signer,
+  unique,
+} from "../keys/main.ts";
 
 export type { ReceiptEventBody };
 
@@ -48,23 +56,25 @@ export function receipt(event: KeyEventMessage, args?: ReceiptArgs): ReceiptMess
   }
 
   const backers = args.backers ?? [];
-  const witnessSignatures: string[] = [];
-  const couples: Signature[] = [];
-
-  for (const { publicKey, signature } of collectSignatures(event, args)) {
-    if (isTransferable(publicKey)) {
-      throw new Error(`${publicKey} is transferable, so it cannot receipt on its own — use sign() instead`);
-    }
-
-    const index = backers.indexOf(publicKey);
-    if (index === -1) {
-      couples.push({ publicKey, signature });
-    } else {
-      witnessSignatures.push(encodeText(Indexer.convert(Matter.parse(signature), index)));
-    }
+  const signatures = collectSignatures(event, args);
+  const transferable = signatures.find(({ publicKey }) => isTransferable(publicKey));
+  if (transferable) {
+    throw new Error(`${transferable.publicKey} is transferable, so it cannot receipt on its own — use sign() instead`);
   }
 
-  return { ...message, witnessSignatures, couples };
+  return {
+    ...message,
+    witnessSignatures: signaturesOf(backers, signatures),
+    couples: signatures.filter(({ publicKey }) => !backers.includes(publicKey)),
+  };
+}
+
+/** The signatures made by one of `backers`, indexed by its position */
+function signaturesOf(backers: string[], signatures: readonly Signature[]): string[] {
+  return indexSignatures(
+    signatures.filter(({ publicKey }) => backers.includes(publicKey)),
+    backers,
+  );
 }
 
 /**
@@ -86,23 +96,16 @@ export function applyReceipt<M extends KeyEventMessage>(event: M, receipt: Recei
     throw new Error(`Receipt is for ${bodyOf(receipt).d}, not ${d}`);
   }
 
-  const wigs = [...event.witnessSignatures];
-
   for (const sig of receipt.witnessSignatures) {
-    const { index } = Indexer.parse(sig);
+    const { index } = decodePrimitive(indexedSignatures, sig);
     if (index >= backers.length) {
       throw new Error(`Receipt signature is indexed ${index}, past the ${backers.length} backers of ${d}`);
     }
-
-    wigs.push(sig);
   }
 
-  for (const couple of receipt.couples) {
-    const index = backers.indexOf(couple.publicKey);
-    if (index !== -1) {
-      wigs.push(encodeText(Indexer.convert(Matter.parse(couple.signature), index)));
-    }
-  }
-
-  return { ...event, witnessSignatures: unique(wigs) };
+  const couples = signaturesOf(backers, receipt.couples);
+  return {
+    ...event,
+    witnessSignatures: unique([...event.witnessSignatures, ...receipt.witnessSignatures, ...couples]),
+  };
 }

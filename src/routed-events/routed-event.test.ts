@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
-import { encodeText, Indexer } from "../cesr/main.ts";
+import { indexedSig } from "../../test_utils/samples.ts";
 import { parseAll } from "../events/main.ts";
 import { exchange, query, reply } from "./routed-event.ts";
 
@@ -58,7 +57,7 @@ describe(basename(import.meta.url), () => {
 
   test("should keep the embedded messages, with what they carry", () => {
     const sender = "EFAWQA1ktXrt5BFptVJrx6zKT8n6UIqU1XDP0tSB6yUS";
-    const sigs = [encodeText(Indexer.crypto.ed25519_sig(randomBytes(64), 0))];
+    const sigs = [indexedSig(0)];
     const embedded = { ...exchange({ sender, route: "/embedded" }), signatures: sigs };
 
     const event = exchange({ sender, route: "/fwd", embeds: { foo: embedded } });

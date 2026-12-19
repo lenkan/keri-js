@@ -1,4 +1,5 @@
-import { decodeUtf8, encodeText, Matter, VersionString } from "../cesr/main.ts";
+import { encodePrimitive } from "../cesr/internal.ts";
+import { decodeUtf8, salts, VersionString } from "../cesr/main.ts";
 import type { VerifyResult } from "../keys/main.ts";
 import { serialize } from "./message.ts";
 import { saidify } from "./said.ts";
@@ -23,7 +24,7 @@ export function timestamp(dt: Date | string | undefined): string {
 }
 
 export function randomNonce(): string {
-  return encodeText(Matter.from(Matter.Code.Salt_128, crypto.getRandomValues(new Uint8Array(16))));
+  return encodePrimitive(salts, { code: "0A", value: crypto.getRandomValues(new Uint8Array(16)) });
 }
 
 export interface EncodeEventArgs {

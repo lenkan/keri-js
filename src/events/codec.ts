@@ -1,42 +1,4 @@
-import {
-  type CodeTable,
-  Decoder,
-  decodeUtf8,
-  digests,
-  Encoder,
-  indexedSignatures,
-  keys,
-  type numbers,
-  type Primitive,
-  type PrimitiveOf,
-  type paths,
-  prefixes,
-  signatures,
-} from "../cesr/main.ts";
-
-function codec<T extends CodeTable>(type: T) {
-  const encoder = new Encoder({ type });
-  const decoder = new Decoder({ type });
-
-  return {
-    encode(value: PrimitiveOf<T>): string {
-      return decodeUtf8(encoder.encode([value as never]));
-    },
-    decode(text: string): PrimitiveOf<T> {
-      const values = decoder.decode(text);
-      if (values.length !== 1) {
-        throw new Error(`Expected one ${type.name}, got ${values.length}`);
-      }
-      return values[0] as PrimitiveOf<T>;
-    },
-  };
-}
-
-export const aid = codec(prefixes);
-export const key = codec(keys);
-export const digest = codec(digests);
-export const signature = codec(signatures);
-export const indexedSignature = codec(indexedSignatures);
+import type { numbers, Primitive, PrimitiveOf, paths } from "../cesr/main.ts";
 
 const HEX = /^[0-9a-f]+$/;
 

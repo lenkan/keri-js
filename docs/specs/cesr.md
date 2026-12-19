@@ -4,24 +4,18 @@
 
 **Upstream:** https://github.com/trustoverip/kswg-cesr-specification ([spec body](https://github.com/trustoverip/kswg-cesr-specification/blob/main/spec/spec-body.md))
 
-This codebase supports **both CESR v1 and v2**. KERI/ACDC events default to v1 (legacy version strings, `vcp`/`iss`/`rev` TEL types) but the parser, counter, and indexer accept either version. Pick the version per stream via the genus header (`-_AAABAA` = v1, `-_AAACAA` = v2).
+This codebase reads and writes **both CESR v1 and v2**. KERI/ACDC events default to v1. A stream selects the version with a genus code (`-_AAABAA` = v1, `-_AAACAA` = v2) or with the version string of a message; without either it is v1.
 
 ## 1. Where things live
 
 | Concern | File(s) |
 | --- | --- |
-| Code tables, types and groups (JSON, by hand) | `src/cesr/tables/` |
-| Table-driven `Encoder` and `Decoder` | `src/cesr/encoder.ts`, `src/cesr/decoder.ts`, `src/cesr/primitive.ts` |
-| Code table constants (auto-generated, being replaced by the tables) | `src/cesr/codes.ts` |
-| Primitive (matter) encode/decode | `src/cesr/matter.ts` |
-| Indexed signature encode/decode | `src/cesr/indexer.ts` |
-| Count code framing (v1 + v2 registries) | `src/cesr/counter.ts`, `src/cesr/frame.ts` |
-| Pad / lead-byte shifting | `src/cesr/shifting.ts` |
-| Stream parser (cold-start) | `src/cesr/parse.ts` |
-| Attachment groups | `src/cesr/attachments.ts`, `src/cesr/attachments-reader.ts`, `src/cesr/groups/` |
+| Code tables and groups | `src/cesr/tables/` |
+| Streams to and from structure | `src/cesr/decoder.ts`, `src/cesr/encoder.ts` |
+| One primitive to and from text | `src/cesr/primitive.ts` |
+| Types of the structure | `src/cesr/items.ts` |
 | Version string | `src/cesr/version-string.ts` |
-| Protocol genus/version | `src/cesr/genus.ts` |
-| Message framing | `src/cesr/message.ts` |
+| Messages and their attachments | `src/events/read.ts`, `src/events/write.ts` |
 
 ## 2. What CESR is
 
@@ -67,7 +61,7 @@ Min code length follows pad size: pad 0 → 4 chars, pad 1 → 1 char, pad 2 →
 | `0b110` | MGPK Map16 / Map32 | — |
 | `0b111` | CESR 'B' Count or Op Code | — |
 
-The actual parser (`src/cesr/parse.ts`) dispatches on the first T-domain character (`{`, `-`, `_`, …) rather than tritet bits, but the semantics are equivalent.
+`Decoder` (`src/cesr/decoder.ts`) reads v1 and v2 count codes in both domains, and JSON. It throws on the others.
 
 For JSON / CBOR / MGPK messages the `v` (version string) field carries protocol genus, version, and body length. For CESR groups, the count code declares the quadlet/triplet count.
 
@@ -90,13 +84,11 @@ Common groups for KERI/ACDC streams:
 | `-_AAABAA` | Genus header — KERI/ACDC v1 |
 | `-_AAACAA` | Genus header — KERI/ACDC v2 |
 
-`Counter.v1` and `Counter.v2` (`src/cesr/counter.ts`) hold the per-version code tables. Parser version is selectable via `parse(input, { version: 1 | 2 })`; default is v1.
-
-For attachment-specific count codes (controller signatures, witness receipts, seal source couples, pathed material, etc.) see `Counter.v1` / `Counter.v2` entries — they map directly onto the upstream Annex A tables.
+The codes of the attachment groups differ per version, see `keri-acdc-v1.ts` and `keri-acdc-v2.ts` in `src/cesr/tables/`.
 
 ## 6. Indexed codes (signatures)
 
-Signatures attach with an **index** identifying which key in `k` they signed for, optionally an **ondex** (other index) for prior key state.
+Signatures attach with an **index** identifying which key in `k` they signed for, and an **ondex** (other index), the position of the same key in the next keys `n` of the prior event. A code without ondex characters uses the index for both, unless it is for current keys only (`Crt`).
 
 | Selector | Index chars | Ondex chars | Code chars | Format |
 | :---: | :---: | :---: | :---: | --- |
@@ -159,8 +151,8 @@ KERIpy releases disagree on two things:
 
 ## 9. When to consult the upstream spec
 
-- Looking up a code not surfaced through `MatterTable` / `Counter` registries.
-- Implementing a new primitive (cipher, encrypter, salt, …) not yet in `matter.ts`.
+- Looking up a code that is not in `src/cesr/tables/`.
+- Reading a primitive that is only in the table `others`, such as a cipher.
 - Op codes (selector `_`) — reserved space, mostly unspecified.
 - Pad-size / lead-byte edge cases — the spec has worked examples.
 

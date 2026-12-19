@@ -1,16 +1,22 @@
+import { encodePrimitive } from "../cesr/internal.ts";
 import {
   type Body,
   Decoder,
   decodeUtf8,
+  digests,
   encodeUtf8,
   type GroupContent,
+  indexedSignatures,
+  keys,
+  prefixes,
+  signatures,
   VersionString,
   type v1,
   type v2,
 } from "../cesr/main.ts";
 import type { Signature } from "../keys/main.ts";
 import { isCredentialBody, isKeyEventBody, isReceiptBody, isRegistryBody, isRoutedBody } from "./body.ts";
-import { aid, digest, indexedSignature, key, signature, toHex } from "./codec.ts";
+import { toHex } from "./codec.ts";
 import type { Endorsement, KeriMessage, SourceSeal } from "./message.ts";
 import { serialize } from "./message.ts";
 
@@ -60,42 +66,47 @@ function readAttachments(content: readonly Content[]): Attachments {
 
     switch (group.name) {
       case "ControllerIdxSigs":
-        result.signatures.push(...group.items.map((item) => indexedSignature.encode(item.sig)));
+        result.signatures.push(...group.items.map((item) => encodePrimitive(indexedSignatures, item.sig)));
         break;
       case "WitnessIdxSigs":
-        result.witnessSignatures.push(...group.items.map((item) => indexedSignature.encode(item.sig)));
+        result.witnessSignatures.push(...group.items.map((item) => encodePrimitive(indexedSignatures, item.sig)));
         break;
       case "NonTransReceiptCouples":
         result.couples.push(
-          ...group.items.map((item) => ({ publicKey: key.encode(item.prefix), signature: signature.encode(item.sig) })),
+          ...group.items.map((item) => ({
+            publicKey: encodePrimitive(keys, item.prefix),
+            signature: encodePrimitive(signatures, item.sig),
+          })),
         );
         break;
       case "SealSourceCouples":
-        result.sourceSeals.push(...group.items.map((item) => ({ s: toHex(item.snu), d: digest.encode(item.digest) })));
+        result.sourceSeals.push(
+          ...group.items.map((item) => ({ s: toHex(item.snu), d: encodePrimitive(digests, item.digest) })),
+        );
         break;
       case "SealSourceTriples":
         result.sourceSeals.push(
           ...group.items.map((item) => ({
-            i: aid.encode(item.prefix),
+            i: encodePrimitive(prefixes, item.prefix),
             s: toHex(item.snu),
-            d: digest.encode(item.digest),
+            d: encodePrimitive(digests, item.digest),
           })),
         );
         break;
       case "TransIdxSigGroups":
         result.endorsements.push(
           ...group.items.map((item) => ({
-            i: aid.encode(item.prefix),
-            establishment: { s: toHex(item.snu), d: digest.encode(item.digest) },
-            signatures: item.sigs.items.map((sig) => indexedSignature.encode(sig.sig)),
+            i: encodePrimitive(prefixes, item.prefix),
+            establishment: { s: toHex(item.snu), d: encodePrimitive(digests, item.digest) },
+            signatures: item.sigs.items.map((sig) => encodePrimitive(indexedSignatures, sig.sig)),
           })),
         );
         break;
       case "TransLastIdxSigGroups":
         result.endorsements.push(
           ...group.items.map((item) => ({
-            i: aid.encode(item.prefix),
-            signatures: item.sigs.items.map((sig) => indexedSignature.encode(sig.sig)),
+            i: encodePrimitive(prefixes, item.prefix),
+            signatures: item.sigs.items.map((sig) => encodePrimitive(indexedSignatures, sig.sig)),
           })),
         );
         break;
