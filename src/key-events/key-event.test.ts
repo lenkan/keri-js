@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { signWith as sign } from "../../test_utils/signing.ts";
+import { create as createCredential } from "../credentials/main.ts";
 import { generateKeyPair, type KeyPair } from "../keys/main.ts";
 import { issue, incept as registryIncept } from "../registries/main.ts";
 import {
@@ -621,6 +622,16 @@ describe(basename(import.meta.url), () => {
 
       assert.deepEqual(anchored.sourceSeals, [{ s: anchoring.body.s, d: anchoring.body.d }]);
       assert.deepEqual(event.sourceSeals, []);
+    });
+
+    test("should attach a source triple naming the issuance event to a credential", () => {
+      const acdc = createCredential({ i: "EIssuer", ri: "ERegistry", s: "ESchema", a: {} });
+      const iss = issue({ i: acdc.body.d, ri: "ERegistry" });
+
+      const proven = attachSourceSeal(acdc, iss);
+
+      assert.deepEqual(proven.sourceSeals, [{ i: acdc.body.d, s: "0", d: iss.body.d }]);
+      assert.deepEqual(acdc.sourceSeals, []);
     });
   });
 

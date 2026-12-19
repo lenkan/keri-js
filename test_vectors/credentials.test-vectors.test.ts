@@ -228,7 +228,9 @@ function build(
       // `keri.app.signing.serialize` — the credential's own TEL, at the issuance event.
       const iss = issuance.get(sad.d as string);
       assert.ok(iss, `${entry.name} has no iss event in the log`);
-      return { ...credential, sourceSeals: [{ i: sad.d as string, s: iss.sad.s as string, d: iss.sad.d as string }] };
+      const issued = received.get(iss);
+      assert.ok(issued?.kind === "registry" && issued.body.t === "iss");
+      return KeyEvent.attachSourceSeal(credential, { ...issued, body: issued.body });
     }
   }
 }

@@ -7,6 +7,7 @@ import {
   encodeEvent,
   type InceptEventBody,
   type InteractEventBody,
+  type IssueEventBody,
   type KeyEventBody,
   type KeyEventMessage,
   keyEventMessage,
@@ -116,17 +117,25 @@ function seals(args: { anchors?: readonly Anchorable[]; data?: readonly Record<s
 }
 
 /**
- * Point `event` at the event that anchors it, as a `SealSourceCouple`.
- *
- * The couple names `anchoring` — the delegator's `ixn`, or the issuer's — not the event being
- * anchored, and renames its `s`/`d` to `snu`/`digest` on the way.
+ * Point `message` at the event that proves it. For a delegated event or a registry event, that is
+ * the key event that anchors it. For a credential, it is its issuance event.
  */
-export function attachSourceSeal<M extends KeyEventMessage | RegistryMessage | CredentialMessage>(
-  event: M,
+export function attachSourceSeal<M extends KeyEventMessage | RegistryMessage>(
+  message: M,
   anchoring: KeyEventMessage,
-): M {
-  const { s, d } = bodyOf(anchoring);
-  return { ...event, sourceSeals: [...event.sourceSeals, { s, d }] };
+): M;
+export function attachSourceSeal(
+  credential: CredentialMessage,
+  issuance: RegistryMessage<IssueEventBody>,
+): CredentialMessage;
+export function attachSourceSeal(
+  message: KeyEventMessage | RegistryMessage | CredentialMessage,
+  source: KeyEventMessage | RegistryMessage,
+): KeyEventMessage | RegistryMessage | CredentialMessage {
+  const { i, s, d } = bodyOf(source);
+  // KERIpy ignores a seal on a credential that does not name the log it points to.
+  const seal = message.kind === "credential" ? { i, s, d } : { s, d };
+  return { ...message, sourceSeals: [...message.sourceSeals, seal] };
 }
 
 /** The backer set a rotation establishes, which is the one that has to receipt it. */
