@@ -13,7 +13,7 @@ export type {
   PrimitiveOf,
   UnknownGroup,
 } from "./items.ts";
-export { Parser, type ParserOptions } from "./parser.ts";
+export { type ParseInput, type ParseOptions, parse } from "./parse.ts";
 export { decodePrimitive, encodePrimitive } from "./primitive.ts";
 export { indexedSignatures } from "./tables/indexed-signatures.ts";
 export { v1 } from "./tables/keri-acdc-v1.ts";

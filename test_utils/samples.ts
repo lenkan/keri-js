@@ -1,5 +1,5 @@
 import { encodeBase64Int } from "../src/cesr/main.ts";
-import { type KeriMessage, parseAll, serialize } from "../src/events/main.ts";
+import { type KeriMessage, type ParseInput, parse, serialize } from "../src/events/main.ts";
 
 export const AID = `D${"B".repeat(43)}`;
 export const KEY = `B${"C".repeat(43)}`;
@@ -96,8 +96,12 @@ export function bodies() {
   };
 }
 
+export function readAll(input: ParseInput): Promise<KeriMessage[]> {
+  return Array.fromAsync(parse(input));
+}
+
 /** The message a stream carrying only `body` reads as */
-export function messageOf(body: { readonly v: string; readonly [key: string]: unknown }): KeriMessage {
-  const [message] = parseAll(serialize(body));
+export async function messageOf(body: { readonly v: string; readonly [key: string]: unknown }): Promise<KeriMessage> {
+  const [message] = await readAll(serialize(body));
   return message;
 }

@@ -4,7 +4,6 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test, { describe } from "node:test";
 import { decodePrimitive, decodeUtf8, indexedSignatures } from "../src/cesr/main.ts";
-import { parseAll } from "../src/events/main.ts";
 import {
   Credential,
   type CredentialArgs,
@@ -89,7 +88,7 @@ function signerFor(key: Key): Signer {
 
 /** Which keys signed, read off the indices the attached signatures carry. */
 function signers(entry: Case, keys: string[], available: ReadonlyMap<string, Signer>): Signer[] {
-  const [event] = parseAll(message(entry));
+  const event = received.get(entry);
   assert.ok(event?.kind === "key-event", `${entry.name} is not a key event`);
 
   return event.signatures.map((sig) => {
@@ -253,7 +252,16 @@ function serialize(entry: Case, message: KeriMessage): string {
   return decodeUtf8(message.raw) + attachmentsOf(entry, message);
 }
 
-const byVersion = Map.groupBy(load(), (fixture) => fixture.log.keripy);
+const fixtures = load();
+const byVersion = Map.groupBy(fixtures, (fixture) => fixture.log.keripy);
+
+/** Read beforehand, since the tests are declared synchronously */
+const received = new Map<Case, KeriMessage>();
+for (const entry of fixtures.flatMap(({ log }) => log.events)) {
+  for await (const read of parse(message(entry))) {
+    received.set(entry, read);
+  }
+}
 
 describe(path.parse(import.meta.url).base, () => {
   for (const [keripy, fixtures] of byVersion) {

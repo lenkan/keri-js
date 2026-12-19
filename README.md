@@ -201,15 +201,11 @@ const iss = Registry.issue({ i: acdc.body.d, ri: vcp.body.i });
 ### CESR primitives and streams
 
 ```ts
-import { digests, encodePrimitive, Parser } from "keri/cesr";
+import { digests, encodePrimitive, parse } from "keri/cesr";
 
-const parser = new Parser();
-for await (const chunk of stream) {
-  for (const item of parser.push(chunk)) {
-    console.log(item.type); // "body", "group", …
-  }
+for await (const item of parse(stream)) {
+  console.log(item.type); // "body", "group", …
 }
-parser.end(); // throws if the stream was cut off
 
 const digest = encodePrimitive(digests, { code: "E", value: blake3(bytes) });
 ```
@@ -258,11 +254,11 @@ one, over Deno KV.
 
 Three.
 
-| Import         | Contents                                                                                              |
-| -------------- | ----------------------------------------------------------------------------------------------------- |
-| `keri`         | the four namespaces, `KeyEventLog`, signing and endorsement, keys, verification, `Message`            |
-| `keri/cesr`    | the byte layer: `Parser`, `Decoder`, `Encoder`, the code tables, `VersionString`, base64url and UTF-8 |
-| `keri/witness` | `Witness`, the `Store` port and `MemoryStore`                                                         |
+| Import         | Contents                                                                                             |
+| -------------- | ---------------------------------------------------------------------------------------------------- |
+| `keri`         | the four namespaces, `KeyEventLog`, signing and endorsement, keys, verification, `Message`           |
+| `keri/cesr`    | the byte layer: `parse`, `Decoder`, `Encoder`, the code tables, `VersionString`, base64url and UTF-8 |
+| `keri/witness` | `Witness`, the `Store` port and `MemoryStore`                                                        |
 
 `Message` is the one name in both of the first two, because every constructor returns one. There is
 no per-protocol subpath: `keri/key-events` would hand out `incept` with the namespace stripped off,

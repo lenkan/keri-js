@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
+import { readAll } from "../../test_utils/samples.ts";
 import { signWith } from "../../test_utils/signing.ts";
 import { decodeUtf8 } from "../cesr/main.ts";
-import { encode, encodeAttachments, keyEventMessage, parseAll, serialize } from "../events/main.ts";
+import { encode, encodeAttachments, keyEventMessage, serialize } from "../events/main.ts";
 import { incept, KeyEventLog } from "../key-events/main.ts";
 import { generateKeyPair } from "../keys/main.ts";
 import { verify } from "./report.ts";
@@ -39,7 +40,7 @@ describe(basename(import.meta.url), () => {
   describe("input", () => {
     test("should verify a stream, a message and a list of both the same way", async () => {
       const bytes = await fixture("credential");
-      const messages = parseAll(bytes);
+      const messages = await readAll(bytes);
       const expected = await verify(bytes);
 
       assert.equal(expected.credentials.length, 1);
@@ -56,7 +57,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should verify what is held together with what arrives", async () => {
-      const messages = parseAll(await fixture("credential"));
+      const messages = await readAll(await fixture("credential"));
       const held = messages.filter((message) => message.kind === "key-event");
       const arriving = messages.filter((message) => message.kind !== "key-event");
 
@@ -70,9 +71,9 @@ describe(basename(import.meta.url), () => {
 
   describe("malformed messages", () => {
     test("should report a credential that is missing a field", async () => {
-      const [icp, , , vcp, iss, acdc] = parseAll(await fixture("credential"));
+      const [icp, , , vcp, iss, acdc] = await readAll(await fixture("credential"));
       const { r: _rules, ...body } = JSON.parse(decodeUtf8(acdc.raw));
-      const broken = parseAll(serialize({ ...body, v: "ACDC10JSON000000_" }));
+      const broken = await readAll(serialize({ ...body, v: "ACDC10JSON000000_" }));
 
       assert.equal(broken[0].kind, "unknown");
 

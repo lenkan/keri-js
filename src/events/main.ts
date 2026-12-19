@@ -5,6 +5,7 @@
  * Shared by every protocol submodule — a `vcp` and an `icp` are sized and
  * saidified the same way.
  */
+export type { ParseInput } from "../cesr/main.ts";
 export type {
   CredentialBody,
   CredentialEdges,
@@ -59,6 +60,6 @@ export {
   routedMessage,
   serialize,
 } from "./message.ts";
-export { MessageReader, type ParseInput, parse, parseAll } from "./read.ts";
+export { parse } from "./read.ts";
 export { type SaidArgs, saidify } from "./said.ts";
 export { encode, encodeAttachments } from "./write.ts";

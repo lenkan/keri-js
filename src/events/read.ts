@@ -3,11 +3,11 @@ import {
   decodeUtf8,
   digests,
   encodePrimitive,
-  encodeUtf8,
   type GroupContent,
   indexedSignatures,
   keys,
-  Parser,
+  type ParseInput,
+  parse as parseItems,
   prefixes,
   signatures,
   VersionString,
@@ -19,8 +19,6 @@ import type { Endorsement, KeriMessage, SourceSeal } from "./message.ts";
 import { serialize } from "./message.ts";
 
 type Content = GroupContent;
-
-export type ParseInput = Uint8Array | string | AsyncIterable<Uint8Array>;
 
 const MAX_EMBED_DEPTH = 8;
 
@@ -211,71 +209,29 @@ function readMessage(raw: Uint8Array, protocol: string, content: readonly Conten
 }
 
 /**
- * A message is complete when the next body arrives or the input ends, since attachments that are not
- * in a group have no length.
+ * Reads the messages of a stream. A message is complete when the next body arrives or the input ends,
+ * since attachments that are not in a group have no length.
  */
-export class MessageReader {
-  readonly #parser = new Parser();
-  #body: Body | null = null;
-  #content: Content[] = [];
-
-  push(chunk: Uint8Array): KeriMessage[] {
-    return this.#collect(this.#parser.push(chunk));
-  }
-
-  end(): KeriMessage[] {
-    this.#parser.end();
-    return this.#flush();
-  }
-
-  #collect(items: readonly (Body | Content)[]): KeriMessage[] {
-    const messages: KeriMessage[] = [];
-
-    for (const item of items) {
-      if (item.type === "body") {
-        messages.push(...this.#flush());
-        this.#body = item;
-      } else if (item.type !== "genus") {
-        if (!this.#body) {
-          throw new Error("Found attachments before a message");
-        }
-        this.#content.push(item);
-      }
-    }
-
-    return messages;
-  }
-
-  #flush(): KeriMessage[] {
-    const body = this.#body;
-    const content = this.#content;
-    this.#body = null;
-    this.#content = [];
-    return body ? [readMessage(body.raw, body.version.protocol, content)] : [];
-  }
-}
-
-async function* chunks(input: ParseInput): AsyncIterable<Uint8Array> {
-  if (typeof input === "string") {
-    yield encodeUtf8(input);
-  } else if (input instanceof Uint8Array) {
-    yield input;
-  } else {
-    yield* input;
-  }
-}
-
 export async function* parse(input: ParseInput): AsyncGenerator<KeriMessage> {
-  const reader = new MessageReader();
+  let body: Body | null = null;
+  let content: Content[] = [];
 
-  for await (const chunk of chunks(input)) {
-    yield* reader.push(chunk);
+  for await (const item of parseItems(input)) {
+    if (item.type === "body") {
+      if (body) {
+        yield readMessage(body.raw, body.version.protocol, content);
+      }
+      body = item;
+      content = [];
+    } else if (item.type !== "genus") {
+      if (!body) {
+        throw new Error("Found attachments before a message");
+      }
+      content.push(item);
+    }
   }
 
-  yield* reader.end();
-}
-
-export function parseAll(input: Uint8Array | string): KeriMessage[] {
-  const reader = new MessageReader();
-  return [...reader.push(typeof input === "string" ? encodeUtf8(input) : input), ...reader.end()];
+  if (body) {
+    yield readMessage(body.raw, body.version.protocol, content);
+  }
 }

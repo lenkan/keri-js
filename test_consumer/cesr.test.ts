@@ -9,15 +9,14 @@ import {
   Encoder,
   encodeBase64Url,
   encodePrimitive,
-  Parser,
+  parse,
   v2,
 } from "keri/cesr";
 
 describe("cesr", () => {
   test("reads the body and the groups of a stream", async () => {
-    const parser = new Parser();
-    const items = parser.push(await readFile(new URL("../fixtures/alice.cesr", import.meta.url)));
-    parser.end();
+    const bytes = await readFile(new URL("../fixtures/alice.cesr", import.meta.url));
+    const items = await Array.fromAsync(parse(bytes));
 
     assert.equal(items[0]?.type, "body");
     assert.equal(items.filter((item) => item.type === "body").length, 2);

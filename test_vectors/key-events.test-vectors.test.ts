@@ -4,7 +4,6 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test, { describe } from "node:test";
 import { decodePrimitive, decodeUtf8, indexedSignatures } from "../src/cesr/main.ts";
-import { parseAll } from "../src/events/main.ts";
 import {
   ed25519Signer,
   encodeAttachments,
@@ -104,7 +103,7 @@ function indexOf(signature: string): number {
 }
 
 function parsed(entry: Case): KeriMessage {
-  const [parsedMessage] = parseAll(message(entry));
+  const parsedMessage = received.get(entry);
   assert.ok(parsedMessage, `${entry.name} has no message`);
   return parsedMessage;
 }
@@ -319,7 +318,16 @@ function serialize(message: KeriMessage): string {
   return decodeUtf8(message.raw) + encodeAttachments(message);
 }
 
-const byVersion = Map.groupBy(load(), (log) => log.keripy);
+const logs = load();
+const byVersion = Map.groupBy(logs, (log) => log.keripy);
+
+/** Read beforehand, since the tests are declared synchronously */
+const received = new Map<Case, KeriMessage>();
+for (const entry of logs.flatMap((log) => log.events)) {
+  for await (const read of parse(message(entry))) {
+    received.set(entry, read);
+  }
+}
 
 describe(path.parse(import.meta.url).base, () => {
   for (const [keripy, logs] of byVersion) {

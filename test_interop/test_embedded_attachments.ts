@@ -72,9 +72,9 @@ function parseWithKeripy(release: Release, stream: Uint8Array): Promise<Parsed> 
   });
 }
 
-function exchangeWithEmbed(signatures: number): Uint8Array {
+async function exchangeWithEmbed(signatures: number): Promise<Uint8Array> {
   const embedded = {
-    ...messageOf(bodies().ixn),
+    ...(await messageOf(bodies().ixn)),
     signatures: Array.from({ length: signatures }, (_, index) => indexedSig(index % 64, "D")),
     witnessSignatures: [],
     sourceSeals: [],
@@ -85,7 +85,7 @@ function exchangeWithEmbed(signatures: number): Uint8Array {
     { labels: ["d"] },
   );
   const exchange = {
-    ...messageOf(body),
+    ...(await messageOf(body)),
     endorsements: [{ i: AID, establishment: { s: "0", d: SAID }, signatures: [indexedSig(0)] }],
     couples: [],
     embeds: { evt: embedded },
@@ -100,7 +100,7 @@ function toKeripy2(stream: Uint8Array): Uint8Array {
 }
 
 test("KERIpy 1.3.6 reads an exchange with a small embedded message", async () => {
-  const stream = exchangeWithEmbed(3);
+  const stream = await exchangeWithEmbed(3);
   assert.ok(decodeUtf8(stream).includes("-L"));
 
   const parsed = await parseWithKeripy("1.3.6", stream);
@@ -114,7 +114,7 @@ test("KERIpy 1.3.6 reads an exchange with a small embedded message", async () =>
 });
 
 test("KERIpy 1.3.6 reads the -0L form of a large embedded message", async () => {
-  const stream = exchangeWithEmbed(250);
+  const stream = await exchangeWithEmbed(250);
   assert.ok(decodeUtf8(stream).includes("-0L"));
 
   const parsed = await parseWithKeripy("1.3.6", stream);
@@ -127,7 +127,7 @@ test("KERIpy 1.3.6 reads the -0L form of a large embedded message", async () => 
 });
 
 test("KERIpy 1.3.6 does not read the --L form", async () => {
-  const parsed = await parseWithKeripy("1.3.6", toKeripy2(exchangeWithEmbed(250)));
+  const parsed = await parseWithKeripy("1.3.6", toKeripy2(await exchangeWithEmbed(250)));
 
   assert.deepEqual(parsed.events, []);
   assert.equal(parsed.errors.length, 1);
@@ -138,7 +138,7 @@ test("KERIpy 1.3.6 does not read the --L form", async () => {
 // A large group is written as `-0L`, which is what the stable release reads.
 describe("KERIpy 2.1.0.dev3", { skip: hasUv() ? false : "uv is not installed" }, () => {
   test("reads a small embedded message of version 1", async () => {
-    const parsed = await parseWithKeripy("2.1.0.dev3", exchangeWithEmbed(3));
+    const parsed = await parseWithKeripy("2.1.0.dev3", await exchangeWithEmbed(3));
 
     assert.deepEqual(parsed.errors, []);
     assert.equal(parsed.left, 0);
@@ -147,7 +147,7 @@ describe("KERIpy 2.1.0.dev3", { skip: hasUv() ? false : "uv is not installed" },
   });
 
   test("reads the --L form of a large embedded message", async () => {
-    const parsed = await parseWithKeripy("2.1.0.dev3", toKeripy2(exchangeWithEmbed(250)));
+    const parsed = await parseWithKeripy("2.1.0.dev3", toKeripy2(await exchangeWithEmbed(250)));
 
     assert.deepEqual(parsed.errors, []);
     assert.equal(parsed.left, 0);
@@ -156,7 +156,7 @@ describe("KERIpy 2.1.0.dev3", { skip: hasUv() ? false : "uv is not installed" },
   });
 
   test("does not read the -0L form", async () => {
-    const parsed = await parseWithKeripy("2.1.0.dev3", exchangeWithEmbed(250));
+    const parsed = await parseWithKeripy("2.1.0.dev3", await exchangeWithEmbed(250));
 
     assert.deepEqual(parsed.events, []);
     assert.notDeepEqual(parsed.errors, []);

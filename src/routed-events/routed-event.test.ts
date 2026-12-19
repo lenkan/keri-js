@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
-import { indexedSig } from "../../test_utils/samples.ts";
-import { parseAll } from "../events/main.ts";
+import { indexedSig, readAll } from "../../test_utils/samples.ts";
 import { exchange, query, reply } from "./routed-event.ts";
 
 describe(basename(import.meta.url), () => {
@@ -76,12 +75,12 @@ describe(basename(import.meta.url), () => {
     assert.equal(event.embeds.foo, embedded);
   });
 
-  test("should embed the body of the message, so that it reads back the same", () => {
+  test("should embed the body of the message, so that it reads back the same", async () => {
     const sender = "EFAWQA1ktXrt5BFptVJrx6zKT8n6UIqU1XDP0tSB6yUS";
     const embedded = exchange({ sender, route: "/embedded" });
     const event = exchange({ sender, route: "/fwd", embeds: { foo: embedded } });
 
-    const [read] = parseAll(event.raw);
+    const [read] = await readAll(event.raw);
 
     assert.ok(read.kind === "routed");
     assert.deepEqual(read.embeds.foo.raw, embedded.raw);

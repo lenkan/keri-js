@@ -4,7 +4,7 @@ import {
   formatDate,
   type KeriMessage,
   type KeyEventMessage,
-  parseAll,
+  parse,
   type ReplyEventBody,
   type RoutedMessage,
 } from "../events/main.ts";
@@ -106,12 +106,12 @@ function assign(parts: EventParts, part: string, value: string): void {
   }
 }
 
-function reassemble(parts: EventParts): KeyEventMessage | null {
+async function reassemble(parts: EventParts): Promise<KeyEventMessage | null> {
   if (parts.body === undefined) {
     return null;
   }
 
-  const [message] = parseAll(parts.body);
+  const message = await readMessage(parts.body);
   if (message?.kind !== "key-event") {
     return null;
   }
@@ -129,8 +129,13 @@ function encodeMessage(message: KeriMessage): string {
   return decodeUtf8(encode([message]));
 }
 
-function decodeMessage(value: string): KeriMessage {
-  const [message] = parseAll(value);
+async function readMessage(value: string): Promise<KeriMessage | undefined> {
+  const { value: message } = await parse(value).next();
+  return message;
+}
+
+async function decodeMessage(value: string): Promise<KeriMessage> {
+  const message = await readMessage(value);
   if (message === undefined) {
     throw new Error("stored value is not a CESR message");
   }
@@ -201,7 +206,7 @@ export class WitnessStorage {
 
     for await (const parts of this.#scanEvents(aid)) {
       if (earliest !== null && parts.sn !== earliest.sn) {
-        const message = reassemble(earliest);
+        const message = await reassemble(earliest);
         if (message) {
           yield message;
         }
@@ -216,7 +221,7 @@ export class WitnessStorage {
     }
 
     if (earliest !== null) {
-      const message = reassemble(earliest);
+      const message = await reassemble(earliest);
       if (message) {
         yield message;
       }
@@ -271,7 +276,7 @@ export class WitnessStorage {
 
   async getRole(cid: string, role: string, eid: string): Promise<RoutedMessage<ReplyEventBody> | null> {
     const value = await this.#store.get(roleKey(cid, role, eid));
-    const message = value === null ? null : decodeMessage(value);
+    const message = value === null ? null : await decodeMessage(value);
     return message?.kind === "routed" && message.body.t === "rpy" ? { ...message, body: message.body } : null;
   }
 
@@ -303,7 +308,7 @@ export class WitnessStorage {
   async *getMailboxEntries(pre: string, topic: string, offset: number): AsyncGenerator<MailboxEntry> {
     const prefix = mailboxPrefix(pre, topic);
     for await (const entry of this.#store.scan(prefix, { start: `${prefix}${ordinal(offset)}` })) {
-      yield { id: readOrdinal(entry.key, prefix), message: decodeMessage(entry.value) };
+      yield { id: readOrdinal(entry.key, prefix), message: await decodeMessage(entry.value) };
     }
   }
 
