@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 import { readFixture } from "../../test_utils/fixture.ts";
 import { Decoder } from "./decoder.ts";
 import { Encoder } from "./encoder.ts";
-import type { AnyContent, AnyValue, GroupContent, Item } from "./items.ts";
+import type { AnyContent, AnyValue, Frame, GroupContent } from "./frames.ts";
 import { v1 } from "./tables/keri-acdc-v1.ts";
 import { v2 } from "./tables/keri-acdc-v2.ts";
 import type { Field, Table } from "./tables/table.ts";
@@ -43,8 +43,8 @@ function sampleGroup(table: Table, name: string): AnyContent {
   return { type: "group", name, items: repeats ? [sampled, sampled] : [sampled] };
 }
 
-function encodeText(items: Item<typeof v1>[]): string {
-  return decodeUtf8(new Encoder().encode(items));
+function encodeText(frames: Frame<typeof v1>[]): string {
+  return decodeUtf8(new Encoder().encode(frames));
 }
 
 function seals(length: number): GroupContent<typeof v1> {
@@ -62,28 +62,28 @@ function firstCode(bytes: Uint8Array): string {
 describe(basename(import.meta.url), () => {
   test("should round-trip every v1 group in text", () => {
     const groups = Object.keys(v1.groups).map((name) => sampleGroup(v1, name));
-    const bytes = new Encoder({ table: v1, domain: "text", genus: false }).encode(groups as Item<typeof v1>[]);
+    const bytes = new Encoder({ table: v1, domain: "text", genus: false }).encode(groups as Frame<typeof v1>[]);
 
     assert.deepEqual(new Decoder({ table: v1 }).decode(bytes), groups);
   });
 
   test("should round-trip every v1 group in binary", () => {
     const groups = Object.keys(v1.groups).map((name) => sampleGroup(v1, name));
-    const bytes = new Encoder({ table: v1, domain: "binary", genus: false }).encode(groups as Item<typeof v1>[]);
+    const bytes = new Encoder({ table: v1, domain: "binary", genus: false }).encode(groups as Frame<typeof v1>[]);
 
     assert.deepEqual(new Decoder({ table: v1 }).decode(bytes), groups);
   });
 
   test("should round-trip every v2 group in text", () => {
     const groups = Object.keys(v2.groups).map((name) => sampleGroup(v2, name));
-    const bytes = new Encoder({ table: v2, domain: "text", genus: false }).encode(groups as Item<typeof v2>[]);
+    const bytes = new Encoder({ table: v2, domain: "text", genus: false }).encode(groups as Frame<typeof v2>[]);
 
     assert.deepEqual(new Decoder({ table: v2 }).decode(bytes), groups);
   });
 
   test("should round-trip every v2 group in binary", () => {
     const groups = Object.keys(v2.groups).map((name) => sampleGroup(v2, name));
-    const bytes = new Encoder({ table: v2, domain: "binary", genus: false }).encode(groups as Item<typeof v2>[]);
+    const bytes = new Encoder({ table: v2, domain: "binary", genus: false }).encode(groups as Frame<typeof v2>[]);
 
     assert.deepEqual(new Decoder({ table: v2 }).decode(bytes), groups);
   });
@@ -91,70 +91,70 @@ describe(basename(import.meta.url), () => {
   describe("fixtures", () => {
     test("should write alice as it was received", async () => {
       const bytes = await readFixture("alice");
-      const items = new Decoder({ table: v1 }).decode(bytes);
+      const frames = new Decoder({ table: v1 }).decode(bytes);
 
-      assert.deepEqual(new Encoder({ table: v1, genus: false }).encode(items), bytes);
+      assert.deepEqual(new Encoder({ table: v1, genus: false }).encode(frames), bytes);
     });
 
     test("should write cesr_20 as it was received", async () => {
       const bytes = await readFixture("cesr_20");
-      const items = new Decoder({ table: v2 }).decode(bytes);
+      const frames = new Decoder({ table: v2 }).decode(bytes);
 
-      assert.deepEqual(new Encoder({ table: v2, genus: false }).encode(items), bytes);
+      assert.deepEqual(new Encoder({ table: v2, genus: false }).encode(frames), bytes);
     });
 
     test("should write credential as it was received", async () => {
       const bytes = await readFixture("credential");
-      const items = new Decoder({ table: v1 }).decode(bytes);
+      const frames = new Decoder({ table: v1 }).decode(bytes);
 
-      assert.deepEqual(new Encoder({ table: v1, genus: false }).encode(items), bytes);
+      assert.deepEqual(new Encoder({ table: v1, genus: false }).encode(frames), bytes);
     });
 
     test("should write delegated as it was received", async () => {
       const bytes = await readFixture("delegated");
-      const items = new Decoder({ table: v1 }).decode(bytes);
+      const frames = new Decoder({ table: v1 }).decode(bytes);
 
-      assert.deepEqual(new Encoder({ table: v1, genus: false }).encode(items), bytes);
+      assert.deepEqual(new Encoder({ table: v1, genus: false }).encode(frames), bytes);
     });
 
     test("should write geda as it was received", async () => {
       const bytes = await readFixture("geda");
-      const items = new Decoder({ table: v1 }).decode(bytes);
+      const frames = new Decoder({ table: v1 }).decode(bytes);
 
-      assert.deepEqual(new Encoder({ table: v1, genus: false }).encode(items), bytes);
+      assert.deepEqual(new Encoder({ table: v1, genus: false }).encode(frames), bytes);
     });
 
     test("should write grant as it was received", async () => {
       const bytes = await readFixture("grant");
-      const items = new Decoder({ table: v1 }).decode(bytes);
+      const frames = new Decoder({ table: v1 }).decode(bytes);
 
-      assert.deepEqual(new Encoder({ table: v1, genus: false }).encode(items), bytes);
+      assert.deepEqual(new Encoder({ table: v1, genus: false }).encode(frames), bytes);
     });
 
     test("should write mailbox as it was received", async () => {
       const bytes = await readFixture("mailbox");
-      const items = new Decoder({ table: v1 }).decode(bytes);
+      const frames = new Decoder({ table: v1 }).decode(bytes);
 
-      assert.deepEqual(new Encoder({ table: v1, genus: false }).encode(items), bytes);
+      assert.deepEqual(new Encoder({ table: v1, genus: false }).encode(frames), bytes);
     });
 
     test("should write witness as it was received", async () => {
       const bytes = await readFixture("witness");
-      const items = new Decoder({ table: v1 }).decode(bytes);
+      const frames = new Decoder({ table: v1 }).decode(bytes);
 
-      assert.deepEqual(new Encoder({ table: v1, genus: false }).encode(items), bytes);
+      assert.deepEqual(new Encoder({ table: v1, genus: false }).encode(frames), bytes);
     });
 
     test("should write chained as it was received", async () => {
       const bytes = await readFixture("credentials/keri-1.3.6/chained");
-      const items = new Decoder({ table: v1 }).decode(bytes);
+      const frames = new Decoder({ table: v1 }).decode(bytes);
 
-      assert.deepEqual(new Encoder({ table: v1, genus: false }).encode(items), bytes);
+      assert.deepEqual(new Encoder({ table: v1, genus: false }).encode(frames), bytes);
     });
   });
 
   describe("genus", () => {
-    const group = sampleGroup(v2, "SealSourceCouples") as Item<typeof v2>;
+    const group = sampleGroup(v2, "SealSourceCouples") as Frame<typeof v2>;
 
     test("should start a v2 stream with a genus code once", () => {
       const encoder = new Encoder({ table: v2 });
@@ -165,8 +165,8 @@ describe(basename(import.meta.url), () => {
 
     test("should not repeat a genus code the stream already has", () => {
       const first = new Encoder({ table: v2 }).encode([group]);
-      const items = new Decoder({ table: v2 }).decode(first);
-      assert.deepEqual(new Encoder({ table: v2 }).encode(items), first);
+      const frames = new Decoder({ table: v2 }).decode(first);
+      assert.deepEqual(new Encoder({ table: v2 }).encode(frames), first);
     });
 
     test("should follow the genus option", () => {
@@ -192,7 +192,11 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should write the first large form of the table", () => {
-      const large: Item<typeof v1> = { type: "group", name: "AttachmentGroup", items: [{ attachments: [seals(300)] }] };
+      const large: Frame<typeof v1> = {
+        type: "group",
+        name: "AttachmentGroup",
+        items: [{ attachments: [seals(300)] }],
+      };
       assert.ok(encodeText([large]).startsWith("-0V"));
 
       const keripy2 = { ...v1, big: ["-", "0"] } as const;
@@ -202,7 +206,7 @@ describe(basename(import.meta.url), () => {
 
   test("should name the primitive that is not valid", () => {
     const short = { code: "E", value: new Uint8Array(31) } as const;
-    const group: Item<typeof v1> = {
+    const group: Frame<typeof v1> = {
       type: "group",
       name: "SealSourceCouples",
       items: [{ snu: { code: "0A", value: 1n }, digest: short }],
@@ -212,7 +216,7 @@ describe(basename(import.meta.url), () => {
 
   test("should throw on groups that do not match the table", () => {
     function encode(item: object): string {
-      return encodeText([item as Item<typeof v1>]);
+      return encodeText([item as Frame<typeof v1>]);
     }
 
     const raw = new Uint8Array(3);

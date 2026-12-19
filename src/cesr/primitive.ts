@@ -1,6 +1,6 @@
 import { prepad } from "./array-utils.ts";
 import { decodeBase64Int, decodeBase64Url, encodeBase64Int, encodeBase64Url } from "./base64.ts";
-import type { IndexedSignature, Primitive, PrimitiveOf } from "./items.ts";
+import type { IndexedSignature, Primitive, PrimitiveOf } from "./frames.ts";
 import { getCode, readCode, softLength } from "./tables/resolve.ts";
 import type { Code, CodeTable, Format, SoftPart } from "./tables/table.ts";
 import { decodeUtf8, encodeUtf8 } from "./utf8.ts";

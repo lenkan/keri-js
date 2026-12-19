@@ -1,5 +1,5 @@
-import type { Item } from "./items.ts";
-import { ItemReader } from "./reader.ts";
+import type { Frame } from "./frames.ts";
+import { FrameReader } from "./reader.ts";
 import { Source } from "./source.ts";
 import { v1 } from "./tables/keri-acdc-v1.ts";
 import type { Table } from "./tables/table.ts";
@@ -18,7 +18,7 @@ export interface DecoderOptions<T extends Table> {
  *
  * ```ts
  * const decoder = new Decoder({ table: v2 });
- * const items = decoder.decode(bytes);
+ * const frames = decoder.decode(bytes);
  * ```
  */
 export class Decoder<const T extends Table = typeof v1> {
@@ -28,18 +28,18 @@ export class Decoder<const T extends Table = typeof v1> {
     this.#table = options.table ?? v1;
   }
 
-  decode(input: Uint8Array | string): Item<T>[] {
+  decode(input: Uint8Array | string): Frame<T>[] {
     const source = new Source();
     source.push(typeof input === "string" ? encodeUtf8(input) : input);
     source.close();
 
-    const reader = new ItemReader(source, [this.#table]);
-    const items: Item<T>[] = [];
+    const reader = new FrameReader(source, [this.#table]);
+    const frames: Frame<T>[] = [];
     while (source.length > 0) {
       // The source is closed, so this throws instead of waiting for more.
-      items.push(reader.read().next().value as Item<T>);
+      frames.push(reader.read().next().value as Frame<T>);
     }
 
-    return items;
+    return frames;
   }
 }

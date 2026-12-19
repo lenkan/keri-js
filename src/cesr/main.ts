@@ -4,15 +4,15 @@ export { Encoder, type EncoderOptions } from "./encoder.ts";
 export type {
   Body,
   Domain,
+  Frame,
   GenusVersion,
   Group,
   GroupContent,
   IndexedSignature,
-  Item,
   Primitive,
   PrimitiveOf,
   UnknownGroup,
-} from "./items.ts";
+} from "./frames.ts";
 export { type ParseInput, type ParseOptions, parse } from "./parse.ts";
 export { decodePrimitive, encodePrimitive } from "./primitive.ts";
 export { indexedSignatures } from "./tables/indexed-signatures.ts";

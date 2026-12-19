@@ -7,10 +7,10 @@ import type {
   AnyValue,
   Body,
   Domain,
+  Frame,
   GenusVersion,
-  Item,
   PrimitiveOf,
-} from "./items.ts";
+} from "./frames.ts";
 import { encodePrimitive } from "./primitive.ts";
 import { v1 } from "./tables/keri-acdc-v1.ts";
 import { countsOnlyQuadlets } from "./tables/resolve.ts";
@@ -149,13 +149,13 @@ export class Encoder<const T extends Table = typeof v1> {
     this.#needsGenus = options.genus ?? this.#table.major !== 1;
   }
 
-  encode(items: readonly Item<T>[]): Uint8Array {
-    const chunks = (items as readonly (Body | AnyContent)[]).map((item) =>
-      item.type === "body" ? writeBody(this.#table, item) : this.#toBytes(writeContent(this.#table, item)),
+  encode(frames: readonly Frame<T>[]): Uint8Array {
+    const chunks = (frames as readonly (Body | AnyContent)[]).map((frame) =>
+      frame.type === "body" ? writeBody(this.#table, frame) : this.#toBytes(writeContent(this.#table, frame)),
     );
 
-    if (this.#needsGenus && items.length > 0) {
-      if (items[0].type !== "genus") {
+    if (this.#needsGenus && frames.length > 0) {
+      if (frames[0].type !== "genus") {
         const { genus, major } = this.#table;
         chunks.unshift(this.#toBytes(writeGenus(this.#table, { genus, major, minor: 0 })));
       }

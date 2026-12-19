@@ -68,7 +68,8 @@ export type Group<T extends Table, N extends GroupName<T> = GroupName<T>> = {
 
 export type GroupContent<T extends Table = typeof v1 | typeof v2> =
   GenusVersion | UnknownGroup | (T extends Table ? Group<T> : never);
-export type Item<T extends Table = typeof v1 | typeof v2> = Body | GroupContent<T>;
+/** What a stream consists of: a body, a group of primitives, or a genus code */
+export type Frame<T extends Table = typeof v1 | typeof v2> = Body | GroupContent<T>;
 
 export interface AnyGroup {
   readonly type: "group";

@@ -8,7 +8,7 @@ import type {
   GenusVersion,
   IndexedSignature,
   Primitive,
-} from "./items.ts";
+} from "./frames.ts";
 import { decodePrimitive } from "./primitive.ts";
 import { Source } from "./source.ts";
 import { countsOnlyQuadlets, getCode, readCode, softLength } from "./tables/resolve.ts";
@@ -213,8 +213,8 @@ function* readBody(source: Source): Reader<Body> {
   return { type: "body", version, raw: yield* source.take(version.size) };
 }
 
-/** Reads the items of a stream, and keeps track of which table they are in. */
-export class ItemReader {
+/** Reads the frames of a stream, and keeps track of which table they are in. */
+export class FrameReader {
   readonly #source: Source;
   readonly #tables: readonly Table[];
   #streamTable: Table;

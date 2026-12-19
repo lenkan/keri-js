@@ -16,11 +16,11 @@ import {
 describe("cesr", () => {
   test("reads the body and the groups of a stream", async () => {
     const bytes = await readFile(new URL("../fixtures/alice.cesr", import.meta.url));
-    const items = await Array.fromAsync(parse(bytes));
+    const frames = await Array.fromAsync(parse(bytes));
 
-    assert.equal(items[0]?.type, "body");
-    assert.equal(items.filter((item) => item.type === "body").length, 2);
-    assert.ok(items.some((item) => item.type === "group" && item.name === "AttachmentGroup"));
+    assert.equal(frames[0]?.type, "body");
+    assert.equal(frames.filter((frame) => frame.type === "body").length, 2);
+    assert.ok(frames.some((frame) => frame.type === "group" && frame.name === "AttachmentGroup"));
   });
 
   test("round-trips a group through Encoder and Decoder", () => {

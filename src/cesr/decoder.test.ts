@@ -3,7 +3,7 @@ import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { decodeBase64Url, encodeBase64Int } from "./base64.ts";
 import { Decoder } from "./decoder.ts";
-import type { IndexedSignature, Primitive } from "./items.ts";
+import type { IndexedSignature, Primitive } from "./frames.ts";
 import { v2 } from "./tables/keri-acdc-v2.ts";
 import { encodeUtf8 } from "./utf8.ts";
 import { VersionString } from "./version-string.ts";
@@ -28,8 +28,8 @@ function decode(text: string) {
   return new Decoder().decode(text);
 }
 
-function names(items: readonly { type: string; name?: string }[]) {
-  return items.map((item) => item.name ?? item.type);
+function names(frames: readonly { type: string; name?: string }[]) {
+  return frames.map((frame) => frame.name ?? frame.type);
 }
 
 function nestedGroups(depth: number): string {
@@ -53,7 +53,7 @@ describe(basename(import.meta.url), () => {
       assert.equal(decoder.decode(LEGACY).length, 1);
     });
 
-    test("should throw on an unfinished item", () => {
+    test("should throw on an unfinished frame", () => {
       assert.throws(() => decode(LEGACY.slice(0, 3)), /Unexpected end of input/);
       assert.throws(() => decode(LEGACY.slice(0, -1)), /Unexpected end of input/);
       assert.throws(() => decode("-"), /Unexpected end of input/);
@@ -77,10 +77,10 @@ describe(basename(import.meta.url), () => {
 
   describe("bodies", () => {
     test("should return the bytes it was given", () => {
-      const [item] = decode(LEGACY);
-      assert.ok(item.type === "body");
-      assert.deepEqual(item.raw, encodeUtf8(LEGACY));
-      assert.equal(item.version.protocol, "KERI");
+      const [frame] = decode(LEGACY);
+      assert.ok(frame.type === "body");
+      assert.deepEqual(frame.raw, encodeUtf8(LEGACY));
+      assert.equal(frame.version.protocol, "KERI");
     });
 
     test("should find the end of a version string whose size contains a terminator", () => {
@@ -142,17 +142,17 @@ describe(basename(import.meta.url), () => {
     });
   });
 
-  test("should type items from the table", () => {
-    for (const item of new Decoder().decode(`-AAB${SIG0}-GAB${SEAL}`)) {
-      if (item.type === "group" && item.name === "ControllerIdxSigs") {
-        const sig: IndexedSignature = item.items[0].sig;
+  test("should type frames from the table", () => {
+    for (const frame of new Decoder().decode(`-AAB${SIG0}-GAB${SEAL}`)) {
+      if (frame.type === "group" && frame.name === "ControllerIdxSigs") {
+        const sig: IndexedSignature = frame.items[0].sig;
         assert.equal(sig.index, 0);
       }
-      if (item.type === "group" && item.name === "SealSourceCouples") {
-        const snu: Primitive<bigint> = item.items[0].snu;
+      if (frame.type === "group" && frame.name === "SealSourceCouples") {
+        const snu: Primitive<bigint> = frame.items[0].snu;
         assert.equal(snu.value, 1n);
         // @ts-expect-error
-        assert.equal(item.items[0].prefix, undefined);
+        assert.equal(frame.items[0].prefix, undefined);
       }
     }
   });

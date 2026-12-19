@@ -7,7 +7,7 @@ import {
   indexedSignatures,
   keys,
   type ParseInput,
-  parse as parseItems,
+  parse as parseFrames,
   prefixes,
   signatures,
   VersionString,
@@ -216,18 +216,18 @@ export async function* parse(input: ParseInput): AsyncGenerator<KeriMessage> {
   let body: Body | null = null;
   let content: Content[] = [];
 
-  for await (const item of parseItems(input)) {
-    if (item.type === "body") {
+  for await (const frame of parseFrames(input)) {
+    if (frame.type === "body") {
       if (body) {
         yield readMessage(body.raw, body.version.protocol, content);
       }
-      body = item;
+      body = frame;
       content = [];
-    } else if (item.type !== "genus") {
+    } else if (frame.type !== "genus") {
       if (!body) {
         throw new Error("Found attachments before a message");
       }
-      content.push(item);
+      content.push(frame);
     }
   }
 

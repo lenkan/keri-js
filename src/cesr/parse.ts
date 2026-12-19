@@ -1,5 +1,5 @@
-import type { Item } from "./items.ts";
-import { ItemReader, type Reader } from "./reader.ts";
+import type { Frame } from "./frames.ts";
+import { FrameReader, type Reader } from "./reader.ts";
 import { Source } from "./source.ts";
 import { v1 } from "./tables/keri-acdc-v1.ts";
 import { v2 } from "./tables/keri-acdc-v2.ts";
@@ -10,7 +10,7 @@ const DEFAULT_MAX_BUFFER = 16 * 1024 * 1024;
 export type ParseInput = Uint8Array | string | AsyncIterable<Uint8Array>;
 
 export interface ParseOptions {
-  /** Largest number of bytes to hold for an unfinished item. Defaults to 16 MiB. */
+  /** Largest number of bytes to hold for an unfinished frame. Defaults to 16 MiB. */
   maxBuffer?: number;
 }
 
@@ -25,21 +25,21 @@ async function* toChunks(input: ParseInput): AsyncIterable<Uint8Array> {
 }
 
 /**
- * Reads the items of a stream. It starts as v1, and follows the genus codes and version strings in
- * it. Throws after the last complete item if the rest is malformed or cut off.
+ * Reads the frames of a stream. It starts as v1, and follows the genus codes and version strings in
+ * it. Throws after the last complete frame if the rest is malformed or cut off.
  *
  * @example
  *
  * ```ts
- * for await (const item of parse(stream)) {
- *   console.log(item.type);
+ * for await (const frame of parse(stream)) {
+ *   console.log(frame.type);
  * }
  * ```
  */
-export async function* parse(input: ParseInput, options: ParseOptions = {}): AsyncGenerator<Item> {
+export async function* parse(input: ParseInput, options: ParseOptions = {}): AsyncGenerator<Frame> {
   const { maxBuffer = DEFAULT_MAX_BUFFER } = options;
   const source = new Source();
-  const reader = new ItemReader(source, [v1, v2]);
+  const reader = new FrameReader(source, [v1, v2]);
   let active: Reader<unknown> | null = null;
 
   for await (const chunk of toChunks(input)) {
@@ -55,15 +55,15 @@ export async function* parse(input: ParseInput, options: ParseOptions = {}): Asy
 
       active = null;
       source.mark();
-      yield result.value as Item;
+      yield result.value as Frame;
     }
 
     if (source.consumed + source.length > maxBuffer) {
-      throw new Error(`Unfinished item exceeds ${maxBuffer} bytes`);
+      throw new Error(`Unfinished frame exceeds ${maxBuffer} bytes`);
     }
   }
 
-  // An item that still waits for more throws now.
+  // A frame that still waits for more throws now.
   source.close();
   active?.next();
 }

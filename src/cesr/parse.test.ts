@@ -7,7 +7,7 @@ import { streamOf } from "../../test_utils/stream.ts";
 import { concat } from "./array-utils.ts";
 import { decodeBase64Url, encodeBase64Int } from "./base64.ts";
 import { Decoder } from "./decoder.ts";
-import type { Item } from "./items.ts";
+import type { Frame } from "./frames.ts";
 import { type ParseInput, parse } from "./parse.ts";
 import { encodeUtf8 } from "./utf8.ts";
 import { VersionString } from "./version-string.ts";
@@ -33,12 +33,12 @@ const SPEC_V2_GENUS_V1 = inceptionBody(
   new VersionString({ protocol: "KERI", major: 2, legacy: false, genus: { major: 1, minor: 0 } }),
 );
 
-function readAll(input: ParseInput): Promise<Item[]> {
+function readAll(input: ParseInput): Promise<Frame[]> {
   return Array.fromAsync(parse(input));
 }
 
-function names(items: readonly { type: string; name?: string }[]) {
-  return items.map((item) => item.name ?? item.type);
+function names(frames: readonly { type: string; name?: string }[]) {
+  return frames.map((frame) => frame.name ?? frame.type);
 }
 
 describe(basename(import.meta.url), () => {
@@ -161,22 +161,22 @@ describe(basename(import.meta.url), () => {
       assert.deepEqual(await readAll(streamOf([new Uint8Array(0)])), []);
     });
 
-    test("should give the complete items before it throws on a malformed one", async () => {
-      const items = parse(`${LEGACY}-AAB${SIG0}!!!!`);
+    test("should give the complete frames before it throws on a malformed one", async () => {
+      const frames = parse(`${LEGACY}-AAB${SIG0}!!!!`);
 
-      assert.equal((await items.next()).value.type, "body");
-      assert.equal((await items.next()).value.name, "ControllerIdxSigs");
-      await assert.rejects(items.next(), /Expected a count code/);
+      assert.equal((await frames.next()).value.type, "body");
+      assert.equal((await frames.next()).value.name, "ControllerIdxSigs");
+      await assert.rejects(frames.next(), /Expected a count code/);
     });
 
-    test("should give the complete items before it throws on a stream that is cut off", async () => {
-      const items = parse(`${LEGACY}-AAB`);
+    test("should give the complete frames before it throws on a stream that is cut off", async () => {
+      const frames = parse(`${LEGACY}-AAB`);
 
-      assert.equal((await items.next()).value.type, "body");
-      await assert.rejects(items.next(), /Unexpected end of input/);
+      assert.equal((await frames.next()).value.type, "body");
+      await assert.rejects(frames.next(), /Unexpected end of input/);
     });
 
-    test("should give an item as soon as it is complete", async () => {
+    test("should give a frame as soon as it is complete", async () => {
       let delivered = 0;
       async function* chunks() {
         for (const bytes of [encodeUtf8(LEGACY), encodeUtf8(LEGACY)]) {
@@ -198,8 +198,8 @@ describe(basename(import.meta.url), () => {
         },
       });
 
-      for await (const item of parse(stream)) {
-        assert.equal(item.type, "body");
+      for await (const frame of parse(stream)) {
+        assert.equal(frame.type, "body");
         break;
       }
       assert.ok(cancelled);
@@ -207,14 +207,14 @@ describe(basename(import.meta.url), () => {
 
     test("should limit how much it holds", async () => {
       const chunks = [`-AAE${SIG0}`, SIG0, SIG0].map(encodeUtf8);
-      const items = parse(streamOf(chunks), { maxBuffer: 200 });
-      await assert.rejects(items.next(), /Unfinished item exceeds 200 bytes/);
+      const frames = parse(streamOf(chunks), { maxBuffer: 200 });
+      await assert.rejects(frames.next(), /Unfinished frame exceeds 200 bytes/);
     });
 
-    test("should not count finished items towards the limit", async () => {
+    test("should not count finished frames towards the limit", async () => {
       const group = encodeUtf8(`-AAD${SIG0}${SIG0}${SIG0}`);
-      const items = await Array.fromAsync(parse(streamOf([group, group]), { maxBuffer: 200 }));
-      assert.equal(items.length, 2);
+      const frames = await Array.fromAsync(parse(streamOf([group, group]), { maxBuffer: 200 }));
+      assert.equal(frames.length, 2);
     });
   });
 
@@ -228,9 +228,9 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should follow genus codes", async () => {
-      const items = await readAll(`-_AAACAA${V2_SIGS}-_AAABAA${V1_SIGS}`);
-      assert.deepEqual(names(items), ["genus", "ControllerIdxSigs", "genus", "ControllerIdxSigs"]);
-      assert.deepEqual(items[0], { type: "genus", genus: "AAA", major: 2, minor: 0 });
+      const frames = await readAll(`-_AAACAA${V2_SIGS}-_AAABAA${V1_SIGS}`);
+      assert.deepEqual(names(frames), ["genus", "ControllerIdxSigs", "genus", "ControllerIdxSigs"]);
+      assert.deepEqual(frames[0], { type: "genus", genus: "AAA", major: 2, minor: 0 });
     });
 
     test("should follow the genus version of a body", async () => {
@@ -252,8 +252,8 @@ describe(basename(import.meta.url), () => {
     test("should switch tables inside an attachment group only", async () => {
       const nested = `-_AAABAA${V1_SIGS}`;
       const group = `-C${encodeBase64Int(nested.length / 4, 2)}${nested}`;
-      const items = await readAll(`-_AAACAA${group}${V2_SIGS}`);
-      assert.deepEqual(names(items), ["genus", "AttachmentGroup", "ControllerIdxSigs"]);
+      const frames = await readAll(`-_AAACAA${group}${V2_SIGS}`);
+      assert.deepEqual(names(frames), ["genus", "AttachmentGroup", "ControllerIdxSigs"]);
 
       const pathed = `4AABA-a-${nested}`;
       await assert.rejects(

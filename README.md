@@ -203,8 +203,8 @@ const iss = Registry.issue({ i: acdc.body.d, ri: vcp.body.i });
 ```ts
 import { digests, encodePrimitive, parse } from "keri/cesr";
 
-for await (const item of parse(stream)) {
-  console.log(item.type); // "body", "group", …
+for await (const frame of parse(stream)) {
+  console.log(frame.type); // "body", "group", …
 }
 
 const digest = encodePrimitive(digests, { code: "E", value: blake3(bytes) });
