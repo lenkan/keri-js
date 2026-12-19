@@ -99,23 +99,17 @@ function encodeRaw(format: Format, entry: Code, value: Primitive["value"], lengt
   throw new Error(`Expected a value of format ${format}`);
 }
 
-function resolveOndex(code: string, entry: Code, { index, ondex }: IndexedSignature): number {
-  switch (entry.ondex) {
-    case "own":
-      if (ondex === undefined) {
-        throw new Error(`Expected an ondex for code ${code}`);
-      }
-      return ondex;
-    case "same":
-      if (ondex !== undefined && ondex !== index) {
-        throw new Error(`Expected ondex ${index} for code ${code}, got ${ondex}`);
-      }
-      return 0;
-    default:
-      if (ondex !== undefined) {
-        throw new Error(`Expected no ondex for code ${code}, got ${ondex}`);
-      }
-      return 0;
+function checkOndex(code: string, entry: Code, { index, ondex }: IndexedSignature): void {
+  if (entry.currentOnly) {
+    if (ondex !== undefined) {
+      throw new Error(`Expected no ondex for code ${code}, got ${ondex}`);
+    }
+  } else if (entry.soft?.ondex !== undefined) {
+    if (ondex === undefined) {
+      throw new Error(`Expected an ondex for code ${code}`);
+    }
+  } else if (ondex !== undefined && ondex !== index) {
+    throw new Error(`Expected ondex ${index} for code ${code}, got ${ondex}`);
   }
 }
 
@@ -153,7 +147,7 @@ export function encodePrimitive(table: CodeTable, primitive: Primitive): string 
       case "index":
         return encodeInt((primitive as IndexedSignature).index, chars);
       case "ondex":
-        return encodeInt(resolveOndex(code, entry, primitive as IndexedSignature), chars);
+        return encodeInt((primitive as IndexedSignature).ondex ?? 0, chars);
       case "pad":
         return "_".repeat(chars);
       case "text":
@@ -166,8 +160,8 @@ export function encodePrimitive(table: CodeTable, primitive: Primitive): string 
     }
   }
 
-  if (entry.ondex) {
-    resolveOndex(code, entry, primitive as IndexedSignature);
+  if (table.format === "indexed") {
+    checkOndex(code, entry, primitive as IndexedSignature);
   }
 
   const prefix = code + Object.entries<number>(soft).map(encodePart).join("");
@@ -207,8 +201,8 @@ export function decodePrimitive(table: CodeTable, text: string): Primitive | Ind
   let primitive: Primitive | IndexedSignature = { code, value: decodeValue() };
   if (parts.index !== undefined) {
     const index = decodeBase64Int(parts.index);
-    const ondex = entry.ondex === "own" ? decodeBase64Int(parts.ondex ?? "") : index;
-    primitive = { code, value: raw, index, ...(entry.ondex === "none" ? {} : { ondex }) };
+    const ondex = parts.ondex === undefined ? index : decodeBase64Int(parts.ondex);
+    primitive = { code, value: raw, index, ...(entry.currentOnly ? {} : { ondex }) };
   }
 
   // Pad and lead bits that are not zero would be lost, and give one value several encodings.

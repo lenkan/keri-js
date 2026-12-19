@@ -11,8 +11,11 @@ export interface Code {
   readonly lead?: number;
   readonly soft?: Soft;
   readonly text?: "base64" | "utf8";
-  /** `same` is not written and equals the index. With `none`, any characters for it must be zero. */
-  readonly ondex?: "same" | "own" | "none";
+  /**
+   * The signature has no ondex, the position of its key in the next keys of the prior event. Without
+   * this, an ondex that is not in the soft part equals the index.
+   */
+  readonly currentOnly?: boolean;
 }
 
 /** The type of the values. `indexed` is bytes with an index. */

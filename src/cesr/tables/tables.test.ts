@@ -117,9 +117,9 @@ describe(basename(import.meta.url), () => {
       }
     });
 
-    test("should say what their ondex is only in indexed signatures", () => {
-      assert.ok(Object.values<Code>(indexedSignatures.codes).every((code) => code.ondex !== undefined));
-      assert.ok(PRIMITIVES.every((table) => Object.values(table.codes).every((code) => code.ondex === undefined)));
+    test("should have an index only in indexed signatures", () => {
+      assert.ok(Object.values<Code>(indexedSignatures.codes).every((code) => code.soft?.index !== undefined));
+      assert.ok(PRIMITIVES.every((table) => Object.values(table.codes).every((code) => !code.soft?.index)));
     });
 
     test("should be in one table, apart from 0A", () => {

@@ -149,8 +149,8 @@ function lettersCountingQuadlets(table: Table): string[] {
     .map((group) => group.code);
 }
 
-function codesWithoutOndex(table: CodeTable): string[] {
-  return Object.keys(table.codes).filter((code) => table.codes[code].ondex === "none");
+function currentOnlyCodes(table: CodeTable): string[] {
+  return Object.keys(table.codes).filter((code) => table.codes[code].currentOnly);
 }
 
 function letters(table: Table): Record<string, string> {
@@ -209,10 +209,10 @@ describe(basename(import.meta.url), () => {
       assert.deepEqual(diffTypes(await dump("1.3.6")), ["1AAE: - -> aid", "Z: tag -> -", ...BYTES_PATHS]);
     });
 
-    test("should agree on which signatures have no ondex", async () => {
+    test("should agree on which signatures are for current keys only", async () => {
       const { currentOnly } = (await dump("1.3.6")).indexed;
       const shared = currentOnly.filter((code) => code in indexedSignatures.codes);
-      assert.deepEqual(codesWithoutOndex(indexedSignatures).sort(), shared.sort());
+      assert.deepEqual(currentOnlyCodes(indexedSignatures).sort(), shared.sort());
     });
 
     test("should only have a large form of groups that count quadlets", async () => {
@@ -327,10 +327,10 @@ describe(basename(import.meta.url), () => {
       ]);
     });
 
-    test("should agree on which signatures have no ondex", async () => {
+    test("should agree on which signatures are for current keys only", async () => {
       const { currentOnly } = (await dump("2.1.0.dev3")).indexed;
       const shared = currentOnly.filter((code) => code in indexedSignatures.codes);
-      assert.deepEqual(codesWithoutOndex(indexedSignatures).sort(), shared.sort());
+      assert.deepEqual(currentOnlyCodes(indexedSignatures).sort(), shared.sort());
     });
 
     test("should only have a large form of groups that count quadlets", async () => {
