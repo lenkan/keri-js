@@ -63,11 +63,21 @@ function index(value: number): string {
   return value.toString(16).padStart(INDEX_WIDTH, "0");
 }
 
-const kelPrefix = (aid: string) => `kel:${aid}:`;
-const eventPrefix = (aid: string, sn: string, digest: string) =>
-  `${kelPrefix(aid)}${ordinal(parseInt(sn, 16))}:${digest}:`;
-const roleKey = (cid: string, role: string, eid: string) => `end:${cid}:${role}:${eid}`;
-const mailboxPrefix = (pre: string, topic: string) => `mbx:${pre}:${normalizeTopic(topic)}:`;
+function kelPrefix(aid: string): string {
+  return `kel:${aid}:`;
+}
+
+function eventPrefix(aid: string, sn: string, digest: string): string {
+  return `${kelPrefix(aid)}${ordinal(parseInt(sn, 16))}:${digest}:`;
+}
+
+function roleKey(cid: string, role: string, eid: string): string {
+  return `end:${cid}:${role}:${eid}`;
+}
+
+function mailboxPrefix(pre: string, topic: string): string {
+  return `mbx:${pre}:${normalizeTopic(topic)}:`;
+}
 
 /** An event's parts as they come back off a scan, before being reassembled. */
 interface EventParts {
@@ -115,7 +125,9 @@ function reassemble(parts: EventParts): KeyEventMessage | null {
   };
 }
 
-const encodeMessage = (message: KeriMessage) => decodeUtf8(encode([message]));
+function encodeMessage(message: KeriMessage): string {
+  return decodeUtf8(encode([message]));
+}
 
 function decodeMessage(value: string): KeriMessage {
   const [message] = parseAll(value);
@@ -143,12 +155,6 @@ export class WitnessStorage {
     const { i, s, d } = message.body;
     const prefix = eventPrefix(i, s, d);
 
-    // Keyed by the index the signature itself carries, never by its position in
-    // this message. A receipt may carry any subset in any order, so a position
-    // would let a later partial set overwrite a different signer's signature.
-    const signatures = (part: string, sigs: readonly string[]) =>
-      sigs.map((sig) => this.#store.put(`${prefix}${part}:${index(Indexer.parse(sig).index)}`, sig));
-
     // Disjoint keys, none of them read-modify-write, and no reader may scan a
     // prefix while it is being written — so the order these land in is nobody's
     // business, and serializing them would cost a round trip apiece.
@@ -158,9 +164,18 @@ export class WitnessStorage {
       // held would otherwise stamp it again and walk the time forward. Losing
       // that race is the correct outcome, so the result is not worth checking.
       this.#store.create(`${prefix}${Part.dt}`, firstSeen.toISOString()),
-      ...signatures(Part.sig, message.signatures),
-      ...signatures(Part.wig, message.witnessSignatures),
+      ...this.#putSignatures(`${prefix}${Part.sig}`, message.signatures),
+      ...this.#putSignatures(`${prefix}${Part.wig}`, message.witnessSignatures),
     ]);
+  }
+
+  /**
+   * Keyed by the index the signature itself carries, never by its position in
+   * the message. A receipt may carry any subset in any order, so a position
+   * would let a later partial set overwrite a different signer's signature.
+   */
+  #putSignatures(prefix: string, sigs: readonly string[]): Promise<void>[] {
+    return sigs.map((sig) => this.#store.put(`${prefix}:${index(Indexer.parse(sig).index)}`, sig));
   }
 
   /**

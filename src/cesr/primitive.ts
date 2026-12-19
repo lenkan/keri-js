@@ -149,7 +149,7 @@ export function encodePrimitive(table: CodeTable, type: PrimitiveType, primitive
     throw new Error(`Expected ${rawLength(entry.size, resolved)} bytes for code ${code}, got ${raw.length}`);
   }
 
-  const encodePart = ({ name, chars }: SoftPart): string => {
+  function encodePart({ name, chars }: SoftPart): string {
     switch (name) {
       case "size":
         return encodeInt((raw.length + resolved.lead) / 3, chars);
@@ -167,7 +167,7 @@ export function encodePrimitive(table: CodeTable, type: PrimitiveType, primitive
       default:
         throw new Error(`Cannot encode the ${name} of code ${code}`);
     }
-  };
+  }
 
   if (entry.ondex) {
     resolveOndex(code, entry, primitive as IndexedSignature);
@@ -193,7 +193,7 @@ export function decodePrimitive(table: CodeTable, type: PrimitiveType, text: str
   const pad = offset % 4;
   const raw = decodeBase64Url("A".repeat(pad) + text.slice(offset)).slice(pad + lead);
 
-  const decodeValue = (): Primitive["value"] => {
+  function decodeValue(): Primitive["value"] {
     switch (type.format) {
       case "bytes":
         return raw;
@@ -204,7 +204,7 @@ export function decodePrimitive(table: CodeTable, type: PrimitiveType, text: str
       case "text":
         return parts.text ?? (entry.text === "utf8" ? decodeUtf8(raw) : decodeBase64Text(raw));
     }
-  };
+  }
 
   let primitive: Primitive | IndexedSignature = { code, value: decodeValue() };
   if (parts.index !== undefined) {

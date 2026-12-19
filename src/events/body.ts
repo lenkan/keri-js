@@ -175,17 +175,25 @@ export type CredentialBody = {
 type Check = (value: unknown) => boolean;
 type Shape = Readonly<Record<string, Check>>;
 
-const isString: Check = (value) => typeof value === "string";
-const isObject: Check = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-const isList = (check: Check): Check => {
+function isString(value: unknown): boolean {
+  return typeof value === "string";
+}
+
+function isObject(value: unknown): boolean {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isList(check: Check): Check {
   return (value) => Array.isArray(value) && value.every(check);
-};
-const isOptional = (check: Check): Check => {
+}
+
+function isOptional(check: Check): Check {
   return (value) => value === undefined || check(value);
-};
-const isEither = (...checks: Check[]): Check => {
+}
+
+function isEither(...checks: Check[]): Check {
   return (value) => checks.some((check) => check(value));
-};
+}
 
 const isStrings = isList(isString);
 const isThreshold = isEither(isString, isStrings);

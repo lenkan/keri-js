@@ -168,6 +168,11 @@ function flatten(messages: Iterable<KeriMessage>): KeriMessage[] {
   return entries.map(({ message, duplicates }) => (duplicates.length === 0 ? message : merge(message, duplicates)));
 }
 
+function firstSourceSeals(copies: KeriMessage[]): readonly SourceSeal[] {
+  const seals = copies.flatMap((copy) => ("sourceSeals" in copy ? [copy.sourceSeals] : []));
+  return seals.find((found) => found.length > 0) ?? [];
+}
+
 /**
  * Signatures and receipts are unioned; seal hints are taken whole from the
  * first copy that carries any.
@@ -182,8 +187,6 @@ function flatten(messages: Iterable<KeriMessage>): KeriMessage[] {
  */
 function merge(first: KeriMessage, duplicates: KeriMessage[]): KeriMessage {
   const copies = [first, ...duplicates];
-  const seals = (): readonly SourceSeal[] =>
-    copies.flatMap((copy) => ("sourceSeals" in copy ? [copy.sourceSeals] : [])).find((found) => found.length > 0) ?? [];
 
   switch (first.kind) {
     case "key-event": {
@@ -192,7 +195,7 @@ function merge(first: KeriMessage, duplicates: KeriMessage[]): KeriMessage {
         ...first,
         signatures: unique(keyEvents.flatMap((copy) => copy.signatures)),
         witnessSignatures: unique(keyEvents.flatMap((copy) => copy.witnessSignatures)),
-        sourceSeals: seals(),
+        sourceSeals: firstSourceSeals(copies),
         ...(keyEvents.find((copy) => copy.firstSeen)?.firstSeen && {
           firstSeen: keyEvents.find((copy) => copy.firstSeen)?.firstSeen,
         }),
@@ -200,7 +203,7 @@ function merge(first: KeriMessage, duplicates: KeriMessage[]): KeriMessage {
     }
     case "registry":
     case "credential":
-      return { ...first, sourceSeals: seals() };
+      return { ...first, sourceSeals: firstSourceSeals(copies) };
     default:
       return first;
   }

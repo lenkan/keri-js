@@ -6,12 +6,14 @@ const ROOT = resolve(import.meta.dirname, "..");
 const DIR = resolve(ROOT, "src/cesr/tables");
 const OUTPUT = resolve(DIR, "tables.ts");
 
-const read = async (name: string) => JSON.parse(await readFile(resolve(DIR, name), "utf8"));
+async function read(name: string) {
+  return JSON.parse(await readFile(resolve(DIR, name), "utf8"));
+}
 
-const table = async (name: string) => {
+async function table(name: string): Promise<string> {
   const entries = Object.entries(await read(name)).map(([key, value]) => `${key}: ${JSON.stringify(value)}`);
   return `{ ...primitives, ${entries.join(", ")} } as const satisfies Table`;
-};
+}
 
 await writeFile(
   OUTPUT,

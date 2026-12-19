@@ -106,8 +106,11 @@ function writeContent(table: Table, content: AnyContent): string {
   }
 
   const { item: fields } = group;
-  const writeItem = (item: AnyGroupItem) =>
-    fields.map((field, index) => writeField(table, field, item[field.name], index === 0)).join("");
+
+  function writeItem(item: AnyGroupItem): string {
+    return fields.map((field, index) => writeField(table, field, item[field.name], index === 0)).join("");
+  }
+
   const text = content.items.map(writeItem).join("");
   const isSized = group.count === "quadlets";
   return writeCount(table, group.code, isSized ? text.length / 4 : content.items.length, isSized) + text;

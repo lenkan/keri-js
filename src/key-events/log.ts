@@ -134,7 +134,7 @@ export class KeyEventLog {
       throw new Error(`KeyEventLog.fromMessages: ambiguous multi-AID stream, found ${leaves.length} leaf AIDs`);
     }
 
-    const buildFor = (aid: string): KeyEventLog => {
+    function buildFor(aid: string): KeyEventLog {
       const events = byAid.get(aid) ?? [];
       let delegator: KeyEventLog | undefined;
       const first = events[0]?.body;
@@ -142,7 +142,7 @@ export class KeyEventLog {
         delegator = buildFor(first.di);
       }
       return KeyEventLog.from(events, { ...options, delegator });
-    };
+    }
 
     return buildFor(leaves[0]);
   }
@@ -351,10 +351,10 @@ export function findSealAnchor(
     .filter((seal) => seal.i === undefined || seal.i === anchoring.identifier)
     .map(({ s, d }) => ({ snu: s, digest: d }));
 
-  const anchors = (event: KeyEventMessage) => {
+  function anchors(event: KeyEventMessage): boolean {
     const { a } = event.body;
     return a.some((seal) => seal.i === target.i && seal.s === target.s && seal.d === target.d);
-  };
+  }
 
   if (hints.length === 0) {
     return anchoring.events.some(anchors) ? null : { kind: "unanchored" };

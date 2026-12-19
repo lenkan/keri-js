@@ -43,8 +43,13 @@ interface CountCode {
   count: number;
 }
 
-const byteLength = (domain: Domain, chars: number) => (domain === "text" ? chars : (chars / 4) * 3);
-const toText = (domain: Domain, bytes: Uint8Array) => (domain === "text" ? decodeUtf8(bytes) : encodeBase64Url(bytes));
+function byteLength(domain: Domain, chars: number): number {
+  return domain === "text" ? chars : (chars / 4) * 3;
+}
+
+function toText(domain: Domain, bytes: Uint8Array): string {
+  return domain === "text" ? decodeUtf8(bytes) : encodeBase64Url(bytes);
+}
 
 function* peekText({ source, domain }: Context, chars: number): Reader<string> {
   return toText(domain, yield* source.peek(byteLength(domain, chars)));
