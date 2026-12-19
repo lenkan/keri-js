@@ -1,36 +1,22 @@
-import type { CodeTable, SoftPart, Table } from "./table.ts";
-
-export interface ResolvedCode {
-  hard: number;
-  soft: readonly SoftPart[];
-  lead: number;
-}
+import type { Code, CodeTable, Table } from "./table.ts";
 
 /** Whether a group can be skipped without knowing its code */
 export function countsOnlyQuadlets(table: Table): boolean {
   return Object.values(table.groups).every((group) => group.count === "quadlets");
 }
 
-export function sumChars(parts: readonly SoftPart[]): number {
-  return parts.reduce((total, part) => total + part.chars, 0);
+export function softLength({ soft = {} }: Code): number {
+  return Object.values<number>(soft).reduce((total, chars) => total + chars, 0);
 }
 
-/** Reads the code at the start of a text */
-export function readCode(table: CodeTable, text: string): string {
-  const selector = table.selectors[/^[A-Za-z]/.test(text) ? "default" : text[0]];
-  return text.slice(0, selector?.hard ?? 4);
+/** Finds the code at the start of a text. The first character determines the length, so only one can match. */
+export function findCode(table: CodeTable, text: string): string | undefined {
+  return [1, 2, 4].map((length) => text.slice(0, length)).find((code) => Object.hasOwn(table.codes, code));
 }
 
-export function resolveCode(table: CodeTable, code: string): ResolvedCode {
-  const selector = table.selectors[/^[A-Za-z]/.test(code) ? "default" : code[0]];
-  if (!selector || !Object.hasOwn(table.codes, code)) {
+export function getCode(table: CodeTable, code: string): Code {
+  if (!Object.hasOwn(table.codes, code)) {
     throw new Error(`Unexpected code ${code}`);
   }
-
-  const entry = table.codes[code];
-  return {
-    hard: selector.hard,
-    soft: entry.soft ?? selector.soft ?? [],
-    lead: entry.lead ?? selector.lead ?? 0,
-  };
+  return table.codes[code];
 }

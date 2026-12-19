@@ -47,8 +47,8 @@ The first T-domain character (or first 3 bits — a **tritet** — in B-domain) 
 | `A`–`Z`, `a`–`z` | 1-char fixed-size codes |
 | `0` | 2-char fixed-size codes |
 | `1`, `2`, `3` | Large fixed-size — 4-char code, 0/1/2 lead bytes |
-| `4`, `5`, `6` | Small variable-size — 4-char code, 2-char size |
-| `7`, `8`, `9` | Large variable-size — 8-char code, 4-char size |
+| `4`, `5`, `6` | Small variable-size — 2-char code, 2-char size, 0/1/2 lead bytes |
+| `7`, `8`, `9` | Large variable-size — 4-char code, 4-char size, 0/1/2 lead bytes |
 | `-` | Count code (group framing) |
 | `_` | Op code (reserved) |
 
@@ -132,7 +132,7 @@ Tritets only apply at the top level, which is also the only place JSON, CBOR and
 | `keri-acdc-v1.ts` | v1 groups | KERIpy 1.3.6. The spec has no v1 table |
 | `keri-acdc-v2.ts` | v2 groups | Spec (`7a6adca6`) |
 
-The field of a group refers to the table with the codes it accepts, and the table says what type the values have. Both versions share the tables of primitives. A code is in one table, with two exceptions: `prefixes` is `keys` and `digests` together, and `0A` is both a salt and a number.
+The field of a group refers to the table with the codes it accepts, and the table says what type the values have. The selectors of section 3 are not in the tables, since each code has its own lead and soft part; `tables.test.ts` checks that the codes follow them. Both versions share the tables of primitives. A code is in one table, with two exceptions: `prefixes` is `keys` and `digests` together, and `0A` is both a salt and a number.
 
 The **genus** names a set of code tables, and its version is the version of those tables. `AAA` is the spec's code for the KERI/ACDC protocol stack, which shares one set. The **protocol** and version in a version string (`KERI`, `ACDC`) say how to interpret a message body instead. One stream can hold messages of both protocols under the same genus.
 

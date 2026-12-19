@@ -300,7 +300,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should throw on a value of the wrong type", () => {
-      assert.throws(() => decode(`-GAB${DIGEST}${DIGEST}`), /Expected number, got code E/);
+      assert.throws(() => decode(`-GAB${DIGEST}${DIGEST}`), /Expected number, got EEXV/);
       assert.throws(() => decode(`-AAB${DIGEST}`), /Unexpected end of input/);
       assert.throws(() => decode(`-HAB${DIGEST}-BAB${SIG0}`), /Expected ControllerIdxSigs, got WitnessIdxSigs/);
     });

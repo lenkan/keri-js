@@ -19,7 +19,7 @@ import {
   signatures,
   tags,
 } from "./primitives.ts";
-import { resolveCode, sumChars } from "./resolve.ts";
+import { getCode, softLength } from "./resolve.ts";
 import type { Code, CodeTable, Table } from "./table.ts";
 
 /** KERIpy has all primitives in one table, where `0A` has its name as a salt. */
@@ -67,19 +67,15 @@ async function dump(version: string): Promise<Dump> {
 }
 
 function resolveSize(table: CodeTable, code: string): Size {
-  const { hard, soft, lead } = resolveCode(table, code);
-
-  function chars(name: string): number {
-    return sumChars(soft.filter((part) => part.name === name));
-  }
+  const entry = getCode(table, code);
 
   return {
-    hs: hard,
-    ss: sumChars(soft),
-    xs: chars("pad"),
-    os: chars("ondex"),
-    fs: table.codes[code].size ?? 0,
-    ls: lead,
+    hs: code.length,
+    ss: softLength(entry),
+    xs: entry.soft?.pad ?? 0,
+    os: entry.soft?.ondex ?? 0,
+    fs: entry.size ?? 0,
+    ls: entry.lead ?? 0,
   };
 }
 

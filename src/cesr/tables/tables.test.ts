@@ -17,7 +17,7 @@ import {
   signatures,
   tags,
 } from "./primitives.ts";
-import { resolveCode, sumChars } from "./resolve.ts";
+import { softLength } from "./resolve.ts";
 import type { Code, CodeTable, Table } from "./table.ts";
 
 const PRIMITIVES: CodeTable[] = [
@@ -45,6 +45,20 @@ function findShared(tables: CodeTable[]): Record<string, string[]> {
   return Object.fromEntries(Object.entries(names).filter(([, tables]) => tables.length > 1));
 }
 
+/** What the first character says about a primitive, unless it is a letter */
+const SELECTORS: Record<string, { length: number; lead: number; size?: number }> = {
+  "0": { length: 2, lead: 0, size: undefined },
+  "1": { length: 4, lead: 0, size: undefined },
+  "2": { length: 4, lead: 1, size: undefined },
+  "3": { length: 4, lead: 2, size: undefined },
+  "4": { length: 2, lead: 0, size: 2 },
+  "5": { length: 2, lead: 1, size: 2 },
+  "6": { length: 2, lead: 2, size: 2 },
+  "7": { length: 4, lead: 0, size: 4 },
+  "8": { length: 4, lead: 1, size: 4 },
+  "9": { length: 4, lead: 2, size: 4 },
+};
+
 /** The path from `name` back to a group that is already on it */
 function findCycle(table: Table, name: string, parents: string[] = []): string[] | null {
   if (parents.includes(name)) {
@@ -63,14 +77,33 @@ function findCycle(table: Table, name: string, parents: string[] = []): string[]
 
 describe(basename(import.meta.url), () => {
   describe("codes", () => {
-    test("should have the length their selector says", () => {
+    test("should be one character when it is a letter", () => {
+      for (const table of [...PRIMITIVES, indexedSignatures]) {
+        const codes = Object.keys(table.codes).filter((code) => /^[A-Za-z]/.test(code));
+        assert.ok(codes.every((code) => code.length === 1));
+      }
+    });
+
+    test("should follow the first character of a primitive when it is a digit", () => {
+      for (const table of PRIMITIVES) {
+        for (const [code, entry] of Object.entries(table.codes).filter(([code]) => /^\d/.test(code))) {
+          const actual = { length: code.length, lead: entry.lead ?? 0, size: entry.soft?.size };
+          assert.deepEqual(actual, SELECTORS[code[0]], code);
+        }
+      }
+    });
+
+    test("should be two characters in indexed signatures when it starts with a digit", () => {
+      const codes = Object.keys(indexedSignatures.codes).filter((code) => /^\d/.test(code));
+      assert.ok(codes.every((code) => code.length === 2));
+    });
+
+    test("should have one size, fixed or in the soft part", () => {
       for (const table of [...PRIMITIVES, indexedSignatures]) {
         for (const [code, entry] of Object.entries<Code>(table.codes)) {
-          const { hard, soft } = resolveCode(table, code);
-          assert.equal(code.length, hard, code);
-          assert.notEqual(entry.size === undefined, !soft.some((part) => part.name === "size"), code);
+          assert.notEqual(entry.size === undefined, entry.soft?.size === undefined, code);
           assert.equal((entry.size ?? 0) % 4, 0, code);
-          assert.ok(entry.size === undefined || entry.size >= hard + sumChars(soft), code);
+          assert.ok(entry.size === undefined || entry.size >= code.length + softLength(entry), code);
         }
       }
     });
@@ -78,7 +111,7 @@ describe(basename(import.meta.url), () => {
     test("should say how they hold text only in tables of text", () => {
       for (const table of PRIMITIVES) {
         for (const [code, entry] of Object.entries<Code>(table.codes)) {
-          const isText = entry.text !== undefined || entry.soft?.some((part) => part.name === "text") === true;
+          const isText = entry.text !== undefined || entry.soft?.text !== undefined;
           assert.equal(isText, table.format === "text", `${table.name} ${code}`);
         }
       }

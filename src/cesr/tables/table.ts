@@ -1,19 +1,15 @@
-export interface SoftPart {
-  readonly name: "size" | "text" | "pad" | "head" | "index" | "ondex";
-  readonly chars: number;
-}
+export type SoftPart = "size" | "pad" | "text" | "head" | "index" | "ondex";
 
-export interface Selector {
-  readonly hard: number;
-  readonly soft?: readonly SoftPart[];
-  readonly lead?: number;
-}
+/** The number of characters of each part between the code and the value, in order */
+export type Soft = { readonly [K in SoftPart]?: number };
 
 export interface Code {
   readonly name: string;
+  /** In characters, with the code. Left out when it is in the soft part. */
   readonly size?: number;
-  readonly soft?: readonly SoftPart[];
+  /** Zero bytes before the value */
   readonly lead?: number;
+  readonly soft?: Soft;
   readonly text?: "base64" | "utf8";
   /** `same` is not written and equals the index. With `none`, any characters for it must be zero. */
   readonly ondex?: "same" | "own" | "none";
@@ -26,7 +22,6 @@ export type Format = "bytes" | "integer" | "datetime" | "text" | "indexed";
 export interface CodeTable<F extends Format = Format, C extends string = string> {
   readonly name: string;
   readonly format: F;
-  readonly selectors: Readonly<Record<string, Selector>>;
   readonly codes: Readonly<Record<C, Code>>;
 }
 

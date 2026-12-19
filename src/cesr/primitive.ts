@@ -1,7 +1,7 @@
 import { prepad } from "./array-utils.ts";
 import { decodeBase64Int, decodeBase64Url, encodeBase64Int, encodeBase64Url } from "./base64.ts";
 import type { IndexedSignature, Primitive } from "./items.ts";
-import { type ResolvedCode, readCode, resolveCode, sumChars } from "./tables/resolve.ts";
+import { findCode, getCode, softLength } from "./tables/resolve.ts";
 import type { Code, CodeTable, Format, SoftPart } from "./tables/table.ts";
 import { decodeUtf8, encodeUtf8 } from "./utf8.ts";
 
@@ -60,15 +60,14 @@ function decodeBase64Text(raw: Uint8Array): string {
 
 /** Picks the code for the length of the value, among those that only differ in lead and size. */
 function fitCode(table: CodeTable, code: string, length: number): string {
-  const { soft, lead } = resolveCode(table, code);
-  const size = soft.find((part) => part.name === "size");
-  if (!size) {
+  const { soft, lead = 0 } = getCode(table, code);
+  if (soft?.size === undefined) {
     return code;
   }
 
   const needed = (3 - (length % 3)) % 3;
   const quadlets = (length + needed) / 3;
-  if (lead === needed && quadlets < 64 ** size.chars) {
+  if (lead === needed && quadlets < 64 ** soft.size) {
     return code;
   }
 
@@ -76,8 +75,10 @@ function fitCode(table: CodeTable, code: string, length: number): string {
   return quadlets <= MAX_SMALL_SIZE ? `${4 + needed}${type}` : `${7 + needed}AA${type}`;
 }
 
-function rawLength(size: number, { hard, soft, lead }: ResolvedCode): number {
-  const chars = hard + sumChars(soft);
+/** The number of bytes in a code of fixed size */
+function rawLength(code: string, entry: Code): number {
+  const { size = 0, lead = 0 } = entry;
+  const chars = code.length + softLength(entry);
   const pad = chars % 4;
   return ((size - chars + pad) / 4) * 3 - pad - lead;
 }
@@ -126,9 +127,8 @@ function encodeInt(value: number, chars: number): string {
 }
 
 export function encodePrimitive(table: CodeTable, primitive: Primitive): string {
-  const given = resolveCode(table, primitive.code);
-  const entry = table.codes[primitive.code];
-  const isSoftText = given.soft.some((part) => part.name === "text");
+  const given = getCode(table, primitive.code);
+  const isSoftText = given.soft?.text !== undefined;
   const { value } = primitive;
 
   if (isSoftText && (typeof value !== "string" || !BASE64.test(value))) {
@@ -137,18 +137,19 @@ export function encodePrimitive(table: CodeTable, primitive: Primitive): string 
 
   const raw = isSoftText
     ? new Uint8Array(0)
-    : encodeRaw(table.format, entry, value, entry.size === undefined ? 0 : rawLength(entry.size, given));
+    : encodeRaw(table.format, given, value, given.size === undefined ? 0 : rawLength(primitive.code, given));
 
   const code = fitCode(table, primitive.code, raw.length);
-  const resolved = resolveCode(table, code);
-  if (entry.size !== undefined && raw.length !== rawLength(entry.size, resolved)) {
-    throw new Error(`Expected ${rawLength(entry.size, resolved)} bytes for code ${code}, got ${raw.length}`);
+  const entry = getCode(table, code);
+  const { lead = 0, soft = {} } = entry;
+  if (entry.size !== undefined && raw.length !== rawLength(code, entry)) {
+    throw new Error(`Expected ${rawLength(code, entry)} bytes for code ${code}, got ${raw.length}`);
   }
 
-  function encodePart({ name, chars }: SoftPart): string {
+  function encodePart([name, chars]: [string, number]): string {
     switch (name) {
       case "size":
-        return encodeInt((raw.length + resolved.lead) / 3, chars);
+        return encodeInt((raw.length + lead) / 3, chars);
       case "index":
         return encodeInt((primitive as IndexedSignature).index, chars);
       case "ondex":
@@ -169,20 +170,20 @@ export function encodePrimitive(table: CodeTable, primitive: Primitive): string 
     resolveOndex(code, entry, primitive as IndexedSignature);
   }
 
-  const prefix = code + resolved.soft.map(encodePart).join("");
+  const prefix = code + Object.entries<number>(soft).map(encodePart).join("");
   const pad = prefix.length % 4;
-  return prefix + encodeBase64Url(prepad(raw, pad + resolved.lead)).slice(pad);
+  return prefix + encodeBase64Url(prepad(raw, pad + lead)).slice(pad);
 }
 
 export function decodePrimitive(table: CodeTable, text: string): Primitive | IndexedSignature {
-  const code = readCode(table, text);
-  const { hard, soft, lead } = resolveCode(table, code);
-  const entry = table.codes[code];
+  const code = findCode(table, text) ?? "";
+  const entry = getCode(table, code);
+  const { lead = 0, soft = {} } = entry;
 
-  const parts: Partial<Record<SoftPart["name"], string>> = {};
-  let offset = hard;
-  for (const { name, chars } of soft) {
-    parts[name] = text.slice(offset, offset + chars);
+  const parts: Partial<Record<SoftPart, string>> = {};
+  let offset = code.length;
+  for (const [name, chars] of Object.entries<number>(soft)) {
+    parts[name as SoftPart] = text.slice(offset, offset + chars);
     offset += chars;
   }
 

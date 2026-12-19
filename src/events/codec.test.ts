@@ -31,8 +31,8 @@ describe(basename(import.meta.url), () => {
   });
 
   test("should only read a value of its own type", () => {
-    assert.throws(() => key.decode(SAID), /Expected key, got code E/);
-    assert.throws(() => digest.decode(AID), /Expected digest, got code D/);
+    assert.throws(() => key.decode(SAID), /Expected key, got E/);
+    assert.throws(() => digest.decode(AID), /Expected digest, got D/);
     assert.throws(() => aid.decode(`${AID}${AID}`), /Expected 44 characters|Expected one/);
     assert.throws(() => aid.decode(""), /Unexpected end of input|Expected one/);
   });

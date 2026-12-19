@@ -266,7 +266,7 @@ describe(basename(import.meta.url), () => {
       assert.throws(() => encodeAttachments(nonsense));
       assert.throws(() => encodeAttachments(notIndexed), /Expected indexedSignature|Unexpected/);
       assert.throws(() => encodeAttachments(notHex), /Expected a hex number/);
-      assert.throws(() => encodeAttachments(notDigest), /Expected digest, got code D/);
+      assert.throws(() => encodeAttachments(notDigest), /Expected digest, got D/);
       assert.throws(() => encodeAttachments(notDate), /Expected a date/);
     });
   });
