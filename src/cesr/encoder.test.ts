@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
+import { readFixture } from "../../test_utils/fixture.ts";
 import { decodeBase64Url } from "./base64.ts";
 import { Decoder } from "./decoder.ts";
 import { Encoder } from "./encoder.ts";
@@ -23,54 +24,147 @@ const samples: Record<string, AnyValue> = {
   indexedSignature: sig,
 };
 
+function sampleValue(table: Table, field: Field): AnyValue {
+  if ("type" in field) {
+    return samples[field.type];
+  }
+  return field.group === "*"
+    ? [sampleGroup(table, "ControllerIdxSigs"), sampleGroup(table, "SealSourceCouples")]
+    : (sampleGroup(table, field.group) as AnyValue);
+}
+
 function sampleGroup(table: Table, name: string): AnyContent {
   const { item } = table.groups[name];
   if (!item) {
     return { type: "group", name, raw: new Uint8Array(9).fill(6) };
   }
-  const sample = (field: Field): AnyValue => {
-    if ("type" in field) {
-      return samples[field.type];
-    }
-    return field.group === "*"
-      ? [sampleGroup(table, "ControllerIdxSigs"), sampleGroup(table, "SealSourceCouples")]
-      : (sampleGroup(table, field.group) as AnyValue);
-  };
-  const sampled = Object.fromEntries(item.map((field) => [field.name, sample(field)]));
+  const sampled = Object.fromEntries(item.map((field) => [field.name, sampleValue(table, field)]));
   const repeats = !item.some((field) => "group" in field && field.group === "*");
   return { type: "group", name, items: repeats ? [sampled, sampled] : [sampled] };
 }
 
-const encodeText = (items: Item<typeof v1>[]) => decodeUtf8(new Encoder().encode(items));
-const seals = (length: number): GroupContent<typeof v1> => ({
-  type: "group",
-  name: "SealSourceCouples",
-  items: Array.from({ length }, () => ({ snu: { code: "0A", value: 1n }, digest })),
-});
+function encodeText(items: Item<typeof v1>[]): string {
+  return decodeUtf8(new Encoder().encode(items));
+}
+
+function encodeValue(type: string, value: object): string {
+  return decodeUtf8(new Encoder({ type: type as "key" }).encode([value as { code: string; value: Uint8Array }]));
+}
+
+function seals(length: number): GroupContent<typeof v1> {
+  return {
+    type: "group",
+    name: "SealSourceCouples",
+    items: Array.from({ length }, () => ({ snu: { code: "0A", value: 1n }, digest })),
+  };
+}
+
+function firstCode(bytes: Uint8Array): string {
+  return decodeUtf8(bytes.slice(0, 8));
+}
 
 describe(basename(import.meta.url), () => {
-  for (const [version, table] of [
-    ["v1", v1],
-    ["v2", v2],
-  ] as const) {
-    for (const domain of ["text", "binary"] as const) {
-      test(`should round-trip every ${version} group in ${domain}`, () => {
-        const groups = Object.keys(table.groups).map((name) => sampleGroup(table, name));
-        const bytes = new Encoder({ table, domain, genus: false }).encode(groups as Item<typeof table>[]);
-        assert.deepEqual(new Decoder({ tables: [table] }).decode(bytes), groups);
-      });
-    }
-  }
+  test("should round-trip every v1 group in text", () => {
+    const groups = Object.keys(v1.groups).map((name) => sampleGroup(v1, name));
+    const bytes = new Encoder({ table: v1, domain: "text", genus: false }).encode(groups as Item<typeof v1>[]);
+
+    assert.deepEqual(new Decoder({ tables: [v1] }).decode(bytes), groups);
+  });
+
+  test("should round-trip every v1 group in binary", () => {
+    const groups = Object.keys(v1.groups).map((name) => sampleGroup(v1, name));
+    const bytes = new Encoder({ table: v1, domain: "binary", genus: false }).encode(groups as Item<typeof v1>[]);
+
+    assert.deepEqual(new Decoder({ tables: [v1] }).decode(bytes), groups);
+  });
+
+  test("should round-trip every v2 group in text", () => {
+    const groups = Object.keys(v2.groups).map((name) => sampleGroup(v2, name));
+    const bytes = new Encoder({ table: v2, domain: "text", genus: false }).encode(groups as Item<typeof v2>[]);
+
+    assert.deepEqual(new Decoder({ tables: [v2] }).decode(bytes), groups);
+  });
+
+  test("should round-trip every v2 group in binary", () => {
+    const groups = Object.keys(v2.groups).map((name) => sampleGroup(v2, name));
+    const bytes = new Encoder({ table: v2, domain: "binary", genus: false }).encode(groups as Item<typeof v2>[]);
+
+    assert.deepEqual(new Decoder({ tables: [v2] }).decode(bytes), groups);
+  });
+
+  describe("fixtures", () => {
+    test("should write alice as it was received", async () => {
+      const bytes = await readFixture("alice");
+      const items = new Decoder({ tables: [v1] }).decode(bytes);
+
+      assert.deepEqual(new Encoder({ table: v1, genus: false }).encode(items), bytes);
+    });
+
+    test("should write cesr_20 as it was received", async () => {
+      const bytes = await readFixture("cesr_20");
+      const items = new Decoder({ tables: [v2] }).decode(bytes);
+
+      assert.deepEqual(new Encoder({ table: v2, genus: false }).encode(items), bytes);
+    });
+
+    test("should write credential as it was received", async () => {
+      const bytes = await readFixture("credential");
+      const items = new Decoder({ tables: [v1] }).decode(bytes);
+
+      assert.deepEqual(new Encoder({ table: v1, genus: false }).encode(items), bytes);
+    });
+
+    test("should write delegated as it was received", async () => {
+      const bytes = await readFixture("delegated");
+      const items = new Decoder({ tables: [v1] }).decode(bytes);
+
+      assert.deepEqual(new Encoder({ table: v1, genus: false }).encode(items), bytes);
+    });
+
+    test("should write geda as it was received", async () => {
+      const bytes = await readFixture("geda");
+      const items = new Decoder({ tables: [v1] }).decode(bytes);
+
+      assert.deepEqual(new Encoder({ table: v1, genus: false }).encode(items), bytes);
+    });
+
+    test("should write grant as it was received", async () => {
+      const bytes = await readFixture("grant");
+      const items = new Decoder({ tables: [v1] }).decode(bytes);
+
+      assert.deepEqual(new Encoder({ table: v1, genus: false }).encode(items), bytes);
+    });
+
+    test("should write mailbox as it was received", async () => {
+      const bytes = await readFixture("mailbox");
+      const items = new Decoder({ tables: [v1] }).decode(bytes);
+
+      assert.deepEqual(new Encoder({ table: v1, genus: false }).encode(items), bytes);
+    });
+
+    test("should write witness as it was received", async () => {
+      const bytes = await readFixture("witness");
+      const items = new Decoder({ tables: [v1] }).decode(bytes);
+
+      assert.deepEqual(new Encoder({ table: v1, genus: false }).encode(items), bytes);
+    });
+
+    test("should write chained as it was received", async () => {
+      const bytes = await readFixture("credentials/keri-1.3.6/chained");
+      const items = new Decoder({ tables: [v1] }).decode(bytes);
+
+      assert.deepEqual(new Encoder({ table: v1, genus: false }).encode(items), bytes);
+    });
+  });
 
   describe("genus", () => {
     const group = sampleGroup(v2, "SealSourceCouples") as Item<typeof v2>;
-    const starts = (bytes: Uint8Array) => decodeUtf8(bytes.slice(0, 8));
 
     test("should start a v2 stream with a genus code once", () => {
       const encoder = new Encoder({ table: v2 });
       assert.equal(encoder.encode([]).length, 0);
-      assert.equal(starts(encoder.encode([group])), "-_AAACAA");
-      assert.ok(starts(encoder.encode([group])).startsWith("-S"));
+      assert.equal(firstCode(encoder.encode([group])), "-_AAACAA");
+      assert.ok(firstCode(encoder.encode([group])).startsWith("-S"));
     });
 
     test("should not repeat a genus code the stream already has", () => {
@@ -80,8 +174,8 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should follow the genus option", () => {
-      assert.ok(starts(new Encoder({ table: v2, genus: false }).encode([group])).startsWith("-S"));
-      assert.equal(starts(new Encoder({ genus: true }).encode([seals(1)])), "-_AAABAA");
+      assert.ok(firstCode(new Encoder({ table: v2, genus: false }).encode([group])).startsWith("-S"));
+      assert.equal(firstCode(new Encoder({ genus: true }).encode([seals(1)])), "-_AAABAA");
       assert.ok(encodeText([seals(1)]).startsWith("-GAB"));
     });
 
@@ -111,9 +205,6 @@ describe(basename(import.meta.url), () => {
   });
 
   describe("values", () => {
-    const write = (type: string, value: object) =>
-      decodeUtf8(new Encoder({ type: type as "key" }).encode([value as { code: string; value: Uint8Array }]));
-
     test("should encode single values without a genus code", () => {
       const encoder = new Encoder({ table: v2, type: "number" });
       assert.equal(decodeUtf8(encoder.encode([{ code: "M", value: 5n }])), "MAAF");
@@ -122,42 +213,56 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should pick the variable code that fits", () => {
-      assert.equal(write("path", { code: "4A", value: "-e-acdc" }), "4AACA-e-acdc");
-      assert.equal(write("path", { code: "4A", value: "-a-b" }), "4AAB-a-b");
-      assert.equal(write("path", { code: "4A", value: "-ab-c" }), "6AACAAA-ab-c");
-      assert.ok(write("path", { code: "4B", value: "é".repeat(8000) }).startsWith("9AAB"));
+      assert.equal(encodeValue("path", { code: "4A", value: "-e-acdc" }), "4AACA-e-acdc");
+      assert.equal(encodeValue("path", { code: "4A", value: "-a-b" }), "4AAB-a-b");
+      assert.equal(encodeValue("path", { code: "4A", value: "-ab-c" }), "6AACAAA-ab-c");
+      assert.ok(encodeValue("path", { code: "4B", value: "é".repeat(8000) }).startsWith("9AAB"));
     });
 
     test("should keep a large code for a small value", () => {
       const text = "7AAAAAAB-a-b";
-      assert.equal(write("path", new Decoder({ type: "path" }).decode(text)[0]), text);
+      assert.equal(encodeValue("path", new Decoder({ type: "path" }).decode(text)[0]), text);
     });
 
     test("should throw on values that do not fit", () => {
       const raw = new Uint8Array(64);
-      for (const [type, value, error] of [
-        ["key", { code: "D", value: new Uint8Array(31) }, /Invalid key: Expected 32 bytes for code D, got 31/],
-        ["key", { code: "E", value: new Uint8Array(32) }, /Invalid key: Unexpected code E/],
-        ["key", { code: "D", value: "text" }, /Expected a value of format bytes/],
-        ["number", { code: "M", value: 65536n }, /at most 2 bytes/],
-        ["number", { code: "M", value: -1n }, /at most 2 bytes/],
-        ["date", { code: "1AAG", value: "2021-06-27T21:26:21.233Z" }, /Expected a date like/],
-        ["tag", { code: "X", value: "ab" }, /Expected 3 characters/],
-        ["tag", { code: "X", value: "a b" }, /Expected base64 characters/],
-        ["path", { code: "4A", value: "Abcd" }, /leading A/],
-        ["indexedSignature", { code: "A", value: raw, index: 64 }, /too big/],
-        ["indexedSignature", { code: "A", value: raw, index: -1 }, /positive integer/],
-        ["indexedSignature", { code: "A", value: raw, index: 1, ondex: 2 }, /Expected ondex 1/],
-        ["indexedSignature", { code: "2A", value: raw, index: 1 }, /Expected an ondex/],
-        ["indexedSignature", { code: "2B", value: raw, index: 1, ondex: 1 }, /Expected no ondex/],
-      ] as const) {
-        assert.throws(() => write(type, value), error);
-      }
+      assert.throws(
+        () => encodeValue("key", { code: "D", value: new Uint8Array(31) }),
+        /Invalid key: Expected 32 bytes for code D, got 31/,
+      );
+      assert.throws(
+        () => encodeValue("key", { code: "E", value: new Uint8Array(32) }),
+        /Invalid key: Unexpected code E/,
+      );
+      assert.throws(() => encodeValue("key", { code: "D", value: "text" }), /Expected a value of format bytes/);
+      assert.throws(() => encodeValue("number", { code: "M", value: 65536n }), /at most 2 bytes/);
+      assert.throws(() => encodeValue("number", { code: "M", value: -1n }), /at most 2 bytes/);
+      assert.throws(
+        () => encodeValue("date", { code: "1AAG", value: "2021-06-27T21:26:21.233Z" }),
+        /Expected a date like/,
+      );
+      assert.throws(() => encodeValue("tag", { code: "X", value: "ab" }), /Expected 3 characters/);
+      assert.throws(() => encodeValue("tag", { code: "X", value: "a b" }), /Expected base64 characters/);
+      assert.throws(() => encodeValue("path", { code: "4A", value: "Abcd" }), /leading A/);
+      assert.throws(() => encodeValue("indexedSignature", { code: "A", value: raw, index: 64 }), /too big/);
+      assert.throws(() => encodeValue("indexedSignature", { code: "A", value: raw, index: -1 }), /positive integer/);
+      assert.throws(
+        () => encodeValue("indexedSignature", { code: "A", value: raw, index: 1, ondex: 2 }),
+        /Expected ondex 1/,
+      );
+      assert.throws(() => encodeValue("indexedSignature", { code: "2A", value: raw, index: 1 }), /Expected an ondex/);
+      assert.throws(
+        () => encodeValue("indexedSignature", { code: "2B", value: raw, index: 1, ondex: 1 }),
+        /Expected no ondex/,
+      );
     });
   });
 
   test("should throw on groups that do not match the table", () => {
-    const encode = (item: object) => encodeText([item as Item<typeof v1>]);
+    function encode(item: object): string {
+      return encodeText([item as Item<typeof v1>]);
+    }
+
     const raw = new Uint8Array(3);
     assert.throws(() => encode({ type: "group", name: "constructor", items: [] }), /Unknown group constructor/);
     assert.throws(() => encode({ type: "group", name: "SealSourceCouples", items: [{ digest }] }), /Missing field snu/);

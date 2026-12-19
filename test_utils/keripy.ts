@@ -64,9 +64,9 @@ export class KERIPy {
       // error message. `kli` reports a failed resolve on stdout and the traceback on stderr.
       let output = "";
       let tail = "";
-      const append = (chunk: Buffer) => {
+      function append(chunk: Buffer): void {
         tail = (tail + chunk.toString()).slice(-TAIL);
-      };
+      }
 
       child.stdout.on("data", (d: Buffer) => {
         const message = d.toString();

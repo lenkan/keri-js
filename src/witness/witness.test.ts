@@ -180,12 +180,12 @@ describe(basename(import.meta.url), () => {
     test("should reject a second event at a sequence number it has receipted", async () => {
       const witness = makeWitness();
       const { message, state, signer } = makeController([witness.aid]);
-      const signed = (data: Record<string, unknown>) =>
-        sign(KeyEvent.interact(state, { data: [data] }), { signers: [signer], state });
+      const first = sign(KeyEvent.interact(state, { data: [{ first: true }] }), { signers: [signer], state });
+      const second = sign(KeyEvent.interact(state, { data: [{ first: false }] }), { signers: [signer], state });
 
       await witness.receipt(message);
-      await witness.receipt(signed({ first: true }));
-      await assert.rejects(() => witness.receipt(signed({ first: false })), /Expected sequence number 2, got 1/);
+      await witness.receipt(first);
+      await assert.rejects(() => witness.receipt(second), /Expected sequence number 2, got 1/);
     });
 
     test("should reject an identifier that belongs to someone else", async () => {

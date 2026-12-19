@@ -7,25 +7,28 @@ import { generateKeyPair, type KeyPair } from "../keys/main.ts";
 import { delegatedIncept, delegatedRotate, incept, interact, type KeyState, rotate } from "./key-event.ts";
 import { KeyEventLog } from "./log.ts";
 
-const sign = (event: KeyEventMessage, ...keys: KeyPair[]): KeyEventMessage => ({
-  ...event,
-  signatures: signWith(event, keys),
-});
+function sign(event: KeyEventMessage, ...keys: KeyPair[]): KeyEventMessage {
+  return { ...event, signatures: signWith(event, keys) };
+}
 
 /** Changes fields of an event, with a correct SAID unless it is one of the changes. */
-const alter = (event: KeyEventMessage, changes: Record<string, unknown>): KeyEventMessage => {
+function alter(event: KeyEventMessage, changes: Record<string, unknown>): KeyEventMessage {
   const body = { ...event.body, ...changes } as KeyEventBody;
   return keyEventMessage("d" in changes ? body : encodeEvent(body, { labels: ["d"] }));
-};
+}
 
-const makeInception = (key: KeyPair, next = generateKeyPair()) =>
-  incept({ signingKeys: [key.publicKey], nextKeyDigests: [next.publicKeyDigest] });
+function makeInception(key: KeyPair, next = generateKeyPair()) {
+  return incept({ signingKeys: [key.publicKey], nextKeyDigests: [next.publicKeyDigest] });
+}
 
 describe(basename(import.meta.url), () => {
   describe("inception", () => {
     const key = generateKeyPair();
     const icp = makeInception(key);
-    const append = (event: KeyEventMessage) => KeyEventLog.empty().append(sign(event, key));
+
+    function append(event: KeyEventMessage): KeyEventLog {
+      return KeyEventLog.empty().append(sign(event, key));
+    }
 
     test("should reject an identifier that belongs to someone else", () => {
       const { i } = makeInception(generateKeyPair()).body;

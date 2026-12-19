@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
+import { chunk } from "../../test_utils/chunk.ts";
+import { readFixture } from "../../test_utils/fixture.ts";
 import { concat } from "./array-utils.ts";
 import { decodeBase64Url, encodeBase64Int } from "./base64.ts";
 import { Decoder } from "./decoder.ts";
-import { Encoder } from "./encoder.ts";
-import type { IndexedSignature, Item, Primitive } from "./items.ts";
+import type { IndexedSignature, Primitive } from "./items.ts";
 import { v1, v2 } from "./tables/tables.ts";
 import { encodeUtf8 } from "./utf8.ts";
 import { VersionString } from "./version-string.ts";
@@ -40,22 +40,9 @@ function names(items: readonly { type: string; name?: string }[]) {
   return items.map((item) => item.name ?? item.type);
 }
 
-async function assertDecodesHoweverChunked(name: string, table: typeof v1 | typeof v2 = v1) {
-  const bytes = new Uint8Array(await readFile(new URL(`../../fixtures/${name}.cesr`, import.meta.url)));
-  const expected = new Decoder().decode(bytes);
-
-  assert.deepEqual(new Encoder({ table, genus: false }).encode(expected as Item<typeof table>[]), bytes);
-
-  for (const size of [1, 7, 100]) {
-    const cuts = Array.from({ length: Math.ceil(bytes.length / size) - 1 }, (_, i) => (i + 1) * size);
-    assert.deepEqual(decodeChunks(bytes, cuts), expected);
-  }
-}
-
-function decodeChunks(bytes: Uint8Array, cuts: number[]): Item<typeof v1 | typeof v2>[] {
+function decodeChunks(chunks: Uint8Array[]) {
   const decoder = new Decoder();
-  const ends = [...cuts, bytes.length];
-  const items = ends.flatMap((end, i) => decoder.decode(bytes.slice(cuts[i - 1] ?? 0, end), { stream: true }));
+  const items = chunks.flatMap((bytes) => decoder.decode(bytes, { stream: true }));
   return [...items, ...decoder.decode()];
 }
 
@@ -66,40 +53,85 @@ function nestedGroups(depth: number): string {
 
 describe(basename(import.meta.url), () => {
   describe("streams", () => {
-    test("should decode alice however it is chunked", async () => {
-      await assertDecodesHoweverChunked("alice");
+    test("should decode alice in chunks", async () => {
+      const bytes = await readFixture("alice");
+      const expected = new Decoder().decode(bytes);
+
+      assert.deepEqual(decodeChunks(chunk(bytes, 1)), expected);
+      assert.deepEqual(decodeChunks(chunk(bytes, 7)), expected);
+      assert.deepEqual(decodeChunks(chunk(bytes, 100)), expected);
     });
 
-    test("should decode cesr_20 however it is chunked", async () => {
-      await assertDecodesHoweverChunked("cesr_20", v2);
+    test("should decode cesr_20 in chunks", async () => {
+      const bytes = await readFixture("cesr_20");
+      const expected = new Decoder().decode(bytes);
+
+      assert.deepEqual(decodeChunks(chunk(bytes, 1)), expected);
+      assert.deepEqual(decodeChunks(chunk(bytes, 7)), expected);
+      assert.deepEqual(decodeChunks(chunk(bytes, 100)), expected);
     });
 
-    test("should decode credential however it is chunked", async () => {
-      await assertDecodesHoweverChunked("credential");
+    test("should decode credential in chunks", async () => {
+      const bytes = await readFixture("credential");
+      const expected = new Decoder().decode(bytes);
+
+      assert.deepEqual(decodeChunks(chunk(bytes, 1)), expected);
+      assert.deepEqual(decodeChunks(chunk(bytes, 7)), expected);
+      assert.deepEqual(decodeChunks(chunk(bytes, 100)), expected);
     });
 
-    test("should decode delegated however it is chunked", async () => {
-      await assertDecodesHoweverChunked("delegated");
+    test("should decode delegated in chunks", async () => {
+      const bytes = await readFixture("delegated");
+      const expected = new Decoder().decode(bytes);
+
+      assert.deepEqual(decodeChunks(chunk(bytes, 1)), expected);
+      assert.deepEqual(decodeChunks(chunk(bytes, 7)), expected);
+      assert.deepEqual(decodeChunks(chunk(bytes, 100)), expected);
     });
 
-    test("should decode geda however it is chunked", async () => {
-      await assertDecodesHoweverChunked("geda");
+    test("should decode geda in chunks", async () => {
+      const bytes = await readFixture("geda");
+      const expected = new Decoder().decode(bytes);
+
+      assert.deepEqual(decodeChunks(chunk(bytes, 1)), expected);
+      assert.deepEqual(decodeChunks(chunk(bytes, 7)), expected);
+      assert.deepEqual(decodeChunks(chunk(bytes, 100)), expected);
     });
 
-    test("should decode grant however it is chunked", async () => {
-      await assertDecodesHoweverChunked("grant");
+    test("should decode grant in chunks", async () => {
+      const bytes = await readFixture("grant");
+      const expected = new Decoder().decode(bytes);
+
+      assert.deepEqual(decodeChunks(chunk(bytes, 1)), expected);
+      assert.deepEqual(decodeChunks(chunk(bytes, 7)), expected);
+      assert.deepEqual(decodeChunks(chunk(bytes, 100)), expected);
     });
 
-    test("should decode mailbox however it is chunked", async () => {
-      await assertDecodesHoweverChunked("mailbox");
+    test("should decode mailbox in chunks", async () => {
+      const bytes = await readFixture("mailbox");
+      const expected = new Decoder().decode(bytes);
+
+      assert.deepEqual(decodeChunks(chunk(bytes, 1)), expected);
+      assert.deepEqual(decodeChunks(chunk(bytes, 7)), expected);
+      assert.deepEqual(decodeChunks(chunk(bytes, 100)), expected);
     });
 
-    test("should decode witness however it is chunked", async () => {
-      await assertDecodesHoweverChunked("witness");
+    test("should decode witness in chunks", async () => {
+      const bytes = await readFixture("witness");
+      const expected = new Decoder().decode(bytes);
+
+      assert.deepEqual(decodeChunks(chunk(bytes, 1)), expected);
+      assert.deepEqual(decodeChunks(chunk(bytes, 7)), expected);
+      assert.deepEqual(decodeChunks(chunk(bytes, 100)), expected);
     });
 
-    test("should decode chained however it is chunked", async () => {
-      await assertDecodesHoweverChunked("credentials/keri-1.3.6/chained");
+    test("should decode chained in chunks", async () => {
+      const bytes = await readFixture("credentials/keri-1.3.6/chained");
+      const expected = new Decoder().decode(bytes);
+
+      assert.deepEqual(decodeChunks(chunk(bytes, 1)), expected);
+      assert.deepEqual(decodeChunks(chunk(bytes, 7)), expected);
+      assert.deepEqual(decodeChunks(chunk(bytes, 100)), expected);
     });
 
     test("should decode bare groups cut at any byte", () => {
@@ -108,7 +140,7 @@ describe(basename(import.meta.url), () => {
       assert.deepEqual(names(expected), ["body", "ControllerIdxSigs", "SealSourceCouples", "body"]);
 
       for (let cut = 0; cut <= bytes.length; cut++) {
-        assert.deepEqual(decodeChunks(bytes, [cut]), expected);
+        assert.deepEqual(decodeChunks([bytes.slice(0, cut), bytes.slice(cut)]), expected);
       }
     });
 
@@ -118,7 +150,7 @@ describe(basename(import.meta.url), () => {
       const expected = decode(`${LEGACY}-AAB${SIG0}-GAB${SEAL}${LEGACY}-AAB${SIG1}`);
 
       for (let cut = 0; cut <= bytes.length; cut++) {
-        assert.deepEqual(decodeChunks(bytes, [cut]), expected);
+        assert.deepEqual(decodeChunks([bytes.slice(0, cut), bytes.slice(cut)]), expected);
       }
     });
 

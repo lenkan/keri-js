@@ -1,7 +1,7 @@
 import assert from "node:assert";
 import { spawn, spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
-import test from "node:test";
+import test, { describe } from "node:test";
 import { fileURLToPath } from "node:url";
 import { decodeUtf8, encodeUtf8 } from "../src/cesr/main.ts";
 import { encode, encodeEvent, type KeriMessage } from "../src/events/main.ts";
@@ -94,20 +94,10 @@ function exchangeWithEmbed(signatures: number): Uint8Array {
   return encode([exchange]);
 }
 
-function assertRead(parsed: Parsed): void {
-  assert.deepEqual(parsed.errors, []);
-  assert.equal(parsed.left, 0);
-  assert.equal(parsed.events.length, 1);
-  assert.deepEqual(parsed.events[0].signers, [AID]);
-}
-
-function assertNotRead(parsed: Parsed): void {
-  assert.equal(parsed.events.length, 0);
-  assert.notDeepEqual(parsed.errors, []);
-}
-
 /** The large form of a group that counts quadlets, in the other prefix */
-const toKeripy2 = (stream: Uint8Array) => encodeUtf8(decodeUtf8(stream).replace("-0L", "--L"));
+function toKeripy2(stream: Uint8Array): Uint8Array {
+  return encodeUtf8(decodeUtf8(stream).replace("-0L", "--L"));
+}
 
 test("KERIpy 1.3.6 reads an exchange with a small embedded message", async () => {
   const stream = exchangeWithEmbed(3);
@@ -115,42 +105,60 @@ test("KERIpy 1.3.6 reads an exchange with a small embedded message", async () =>
 
   const parsed = await parseWithKeripy("1.3.6", stream);
 
-  assertRead(parsed);
-  assert.equal(parsed.events[0].pathed.length, 1);
-  assert.equal(parsed.events[0].pathed[0].start, "5AACAA-e-evt");
+  assert.deepEqual(parsed.errors, []);
+  assert.equal(parsed.left, 0);
+  assert.equal(parsed.events.length, 1);
+  assert.deepEqual(parsed.events[0].signers, [AID]);
   // The path, the attachment group, the counter of the signatures and the signatures themselves.
-  assert.equal(parsed.events[0].pathed[0].size, 12 + 4 + 4 + 3 * 88);
+  assert.deepEqual(parsed.events[0].pathed, [{ start: "5AACAA-e-evt", size: 12 + 4 + 4 + 3 * 88 }]);
 });
 
-test("KERIpy 1.3.6 reads the -0L form of a large embedded message, and not --L", async () => {
+test("KERIpy 1.3.6 reads the -0L form of a large embedded message", async () => {
   const stream = exchangeWithEmbed(250);
   assert.ok(decodeUtf8(stream).includes("-0L"));
 
   const parsed = await parseWithKeripy("1.3.6", stream);
 
-  assertRead(parsed);
-  assert.equal(parsed.events[0].pathed.length, 1);
-  assert.equal(parsed.events[0].pathed[0].start, "5AACAA-e-evt");
-  assert.equal(parsed.events[0].pathed[0].size, 12 + 4 + 250 * 88);
+  assert.deepEqual(parsed.errors, []);
+  assert.equal(parsed.left, 0);
+  assert.equal(parsed.events.length, 1);
+  assert.deepEqual(parsed.events[0].signers, [AID]);
+  assert.deepEqual(parsed.events[0].pathed, [{ start: "5AACAA-e-evt", size: 12 + 4 + 250 * 88 }]);
+});
 
-  assertNotRead(await parseWithKeripy("1.3.6", toKeripy2(stream)));
+test("KERIpy 1.3.6 does not read the --L form", async () => {
+  const parsed = await parseWithKeripy("1.3.6", toKeripy2(exchangeWithEmbed(250)));
+
+  assert.deepEqual(parsed.events, []);
+  assert.equal(parsed.errors.length, 1);
+  assert.match(parsed.errors[0], /Unsupported code =--LAA/);
 });
 
 // The two releases cannot be written for at the same time, so these pin which side reads what.
 // A large group is written as `-0L`, which is what the stable release reads.
-test("KERIpy 2.1.0.dev3 reads a small embedded message of version 1", async (t) => {
-  if (!hasUv()) {
-    return t.skip("uv is not installed");
-  }
-  assertRead(await parseWithKeripy("2.1.0.dev3", exchangeWithEmbed(3)));
-});
+describe("KERIpy 2.1.0.dev3", { skip: hasUv() ? false : "uv is not installed" }, () => {
+  test("reads a small embedded message of version 1", async () => {
+    const parsed = await parseWithKeripy("2.1.0.dev3", exchangeWithEmbed(3));
 
-test("KERIpy 2.1.0.dev3 reads the --L form of a large embedded message, and not -0L", async (t) => {
-  if (!hasUv()) {
-    return t.skip("uv is not installed");
-  }
-  const stream = exchangeWithEmbed(250);
+    assert.deepEqual(parsed.errors, []);
+    assert.equal(parsed.left, 0);
+    assert.equal(parsed.events.length, 1);
+    assert.deepEqual(parsed.events[0].signers, [AID]);
+  });
 
-  assertRead(await parseWithKeripy("2.1.0.dev3", toKeripy2(stream)));
-  assertNotRead(await parseWithKeripy("2.1.0.dev3", stream));
+  test("reads the --L form of a large embedded message", async () => {
+    const parsed = await parseWithKeripy("2.1.0.dev3", toKeripy2(exchangeWithEmbed(250)));
+
+    assert.deepEqual(parsed.errors, []);
+    assert.equal(parsed.left, 0);
+    assert.equal(parsed.events.length, 1);
+    assert.deepEqual(parsed.events[0].signers, [AID]);
+  });
+
+  test("does not read the -0L form", async () => {
+    const parsed = await parseWithKeripy("2.1.0.dev3", exchangeWithEmbed(250));
+
+    assert.deepEqual(parsed.events, []);
+    assert.notDeepEqual(parsed.errors, []);
+  });
 });

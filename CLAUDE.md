@@ -70,8 +70,10 @@ signature.
 
 - Cryptography uses `@noble/*` libraries exclusively
 - Declare functions with `function name() {}`, not `const name = () => {}`. Arrows are for callbacks.
-- Tests are written out, one `test()` per case. Do not generate them in a loop, and do not pass
-  callbacks to build test data when a constructor already exists.
+- Tests are written out, one `test()` per case, and not generated in a loop. The vector tests are the
+  exception, since their cases are the fixtures.
+- Keep assertions in the test. A helper builds input or returns a result, like `chunk(bytes, 7)`; it
+  does not assert.
 - The package ships `dist` **and** `src`, and its `exports` carry a `deno` condition pointing at the
   TypeScript source:
 

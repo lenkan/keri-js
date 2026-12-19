@@ -18,6 +18,7 @@ import {
   sign,
   type Threshold,
 } from "../src/main.ts";
+import { streamDifference } from "../test_utils/stream-difference.ts";
 
 /** A seed and the one of its two derivable public keys that this log uses. */
 interface Key {
@@ -320,27 +321,6 @@ function serialize(message: KeriMessage): string {
   return decodeUtf8(message.raw) + encodeAttachments(message);
 }
 
-/** `strictEqual` would print a few thousand characters twice and leave you to spot the difference. */
-function assertSameStream(actual: string, expected: string): void {
-  if (actual === expected) {
-    return;
-  }
-
-  let at = 0;
-  while (at < actual.length && at < expected.length && actual[at] === expected[at]) {
-    at++;
-  }
-
-  const from = Math.max(0, at - 60);
-  const excerpt = (stream: string) => `${from > 0 ? "…" : ""}${stream.slice(from, at + 60)}…`;
-
-  assert.fail(
-    `KEL streams diverge at offset ${at} (expected ${expected.length} characters, got ${actual.length})\n` +
-      `  expected: ${excerpt(expected)}\n` +
-      `  actual:   ${excerpt(actual)}`,
-  );
-}
-
 const byVersion = Map.groupBy(load(), (log) => log.keripy);
 
 describe(path.parse(import.meta.url).base, () => {
@@ -382,7 +362,8 @@ describe(path.parse(import.meta.url).base, () => {
               throw failed.error;
             }
 
-            assertSameStream(rebuilt.map(({ message }) => serialize(message as KeriMessage)).join(""), writable);
+            const written = rebuilt.map(({ message }) => serialize(message as KeriMessage)).join("");
+            assert.ok(written === writable, streamDifference(written, writable));
           });
 
           // Against KERIpy's own bytes on both sides, so it holds whether or not the rebuild works:

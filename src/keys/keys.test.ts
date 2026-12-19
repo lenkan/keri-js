@@ -53,7 +53,10 @@ describe(basename(import.meta.url), () => {
 
   test("should recognise every non-transferable key code", () => {
     const { Ed25519N, ECDSA_256k1N, ECDSA_256r1N, Ed448N, Ed25519, ECDSA_256r1 } = Matter.Code;
-    const key = (code: string, size: number) => encodeText(Matter.from(code, new Uint8Array(size)));
+
+    function key(code: string, size: number): string {
+      return encodeText(Matter.from(code, new Uint8Array(size)));
+    }
 
     assert.equal(isTransferable(key(Ed25519N, 32)), false);
     assert.equal(isTransferable(key(ECDSA_256k1N, 33)), false);

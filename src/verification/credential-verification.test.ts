@@ -9,7 +9,6 @@ import {
   credentialMessage,
   type IssueEventBody,
   type KeriMessage,
-  type KeyEventMessage,
   parse,
   type RegistryMessage,
   registryMessage,
@@ -38,7 +37,9 @@ function detail(result: CredentialVerification, id: CredentialCheckId): string {
   return result.checks.find((check) => check.id === id)?.detail ?? "";
 }
 
-const typeOf = (message: KeriMessage) => (message.body as { t?: string }).t;
+function typeOf(message: KeriMessage): string | undefined {
+  return (message.body as { t?: string }).t;
+}
 
 async function fixtureMessages(name: string): Promise<KeriMessage[]> {
   const bytes = new Uint8Array(await readFile(new URL(`../../fixtures/${name}`, import.meta.url)));
@@ -69,20 +70,18 @@ async function fixtureIndex(mutate?: (body: CredentialBody) => CredentialBody): 
 function newIssuer() {
   const key = generateKeyPair();
   const next = generateKeyPair();
-  const sign = (event: KeyEventMessage) => signWith(event, [key]);
-
   const icp = incept({ signingKeys: [key.publicKey], nextKeyDigests: [next.publicKeyDigest] });
-  const icpMessage = { ...icp, signatures: sign(icp) };
+  const icpMessage = { ...icp, signatures: signWith(icp, [key]) };
   const messages: KeriMessage[] = [icpMessage];
   let log = KeyEventLog.empty().append(icpMessage);
 
-  const anchor = (event: Anchorable) => {
+  function anchor(event: Anchorable) {
     const ixn = interact(log.state, { anchors: [event] });
-    const message = { ...ixn, signatures: sign(ixn) };
+    const message = { ...ixn, signatures: signWith(ixn, [key]) };
     log = log.append(message);
     messages.push(message);
     return { s: ixn.body.s, d: ixn.body.d };
-  };
+  }
 
   const vcp = registry({ ii: log.state.identifier });
   messages.push({ ...vcp, sourceSeals: [anchor(vcp)] });

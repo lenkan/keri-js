@@ -13,15 +13,16 @@ async function fixture(name: string): Promise<Uint8Array> {
   return new Uint8Array(await readFile(new URL(`../../fixtures/${name}.cesr`, import.meta.url)));
 }
 
+function makeInception() {
+  const key = generateKeyPair();
+  const next = generateKeyPair();
+  return { key, icp: incept({ signingKeys: [key.publicKey], nextKeyDigests: [next.publicKeyDigest] }) };
+}
+
 describe(basename(import.meta.url), () => {
   test("should report an inception that claims someone else's identifier", async () => {
-    const make = () => {
-      const key = generateKeyPair();
-      const next = generateKeyPair();
-      return { key, icp: incept({ signingKeys: [key.publicKey], nextKeyDigests: [next.publicKeyDigest] }) };
-    };
-    const victim = make().icp.body.i;
-    const { key, icp } = make();
+    const victim = makeInception().icp.body.i;
+    const { key, icp } = makeInception();
     const forged = keyEventMessage({ ...icp.body, i: victim });
     const signed = { ...forged, signatures: signWith(forged, [key]) };
     const stream = decodeUtf8(forged.raw) + encodeAttachments(signed);

@@ -20,6 +20,7 @@ import {
   sign,
   verify,
 } from "../src/main.ts";
+import { streamDifference } from "../test_utils/stream-difference.ts";
 
 interface Key {
   seed: string;
@@ -254,27 +255,6 @@ function serialize(entry: Case, message: KeriMessage): string {
   return decodeUtf8(message.raw) + attachmentsOf(entry, message);
 }
 
-/** `strictEqual` would print a few thousand characters twice and leave you to spot the difference. */
-function assertSameStream(actual: string, expected: string): void {
-  if (actual === expected) {
-    return;
-  }
-
-  let at = 0;
-  while (at < actual.length && at < expected.length && actual[at] === expected[at]) {
-    at++;
-  }
-
-  const from = Math.max(0, at - 60);
-  const excerpt = (stream: string) => `${from > 0 ? "…" : ""}${stream.slice(from, at + 60)}…`;
-
-  assert.fail(
-    `streams diverge at offset ${at} (expected ${expected.length} characters, got ${actual.length})\n` +
-      `  expected: ${excerpt(expected)}\n` +
-      `  actual:   ${excerpt(actual)}`,
-  );
-}
-
 const byVersion = Map.groupBy(load(), (fixture) => fixture.log.keripy);
 
 describe(path.parse(import.meta.url).base, () => {
@@ -309,7 +289,8 @@ describe(path.parse(import.meta.url).base, () => {
 
           // The two files are one fixture, so a stale pair is a failure rather than a puzzle.
           test("exports the events it records", () => {
-            assertSameStream(log.events.map(message).join(""), stream);
+            const recorded = log.events.map(message).join("");
+            assert.ok(recorded === stream, streamDifference(recorded, stream));
           });
 
           test("rebuilds the same stream from the same seeds", () => {
@@ -318,10 +299,8 @@ describe(path.parse(import.meta.url).base, () => {
               throw failed.error;
             }
 
-            assertSameStream(
-              rebuilt.map(({ entry, message }) => serialize(entry, message as KeriMessage)).join(""),
-              stream,
-            );
+            const written = rebuilt.map(({ entry, message }) => serialize(entry, message as KeriMessage)).join("");
+            assert.ok(written === stream, streamDifference(written, stream));
           });
 
           test("settles the same key state", async () => {

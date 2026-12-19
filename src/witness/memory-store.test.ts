@@ -11,8 +11,9 @@ async function seeded(...keys: string[]): Promise<MemoryStore> {
   return store;
 }
 
-const keys = async (store: MemoryStore, prefix: string, options?: { start?: string; limit?: number }) =>
-  (await Array.fromAsync(store.scan(prefix, options))).map((entry) => entry.key);
+async function keys(store: MemoryStore, prefix: string, options?: { start?: string; limit?: number }) {
+  return (await Array.fromAsync(store.scan(prefix, options))).map((entry) => entry.key);
+}
 
 describe(basename(import.meta.url), () => {
   test("should return null for a key that was never written", async () => {
