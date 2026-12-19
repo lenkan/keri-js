@@ -5,7 +5,7 @@ import { describe, test } from "node:test";
 import { readAll } from "../../test_utils/samples.ts";
 import { signWith } from "../../test_utils/signing.ts";
 import { decodeUtf8 } from "../cesr/main.ts";
-import { encode, encodeAttachments, keyEventMessage, serialize } from "../events/main.ts";
+import { encode, encodeAttachments, encodeEvent, keyEventMessage, serialize } from "../events/main.ts";
 import { incept, KeyEventLog } from "../key-events/main.ts";
 import { generateKeyPair } from "../keys/main.ts";
 import { verify } from "./report.ts";
@@ -35,6 +35,26 @@ describe(basename(import.meta.url), () => {
     );
     assert.match(report.problems[0], /SAID mismatch/);
     await assert.rejects(KeyEventLog.parse(stream), /SAID mismatch/);
+  });
+
+  test("should verify events of version 2", async () => {
+    const { key, icp } = makeInception();
+    const keripy = keyEventMessage(encodeEvent(icp.body, { labels: ["d", "i"], version: "KERICAAJSONAAAA." }));
+    const spec = keyEventMessage(encodeEvent(icp.body, { labels: ["d", "i"], version: "KERICAACAAJSONAAAA." }));
+
+    const report = await verify([
+      encode([{ ...keripy, signatures: signWith(keripy, [key]) }]),
+      encode([{ ...spec, signatures: signWith(spec, [key]) }]),
+    ]);
+
+    assert.deepEqual(report.problems, []);
+    assert.deepEqual(
+      report.identifiers.map(({ aid, ok }) => ({ aid, ok })),
+      [
+        { aid: keripy.body.i, ok: true },
+        { aid: spec.body.i, ok: true },
+      ],
+    );
   });
 
   describe("input", () => {
