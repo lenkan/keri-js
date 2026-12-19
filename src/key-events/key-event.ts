@@ -1,6 +1,17 @@
 import { Message, type SealSourceCouple } from "../cesr/main.ts";
-import { DUMMY_VERSION, encodeEvent } from "../events/main.ts";
+import {
+  type DipEventBody,
+  type DrtEventBody,
+  DUMMY_VERSION,
+  encodeEvent,
+  type InceptEventBody,
+  type InteractEventBody,
+  type KeyEventBody,
+  type RotateEventBody,
+} from "../events/main.ts";
 import { isTransferable, type Threshold } from "../keys/main.ts";
+
+export type { DipEventBody, DrtEventBody, InceptEventBody, InteractEventBody, KeyEventBody, RotateEventBody };
 
 export interface KeyState {
   identifier: string;
@@ -57,63 +68,6 @@ export interface DelegatedInceptArgs extends InceptArgs {
 }
 
 export type DelegatedRotateArgs = RotateArgs;
-
-export type InceptEventBody = {
-  v: string;
-  t: "icp";
-  d: string;
-  i: string;
-  s: string;
-  kt: Threshold;
-  k: string[];
-  nt: Threshold;
-  n: string[];
-  bt: string;
-  b: string[];
-  c: string[];
-  a: Record<string, unknown>[];
-};
-
-export type InteractEventBody = {
-  v: string;
-  t: "ixn";
-  d: string;
-  i: string;
-  s: string;
-  p: string;
-  a: Record<string, unknown>[];
-};
-
-export type RotateEventBody = {
-  v: string;
-  t: "rot";
-  d: string;
-  i: string;
-  s: string;
-  p: string;
-  kt: Threshold;
-  k: string[];
-  nt: Threshold;
-  n: string[];
-  bt: string;
-  br: string[];
-  ba: string[];
-  a: Record<string, unknown>[];
-};
-
-export type DipEventBody = Omit<InceptEventBody, "t"> & { t: "dip"; di: string };
-
-/** No `di`: v1 gives `drt` the same fields as `rot`. The delegator is established by the `dip`. */
-export type DrtEventBody = Omit<RotateEventBody, "t"> & { t: "drt" };
-
-export type KeyEventBody = {
-  v: string;
-  t: string;
-  d: string;
-  i: string;
-  s: string;
-  [key: string]: unknown;
-};
 
 /** KERI writes a threshold in hex: ten is `"a"`, sixteen is `"10"`. */
 function toThreshold(count: number): string {

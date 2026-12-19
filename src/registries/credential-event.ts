@@ -1,5 +1,7 @@
 import { Message } from "../cesr/main.ts";
-import { DUMMY_VERSION, encodeEvent, timestamp } from "../events/main.ts";
+import { DUMMY_VERSION, encodeEvent, type IssueEventBody, type RevokeEventBody, timestamp } from "../events/main.ts";
+
+export type { IssueEventBody, RevokeEventBody };
 
 export interface IssueEventArgs {
   /**
@@ -13,24 +15,6 @@ export interface IssueEventArgs {
   ri: string;
   dt?: Date | string;
 }
-
-export type IssueEventBody = {
-  v: string;
-  t: "iss";
-  d: string;
-
-  /**
-   * Credential SAID
-   */
-  i: string;
-  s: string;
-
-  /**
-   * Registry SAID
-   */
-  ri: string;
-  dt: string;
-};
 
 export interface RevokeEventArgs {
   /**
@@ -49,17 +33,6 @@ export interface RevokeEventArgs {
   p: string;
   dt?: Date | string;
 }
-
-export type RevokeEventBody = {
-  v: string;
-  t: "rev";
-  d: string;
-  i: string;
-  s: string;
-  ri: string;
-  p: string;
-  dt: string;
-};
 
 export function issue(args: IssueEventArgs): Message<IssueEventBody> {
   const body = encodeEvent<IssueEventBody>(

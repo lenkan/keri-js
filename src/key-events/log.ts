@@ -253,7 +253,7 @@ export class KeyEventLog {
         break;
       }
       default:
-        throw new Error(`Unsupported event type: ${body.t}`);
+        throw new Error(`Unsupported event type: ${(body as { t: string }).t}`);
     }
 
     const newState = reduceKeyState(this.#state, body);
@@ -502,6 +502,6 @@ function reduceKeyState(state: KeyState | null, body: KeyEventBody): KeyState {
       });
     }
     default:
-      throw new Error(`Unsupported event type: ${body.t}`);
+      throw new Error(`Unsupported event type: ${(body as { t: string }).t}`);
   }
 }

@@ -5,6 +5,28 @@
  * Shared by every protocol submodule — a `vcp` and an `icp` are sized and
  * saidified the same way.
  */
+export type {
+  CredentialBody,
+  CredentialEdges,
+  CredentialRules,
+  CredentialSubject,
+  DipEventBody,
+  DrtEventBody,
+  ExchangeEventBody,
+  InceptEventBody,
+  InteractEventBody,
+  IssueEventBody,
+  KeyEventBody,
+  QueryEventBody,
+  ReceiptEventBody,
+  RegistryEventBody,
+  RegistryInceptEventBody,
+  ReplyEventBody,
+  RevokeEventBody,
+  RotateEventBody,
+  RoutedEventBody,
+} from "./body.ts";
+export { isCredentialBody, isKeyEventBody, isReceiptBody, isRegistryBody, isRoutedBody } from "./body.ts";
 export {
   DUMMY_SAID,
   DUMMY_VERSION,
@@ -16,4 +38,19 @@ export {
   type VerifyEventSaidArgs,
   verifyEventSaid,
 } from "./encode.ts";
+export type {
+  CredentialMessage,
+  Endorsement,
+  KeriMessage,
+  KeyEventMessage,
+  Message,
+  ReceiptMessage,
+  RegistryMessage,
+  RoutedMessage,
+  SourceSeal,
+  UnknownMessage,
+} from "./message.ts";
+export { serialize } from "./message.ts";
+export { MessageReader, type ParseInput, parse, parseAll } from "./read.ts";
 export { type SaidArgs, saidify } from "./said.ts";
+export { encode, encodeAttachments } from "./write.ts";

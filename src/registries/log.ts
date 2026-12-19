@@ -12,13 +12,17 @@
  */
 
 import type { Message } from "../cesr/main.ts";
-import { verifyEventSaid } from "../events/main.ts";
+import {
+  type IssueEventBody,
+  type RegistryEventBody,
+  type RegistryInceptEventBody,
+  type RevokeEventBody,
+  verifyEventSaid,
+} from "../events/main.ts";
 import { findSealAnchor, type KeyEventLog } from "../key-events/internal.ts";
 import type { VerifyResult } from "../keys/main.ts";
-import type { IssueEventBody, RevokeEventBody } from "./credential-event.ts";
-import type { RegistryInceptEventBody } from "./registry-event.ts";
 
-export type RegistryEventBody = RegistryInceptEventBody | IssueEventBody | RevokeEventBody;
+export type { RegistryEventBody };
 
 export type CredentialStatus = "issued" | "revoked" | "unknown";
 

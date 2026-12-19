@@ -1,5 +1,18 @@
 import { Message } from "../cesr/main.ts";
-import { DUMMY_SAID, DUMMY_VERSION, encodeEvent, saidify, verifyEventSaid } from "../events/main.ts";
+import {
+  type CredentialBody,
+  type CredentialEdges,
+  type CredentialRules,
+  type CredentialSubject,
+  DUMMY_SAID,
+  DUMMY_VERSION,
+  encodeEvent,
+  saidify,
+  verifyEventSaid,
+} from "../events/main.ts";
+
+export type { CredentialBody, CredentialEdges, CredentialRules, CredentialSubject };
+
 import type { VerifyResult } from "../keys/main.ts";
 
 export interface CredentialArgs {
@@ -18,80 +31,6 @@ export interface CredentialArgs {
   r?: Record<string, unknown>;
   e?: Record<string, unknown>;
 }
-
-export interface CredentialSubject {
-  /**
-   * Subject SAID
-   */
-  d: string;
-
-  /**
-   * Issuee AID
-   */
-  i?: string;
-
-  /**
-   * Issuance timestamp
-   */
-  dt?: string;
-
-  [key: string]: string | undefined;
-}
-
-export interface CredentialRules {
-  /**
-   * Rules SAID
-   */
-  d: string;
-  [key: string]: string | Record<string, unknown> | undefined;
-}
-
-export interface CredentialEdges {
-  /**
-   * Edges SAID
-   */
-  d: string;
-  [key: string]: string | Record<string, unknown> | undefined;
-}
-
-export type CredentialBody = {
-  v: string;
-
-  /**
-   * Credential SAID
-   */
-  d: string;
-
-  /**
-   * Issuer AID
-   */
-  i: string;
-
-  /**
-   * Registry AID
-   */
-  ri: string;
-
-  /**
-   * Schema SAID
-   */
-  s: string;
-
-  /**
-   * Credential subject (claims)
-   */
-  a: CredentialSubject;
-
-  /**
-   * Credential rules
-   */
-  r: CredentialRules;
-
-  /**
-   * Credential edges
-   */
-  e?: CredentialEdges;
-};
 
 export interface CredentialSaidResult {
   /**

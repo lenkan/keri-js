@@ -1,15 +1,9 @@
 import { encodeText, Indexer, Matter, Message } from "../cesr/main.ts";
-import { DUMMY_VERSION, encodeEvent } from "../events/main.ts";
+import { DUMMY_VERSION, encodeEvent, type ReceiptEventBody } from "../events/main.ts";
 import { collectSignatures, dedupe, isTransferable, type Signature, type Signer } from "../keys/main.ts";
 import type { KeyEventBody } from "./key-event.ts";
 
-export type ReceiptEventBody = {
-  v: string;
-  t: "rct";
-  d: string;
-  i: string;
-  s: string;
-};
+export type { ReceiptEventBody };
 
 export interface ReceiptArgs {
   signers?: Signer[];

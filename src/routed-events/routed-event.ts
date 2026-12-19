@@ -1,5 +1,16 @@
 import { Attachments, Message, type MessageBody } from "../cesr/main.ts";
-import { DUMMY_VERSION, encodeEvent, saidify, timestamp } from "../events/main.ts";
+import {
+  DUMMY_VERSION,
+  type ExchangeEventBody,
+  encodeEvent,
+  type QueryEventBody,
+  type ReplyEventBody,
+  type RoutedEventBody,
+  saidify,
+  timestamp,
+} from "../events/main.ts";
+
+export type { ExchangeEventBody, QueryEventBody, ReplyEventBody, RoutedEventBody };
 
 export interface QueryEventArgs {
   dt?: Date | string;
@@ -8,38 +19,11 @@ export interface QueryEventArgs {
   q: Record<string, unknown>;
 }
 
-export type QueryEventBody = {
-  v: string;
-  t: "qry";
-  d: string;
-  dt: string;
-  r: string;
-  rr: string;
-  q: Record<string, unknown>;
-};
-
 export interface ReplyEventArgs {
   dt?: Date | string;
   r: string;
   a: Record<string, unknown>;
 }
-
-export type ReplyEventBody = {
-  v: string;
-  t: "rpy";
-  d: string;
-  dt: string;
-  r: string;
-  a: Record<string, unknown>;
-};
-
-export type RoutedEventBody = {
-  v: string;
-  t: string;
-  d: string;
-  r: string;
-  [key: string]: unknown;
-};
 
 export function query(args: QueryEventArgs): Message<QueryEventBody> {
   const body = encodeEvent<QueryEventBody>({
@@ -82,20 +66,6 @@ export interface ExchangeEventArgs {
 export interface ExchangeEmbedding {
   d: string;
   [key: string]: string | Record<string, unknown>;
-}
-
-export interface ExchangeEventBody extends Record<string, unknown> {
-  v: string;
-  t: "exn";
-  d: string;
-  i: string;
-  rp: string;
-  p: string;
-  dt: string;
-  r: string;
-  q: Record<string, unknown>;
-  a: Record<string, unknown>;
-  e: Record<string, string | Record<string, unknown>>;
 }
 
 export const IPEX_GRANT_ROUTE = "/ipex/grant";

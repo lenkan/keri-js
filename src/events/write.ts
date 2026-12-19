@@ -1,0 +1,170 @@
+import { decodeUtf8, Encoder, encodeUtf8, type Group, type GroupContent, VersionString, v1, v2 } from "../cesr/main.ts";
+import type { Signature } from "../keys/main.ts";
+import { aid, digest as digestCodec, fromHex, indexedSignature, key, path, signature } from "./codec.ts";
+import type { Endorsement, KeriMessage, SourceSeal } from "./message.ts";
+
+type V1 = typeof v1;
+type Out = GroupContent<V1>;
+
+const SMALL_COUNT = 64 ** 2;
+
+const encoders = {
+  1: new Encoder({ table: v1, genus: false }),
+  2: new Encoder({ table: v2, genus: false }),
+};
+
+function majorOf(message: KeriMessage): 1 | 2 {
+  const version = VersionString.parse(message.body.v as string);
+  const major = version.legacy ? 1 : (version.genus?.major ?? 2);
+
+  if (major !== 1 && major !== 2) {
+    throw new Error(`Unsupported version of the code tables: ${major}`);
+  }
+  return major;
+}
+
+function controllerSignatures(signatures: readonly string[]): Group<V1, "ControllerIdxSigs"> {
+  return {
+    type: "group",
+    name: "ControllerIdxSigs",
+    items: signatures.map((sig) => ({ sig: indexedSignature.decode(sig) })),
+  };
+}
+
+function witnessSignatures(signatures: readonly string[]): Out[] {
+  if (signatures.length === 0) {
+    return [];
+  }
+  return [
+    {
+      type: "group",
+      name: "WitnessIdxSigs",
+      items: signatures.map((sig) => ({ sig: indexedSignature.decode(sig) })),
+    },
+  ];
+}
+
+function sourceSeals(seals: readonly SourceSeal[]): Out[] {
+  const triples = seals.flatMap(({ i, s, d }) =>
+    i === undefined ? [] : [{ prefix: aid.decode(i), snu: fromHex(s), digest: digestCodec.decode(d) }],
+  );
+  const couples = seals.flatMap(({ i, s, d }) =>
+    i === undefined ? [{ snu: fromHex(s), digest: digestCodec.decode(d) }] : [],
+  );
+
+  return [
+    ...(triples.length > 0 ? [{ type: "group", name: "SealSourceTriples", items: triples } as const] : []),
+    ...(couples.length > 0 ? [{ type: "group", name: "SealSourceCouples", items: couples } as const] : []),
+  ];
+}
+
+function receiptCouples(couples: readonly Signature[]): Out[] {
+  if (couples.length === 0) {
+    return [];
+  }
+  return [
+    {
+      type: "group",
+      name: "NonTransReceiptCouples",
+      items: couples.map((couple) => ({
+        prefix: key.decode(couple.publicKey),
+        sig: signature.decode(couple.signature),
+      })),
+    },
+  ];
+}
+
+function endorsementGroups(endorsements: readonly Endorsement[]): Out[] {
+  const pinned = endorsements.flatMap(({ i, establishment, signatures }) =>
+    establishment
+      ? [
+          {
+            prefix: aid.decode(i),
+            snu: fromHex(establishment.s),
+            digest: digestCodec.decode(establishment.d),
+            sigs: controllerSignatures(signatures),
+          },
+        ]
+      : [],
+  );
+  const latest = endorsements.flatMap(({ i, establishment, signatures }) =>
+    establishment ? [] : [{ prefix: aid.decode(i), sigs: controllerSignatures(signatures) }],
+  );
+
+  return [
+    ...(pinned.length > 0 ? [{ type: "group", name: "TransIdxSigGroups", items: pinned } as const] : []),
+    ...(latest.length > 0 ? [{ type: "group", name: "TransLastIdxSigGroups", items: latest } as const] : []),
+  ];
+}
+
+function firstSeen(seen: { fn: string; dt: string } | undefined): Out[] {
+  return seen
+    ? [
+        {
+          type: "group",
+          name: "FirstSeenReplayCouples",
+          items: [{ fnu: fromHex(seen.fn), dt: { code: "1AAG", value: seen.dt } }],
+        },
+      ]
+    : [];
+}
+
+function groupsOf(message: KeriMessage, major: 1 | 2): Out[] {
+  switch (message.kind) {
+    case "key-event":
+      return [
+        ...(message.signatures.length > 0 ? [controllerSignatures(message.signatures)] : []),
+        ...witnessSignatures(message.witnessSignatures),
+        ...sourceSeals(message.sourceSeals),
+        ...firstSeen(message.firstSeen),
+      ];
+    case "receipt":
+      return [...witnessSignatures(message.witnessSignatures), ...receiptCouples(message.couples)];
+    case "registry":
+    case "credential":
+      return sourceSeals(message.sourceSeals);
+    case "routed":
+      return [
+        ...endorsementGroups(message.endorsements),
+        ...receiptCouples(message.couples),
+        ...Object.entries(message.embeds).flatMap(([label, embed]): Out[] => {
+          const attachments = wrap(groupsOf(embed, major), major);
+          return attachments.length === 0
+            ? []
+            : [{ type: "group", name: "PathedMaterialCouples", items: [{ path: path(`-e-${label}`), attachments }] }];
+        }),
+      ];
+    case "unknown":
+      return [];
+  }
+}
+
+/** KERIpy 1.x cannot read a large attachment group, in either form, so it is left out above the small limit. */
+function wrap(groups: Out[], major: 1 | 2): Out[] {
+  if (groups.length === 0) {
+    return [];
+  }
+  if (major === 1 && encoders[1].encode(groups).length / 4 >= SMALL_COUNT) {
+    return groups;
+  }
+  return [{ type: "group", name: "AttachmentGroup", items: [{ attachments: groups }] }];
+}
+
+/** For a `CESR-ATTACHMENT` header, or to follow the body in a stream. */
+export function encodeAttachments(message: KeriMessage): string {
+  const major = majorOf(message);
+  return decodeUtf8(encoders[major].encode(wrap(groupsOf(message, major), major) as never));
+}
+
+export function encode(messages: readonly KeriMessage[]): Uint8Array {
+  const chunks = messages.flatMap((message) => [message.raw, encodeUtf8(encodeAttachments(message))]);
+  const result = new Uint8Array(chunks.reduce((length, chunk) => length + chunk.length, 0));
+
+  let offset = 0;
+  for (const chunk of chunks) {
+    result.set(chunk, offset);
+    offset += chunk.length;
+  }
+
+  return result;
+}
