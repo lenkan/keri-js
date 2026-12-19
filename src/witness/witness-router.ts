@@ -1,7 +1,6 @@
-import { Attachments, type Message, parse } from "../cesr/main.ts";
-import type { KeyEventBody } from "../main.ts";
+import { decodeUtf8 } from "../cesr/main.ts";
+import { encode, formatDate, type KeriMessage, parse } from "../events/main.ts";
 import { type Logger, logger } from "./logger.ts";
-import { encodeMessage } from "./message-codec.ts";
 import { createMailboxResponse } from "./sse.ts";
 import type { MailboxReply, Witness, WitnessEvent } from "./witness.ts";
 import { WitnessError } from "./witness-error.ts";
@@ -10,25 +9,22 @@ export interface RouterOptions {
   logger?: Logger;
 }
 
-/**
- * `trailing` messages are appended with their attachments untouched. Key events
- * get a rebuilt attachment set carrying `FirstSeenReplayCouples`, but a signed
- * `rpy` is endorsed into a `TransIdxSigGroup` that rebuild would drop, taking
- * the signature with it.
- */
-function createResponse(events: readonly WitnessEvent[], trailing: readonly Message[] = []): Response {
-  const body = events
-    .map(({ message, timestamp }) => {
-      const atc = new Attachments({
-        ControllerIdxSigs: message.attachments.ControllerIdxSigs,
-        WitnessIdxSigs: message.attachments.WitnessIdxSigs,
-        NonTransReceiptCouples: message.attachments.NonTransReceiptCouples,
-        FirstSeenReplayCouples: [{ fnu: String((message.body as KeyEventBody).s ?? "0"), dt: timestamp }],
-      });
-      return encodeMessage(message, atc);
-    })
-    .concat(trailing.map((message) => encodeMessage(message)))
-    .join("");
+function withFirstSeen(message: KeriMessage, timestamp: Date): KeriMessage {
+  if (message.kind !== "key-event") {
+    return message;
+  }
+
+  return {
+    ...message,
+    firstSeen: { fn: message.body.s, dt: formatDate(timestamp) },
+  };
+}
+
+/** Only key events are stamped as first seen. `trailing` messages are written as they are. */
+function createResponse(events: readonly WitnessEvent[], trailing: readonly KeriMessage[] = []): Response {
+  const body = decodeUtf8(
+    encode([...events.map(({ message, timestamp }) => withFirstSeen(message, timestamp)), ...trailing]),
+  );
 
   return new Response(body, {
     status: 200,
@@ -71,7 +67,11 @@ export function createRouter(witness: Witness, options: RouterOptions = {}): (re
 
     for await (const witnessEvent of parse(stream)) {
       try {
-        const receipt = await witness.receipt(witnessEvent as Message<KeyEventBody>);
+        if (witnessEvent.kind !== "key-event") {
+          throw new WitnessError(`Expected a key event, got a ${witnessEvent.kind} message`);
+        }
+
+        const receipt = await witness.receipt(witnessEvent);
         receipts.push({ message: receipt, timestamp: new Date() });
       } catch (err) {
         if (err instanceof WitnessError) {
@@ -97,7 +97,7 @@ export function createRouter(witness: Witness, options: RouterOptions = {}): (re
 
     const events = (await Array.fromAsync(witness.getKeyEvents(aid))).map((event) => ({
       message: event,
-      timestamp: event.attachments.FirstSeenReplayCouples[0]?.dt ?? new Date(0),
+      timestamp: new Date(event.firstSeen?.dt ?? 0),
     }));
 
     if (events.length === 0) {
@@ -124,8 +124,7 @@ export function createRouter(witness: Witness, options: RouterOptions = {}): (re
     let queried = false;
 
     for await (const event of parse(stream)) {
-      const { t, r } = event.body as { t?: string; r?: string };
-      queried ||= t === "qry" && r === "mbx";
+      queried ||= event.kind === "routed" && event.body.t === "qry" && event.body.r === "mbx";
       replies.push(...(await witness.handleMessage(event)));
       count++;
     }

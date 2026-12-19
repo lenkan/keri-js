@@ -1,5 +1,6 @@
-import { encodeText, Matter, Message, VersionString } from "../cesr/main.ts";
+import { decodeUtf8, encodeText, Matter, VersionString } from "../cesr/main.ts";
 import type { VerifyResult } from "../keys/main.ts";
+import { serialize } from "./message.ts";
 import { saidify } from "./said.ts";
 
 /** Placeholder occupying a SAID field while the digest over the event is computed. */
@@ -56,12 +57,16 @@ export function encodeEvent<T extends Record<string, unknown>>(
     data[label] = DUMMY_SAID;
   }
 
-  const message = new Message({
-    v: args.version ?? (args.protocol === "ACDC" ? VersionString.ACDC_LEGACY : VersionString.KERI_LEGACY),
-    ...data,
-  });
+  const sized: Record<string, unknown> = JSON.parse(
+    decodeUtf8(
+      serialize({
+        v: args.version ?? (args.protocol === "ACDC" ? VersionString.ACDC_LEGACY : VersionString.KERI_LEGACY),
+        ...data,
+      }),
+    ),
+  );
 
-  return saidify(message.body, labels) as T & { v: string };
+  return saidify(sized, labels) as T & { v: string };
 }
 
 export interface VerifyEventSaidArgs {

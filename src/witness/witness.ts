@@ -1,18 +1,20 @@
-import { encodeText, Indexer, Matter, Message } from "../cesr/main.ts";
+import { encodeText, Indexer, Matter } from "../cesr/main.ts";
 import {
   type ExchangeEventBody,
   ed25519Signer,
-  endorse,
+  type KeriMessage,
   KeyEvent,
-  type KeyEventBody,
   KeyEventLog,
+  type KeyEventMessage,
   type KeyState,
   type QueryEventBody,
-  type ReceiptEventBody,
+  type ReceiptMessage,
   type ReplyEventBody,
   RoutedEvent,
+  type RoutedEventBody,
+  type RoutedMessage,
   type Signer,
-  signEvent,
+  sign,
 } from "../main.ts";
 import { type Logger, logger } from "./logger.ts";
 import type { Store } from "./store.ts";
@@ -36,14 +38,14 @@ export interface WitnessOptions {
 }
 
 export interface WitnessEvent {
-  readonly message: Message;
+  readonly message: KeriMessage;
   readonly timestamp: Date;
 }
 
 export interface MailboxReply {
   readonly id: number;
   readonly topic: string;
-  readonly message: Message;
+  readonly message: KeriMessage;
 }
 
 const MAILBOX_ROLE_ROUTE = "/end/role/add";
@@ -68,6 +70,14 @@ const MAILBOX_TOPICS = new Set([
   "oobi",
   "notification",
 ]);
+
+function isRoute<T extends RoutedEventBody["t"]>(
+  message: KeriMessage,
+  t: T,
+  r: string,
+): message is RoutedMessage<Extract<RoutedEventBody, { t: T }>> {
+  return message.kind === "routed" && message.body.t === t && message.body.r === r;
+}
 
 export class Witness {
   readonly events: readonly WitnessEvent[];
@@ -99,8 +109,7 @@ export class Witness {
   constructor(options: WitnessOptions) {
     const signer = ed25519Signer(options.privateKey, { nonTransferable: true });
 
-    const icp = KeyEvent.incept({ signingKeys: [signer.publicKey], nextKeyDigests: [] });
-    signEvent(icp, { signers: [signer] });
+    const icp = sign(KeyEvent.incept({ signingKeys: [signer.publicKey], nextKeyDigests: [] }), { signers: [signer] });
     const kel = KeyEventLog.from([icp]);
 
     const aid = kel.state.identifier;
@@ -118,8 +127,7 @@ export class Witness {
       const endrole = RoutedEvent.reply({ dt, r: "/end/role/add", a: { cid: aid, role: "controller", eid: aid } });
 
       for (const message of [location, endrole]) {
-        endorse(message, { signers: [signer], state: kel.state });
-        events.push({ message, timestamp: dt });
+        events.push({ message: sign(message, { signers: [signer], state: kel.state }), timestamp: dt });
       }
     }
 
@@ -131,15 +139,10 @@ export class Witness {
     this.fetch = createRouter(this, { logger: options.logger });
   }
 
-  async receipt(message: Message<KeyEventBody>): Promise<Message<ReceiptEventBody>> {
+  async receipt(message: KeyEventMessage): Promise<ReceiptMessage> {
     const body = message.body;
 
-    if (typeof body.i !== "string" || typeof body.d !== "string" || typeof body.s !== "string") {
-      this.#log.warn("rejecting receipt: missing required fields i/d/s");
-      throw new WitnessError("Missing required fields i, d, s");
-    }
-
-    if (message.attachments.ControllerIdxSigs.length === 0) {
+    if (message.signatures.length === 0) {
       this.#log.warn("rejecting receipt: no controller signatures", { aid: body.i, s: body.s, d: body.d });
       throw new WitnessError("Missing controller signatures");
     }
@@ -180,12 +183,13 @@ export class Witness {
     // event carries.
     const receipt = KeyEvent.receipt(message, { signers: [this.#signer] });
 
-    const storedMessage = new Message(message.body, {
-      ControllerIdxSigs: message.attachments.ControllerIdxSigs,
-    });
-    KeyEvent.applyReceipt(storedMessage, receipt, kel.state.backers);
+    const stored = KeyEvent.applyReceipt(
+      { ...message, witnessSignatures: [], sourceSeals: [] },
+      receipt,
+      kel.state.backers,
+    );
 
-    await this.#save(storedMessage);
+    await this.#save(stored);
 
     return receipt;
   }
@@ -198,39 +202,32 @@ export class Witness {
    * Eager, not a generator: the receipt and deposit branches are side effects,
    * and a lazy result would skip them for any caller that ignores the return.
    */
-  async handleMessage(message: Message): Promise<MailboxReply[]> {
-    const { t, r } = message.body as { t?: string; r?: string };
-
-    if (t === "rct") {
+  async handleMessage(message: KeriMessage): Promise<MailboxReply[]> {
+    if (message.kind === "receipt") {
       await this.#handleReceipt(message);
       return [];
     }
 
-    if (t === "exn" && r === "/fwd") {
-      await this.#storeForward(message as Message<ExchangeEventBody>);
+    if (isRoute(message, "exn", "/fwd")) {
+      await this.#storeForward(message);
       return [];
     }
 
-    if (t === "qry" && r === "mbx") {
-      return this.#queryMailbox(message as Message<QueryEventBody>);
+    if (isRoute(message, "qry", "mbx")) {
+      return this.#queryMailbox(message);
     }
 
-    if (t === "rpy" && r === MAILBOX_ROLE_ROUTE) {
-      await this.#storeMailboxRole(message as Message<ReplyEventBody>);
+    if (isRoute(message, "rpy", MAILBOX_ROLE_ROUTE)) {
+      await this.#storeMailboxRole(message);
       return [];
     }
 
-    this.#log.debug("ignoring message", { t, r });
+    this.#log.debug("ignoring message", { kind: message.kind });
     return [];
   }
 
-  async #handleReceipt(message: Message): Promise<void> {
-    const body = message.body as KeyEventBody;
-
-    if (typeof body.i !== "string" || typeof body.d !== "string") {
-      this.#log.warn("ignoring receipt: missing i/d");
-      return;
-    }
+  async #handleReceipt(message: ReceiptMessage): Promise<void> {
+    const { body } = message;
 
     // TODO: This should only be for the event that is this receipt
     const kel = await this.#loadKel(body.i);
@@ -254,12 +251,12 @@ export class Witness {
     // Each signature goes to its own backer index, so this adds keys rather than
     // rewriting the event. Two witnesses reporting at the same moment write
     // different keys and neither can lose the other's.
-    const writes = message.attachments.NonTransReceiptCouples.flatMap((couple) => {
-      const at = kel.state.backers.indexOf(couple.prefix);
+    const writes = message.couples.flatMap((couple) => {
+      const at = kel.state.backers.indexOf(couple.publicKey);
       if (at === -1) {
         return [];
       }
-      const sig = encodeText(Indexer.convert(Matter.parse(couple.sig), at));
+      const sig = encodeText(Indexer.convert(Matter.parse(couple.signature), at));
       return [this.#storage.addWitnessSignature(body.i, storedEvent.body.s, body.d, at, sig)];
     });
 
@@ -277,7 +274,7 @@ export class Witness {
    * it the mailbox is never addressed at all. `kli ends add --role mailbox`
    * POSTs it here.
    */
-  async #storeMailboxRole(message: Message<ReplyEventBody>): Promise<void> {
+  async #storeMailboxRole(message: RoutedMessage<ReplyEventBody>): Promise<void> {
     const { a } = message.body;
     const cid = a.cid as string | undefined;
 
@@ -297,7 +294,7 @@ export class Witness {
       return;
     }
 
-    const verdict = RoutedEvent.verifyReply(message, state);
+    const verdict = RoutedEvent.verify(message, state);
     if (!verdict.ok) {
       this.#log.warn("ignoring end role: reply verification failed", { cid, error: verdict.error });
       return;
@@ -314,7 +311,7 @@ export class Witness {
   }
 
   /** Stores the inner message of an `exn /fwd` under the recipient and topic it names. */
-  async #storeForward(message: Message<ExchangeEventBody>): Promise<void> {
+  async #storeForward(message: RoutedMessage<ExchangeEventBody>): Promise<void> {
     const { q } = message.body;
     const pre = q.pre as string | undefined;
     const topic = q.topic as string | undefined;
@@ -337,7 +334,7 @@ export class Witness {
       return;
     }
 
-    const innerMessage = RoutedEvent.embeds(message).evt;
+    const innerMessage = message.embeds.evt;
     if (!innerMessage) {
       this.#log.warn("ignoring forward: missing e.evt", { pre, topic });
       return;
@@ -354,7 +351,7 @@ export class Witness {
    * it leaves every mailbox on the host readable by anyone willing to rewrite
    * that one field, and these carry IPEX credential delivery.
    */
-  async #queryMailbox(message: Message<QueryEventBody>): Promise<MailboxReply[]> {
+  async #queryMailbox(message: RoutedMessage<QueryEventBody>): Promise<MailboxReply[]> {
     const { i, topics } = message.body.q as {
       i?: string;
       topics?: Record<string, number>;
@@ -371,10 +368,7 @@ export class Witness {
       return [];
     }
 
-    // A `qry` carries the same signature shape as a `rpy` — a transferable group
-    // naming the signer — and keri's verifier is generic across the two, but is
-    // only exposed under the `rpy` name.
-    const verdict = RoutedEvent.verifyReply(message as unknown as Message<ReplyEventBody>, state);
+    const verdict = RoutedEvent.verify(message, state);
     if (!verdict.ok) {
       this.#log.warn("ignoring query: not signed by the mailbox owner", { aid: i, error: verdict.error });
       return [];
@@ -445,12 +439,12 @@ export class Witness {
     this.#states.delete(aid);
   }
 
-  async #save(message: Message<KeyEventBody>): Promise<void> {
+  async #save(message: KeyEventMessage): Promise<void> {
     await this.#storage.saveEvent(message, new Date());
     this.#invalidate(message.body.i);
   }
 
-  async *getKeyEvents(aid: string): AsyncGenerator<Message<KeyEventBody>> {
+  async *getKeyEvents(aid: string): AsyncGenerator<KeyEventMessage> {
     yield* this.#storage.getKeyEvents(aid);
   }
 
@@ -459,14 +453,12 @@ export class Witness {
    * controller's OOBI: it is how a sender learns to deposit here rather than
    * trying to reach the controller directly.
    */
-  mailboxRole(cid: string): Promise<Message<ReplyEventBody> | null> {
+  mailboxRole(cid: string): Promise<RoutedMessage<ReplyEventBody> | null> {
     return this.#storage.getRole(cid, "mailbox", this.aid);
   }
 
   /** This witness's own `/loc/scheme`, which a peer needs to dial the mailbox it just learned about. */
-  get location(): Message[] {
-    return this.events
-      .map((event) => event.message)
-      .filter((message) => (message.body as { r?: string }).r === "/loc/scheme");
+  get location(): KeriMessage[] {
+    return this.events.map((event) => event.message).filter((message) => isRoute(message, "rpy", "/loc/scheme"));
   }
 }

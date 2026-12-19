@@ -9,13 +9,13 @@ export { nextKeyDigest } from "./digest.ts";
 export { type GenerateKeyPairOptions, generateKeyPair, isTransferable, type KeyPair } from "./keys.ts";
 export {
   collectSignatures,
-  dedupe,
   type Ed25519SignerOptions,
   ed25519Signer,
   indexSignatures,
   type Signature,
   type Signer,
   type SignerInput,
+  unique,
 } from "./signer.ts";
 export { parseThreshold, type Threshold, type WeightedThreshold } from "./threshold.ts";
 export {

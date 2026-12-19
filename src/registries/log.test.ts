@@ -2,29 +2,34 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
-import { Message, parse } from "../cesr/main.ts";
-import { isKelEventType, type KeyEventBody, KeyEventLog } from "../key-events/internal.ts";
-import type { IssueEventBody } from "./credential-event.ts";
-import type { RegistryEventBody } from "./log.ts";
+import {
+  bodyOf,
+  type IssueEventBody,
+  parse,
+  type RegistryInceptEventBody,
+  type RegistryMessage,
+  registryMessage,
+} from "../events/main.ts";
+import { KeyEventLog } from "../key-events/internal.ts";
 import { isTelEventType, resolveCredentialTel, verifyRegistryEventAnchor, verifyRegistryEventSaid } from "./log.ts";
-import type { RegistryInceptEventBody } from "./registry-event.ts";
 
 const REGISTRY = "EEXV71avZSL6fKJnQky_oxHqRPlNYR3zNGD-OpJe0DJa";
 const CREDENTIAL = "EKBG6wNsN9iT_gujAjOytqAyQdwtA24qc5C96xgu6Qy9";
 
 interface Fixture {
   issuer: KeyEventLog;
-  vcp: Message<RegistryInceptEventBody>;
-  iss: Message<IssueEventBody>;
+  vcp: RegistryMessage<RegistryInceptEventBody>;
+  iss: RegistryMessage<IssueEventBody>;
 }
 
 async function loadFixture(): Promise<Fixture> {
   const bytes = new Uint8Array(await readFile(new URL("../../fixtures/credential.cesr", import.meta.url)));
   const messages = await Array.fromAsync(parse(bytes));
 
-  const keyEvents = messages.filter((m) => isKelEventType(m.body.t)) as Message<KeyEventBody>[];
-  const vcp = messages.find((m) => m.body.t === "vcp") as Message<RegistryInceptEventBody>;
-  const iss = messages.find((m) => m.body.t === "iss") as Message<IssueEventBody>;
+  const keyEvents = messages.filter((message) => message.kind === "key-event");
+  const registry = messages.filter((message) => message.kind === "registry");
+  const vcp = registry.find((message) => message.body.t === "vcp") as RegistryMessage<RegistryInceptEventBody>;
+  const iss = registry.find((message) => message.body.t === "iss") as RegistryMessage<IssueEventBody>;
 
   return { issuer: KeyEventLog.fromMessages(keyEvents), vcp, iss };
 }
@@ -40,12 +45,12 @@ describe(basename(import.meta.url), () => {
 
   test("should verify the said of a keripy vcp over both d and i", async () => {
     const { vcp } = await loadFixture();
-    assert.deepEqual(verifyRegistryEventSaid(vcp.body), { ok: true });
+    assert.deepEqual(verifyRegistryEventSaid(bodyOf(vcp)), { ok: true });
   });
 
   test("should verify the said of a keripy iss", async () => {
     const { iss } = await loadFixture();
-    assert.deepEqual(verifyRegistryEventSaid(iss.body), { ok: true });
+    assert.deepEqual(verifyRegistryEventSaid(bodyOf(iss)), { ok: true });
   });
 
   test("should reject a vcp whose nonce was altered", async () => {
@@ -83,9 +88,7 @@ describe(basename(import.meta.url), () => {
 
   test("should reject an anchor hint pointing at an event outside the issuer kel", async () => {
     const { issuer, iss } = await loadFixture();
-    const tampered = new Message(iss.body, {
-      SealSourceCouples: [{ snu: "2", digest: "EJIHL_dGqxLeLVHg8gFTpbiQ15VoUjUGR6t0hI3ffWaX" }],
-    });
+    const tampered = { ...iss, sourceSeals: [{ s: "2", d: "EJIHL_dGqxLeLVHg8gFTpbiQ15VoUjUGR6t0hI3ffWaX" }] };
 
     const result = verifyRegistryEventAnchor(tampered, issuer);
     assert.equal(result.ok, false);
@@ -95,8 +98,7 @@ describe(basename(import.meta.url), () => {
   test("should reject an anchor hint pointing at the wrong issuer event", async () => {
     const { issuer, iss, vcp } = await loadFixture();
     // The ixn that anchors the vcp does not anchor the iss.
-    const registryAnchor = vcp.attachments.SealSourceCouples[0];
-    const tampered = new Message(iss.body, { SealSourceCouples: [registryAnchor] });
+    const tampered = { ...iss, sourceSeals: [vcp.sourceSeals[0]] };
 
     const result = verifyRegistryEventAnchor(tampered, issuer);
     assert.equal(result.ok, false);
@@ -107,14 +109,17 @@ describe(basename(import.meta.url), () => {
   // found by scanning the issuer's KEL.
   test("should find the anchor by scanning when no hint is attached", async () => {
     const { issuer, iss } = await loadFixture();
-    const stripped = new Message(iss.body);
+    const stripped = { ...iss, sourceSeals: [] };
 
     assert.deepEqual(verifyRegistryEventAnchor(stripped, issuer), { ok: true });
   });
 
   test("should report a missing anchor when no issuer event carries the seal", async () => {
     const { issuer, iss } = await loadFixture();
-    const unanchored = new Message({ ...iss.body, d: "EEUs6vfVMrXAwWmJAKX1yWtQTJ6AhCIEQF1K_HEXdNLX" });
+    const unanchored = {
+      ...registryMessage({ ...iss.body, d: "EEUs6vfVMrXAwWmJAKX1yWtQTJ6AhCIEQF1K_HEXdNLX" }),
+      sourceSeals: [],
+    };
 
     const result = verifyRegistryEventAnchor(unanchored, issuer);
     assert.equal(result.ok, false);
@@ -123,7 +128,7 @@ describe(basename(import.meta.url), () => {
 
   test("should resolve the tel for the fixture credential", async () => {
     const { vcp, iss } = await loadFixture();
-    const events: Message<RegistryEventBody>[] = [vcp, iss];
+    const events: RegistryMessage[] = [vcp, iss];
 
     const tel = resolveCredentialTel(events, { credential: CREDENTIAL, registry: REGISTRY });
 
@@ -135,7 +140,7 @@ describe(basename(import.meta.url), () => {
 
   test("should report unknown status for a credential with no issuance", async () => {
     const { vcp, iss } = await loadFixture();
-    const events: Message<RegistryEventBody>[] = [vcp, iss];
+    const events: RegistryMessage[] = [vcp, iss];
 
     const tel = resolveCredentialTel(events, { credential: "EOther", registry: REGISTRY });
 

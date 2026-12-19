@@ -15,4 +15,4 @@ export type {
   CredentialSaidResult,
   CredentialSubject,
 } from "./credential.ts";
-export { createCredential as create, disclosedAttributes, isCredential } from "./credential.ts";
+export { createCredential as create, disclosedAttributes } from "./credential.ts";

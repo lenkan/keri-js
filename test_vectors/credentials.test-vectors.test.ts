@@ -3,27 +3,21 @@ import { Buffer } from "node:buffer";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test, { describe } from "node:test";
-import {
-  Attachments,
-  decodeUtf8,
-  encodeText,
-  encodeUtf8,
-  type Frame,
-  Indexer,
-  type Message,
-  parse,
-} from "../src/cesr/main.ts";
+import { Decoder, decodeUtf8 } from "../src/cesr/main.ts";
+import { parseAll } from "../src/events/main.ts";
 import {
   Credential,
   type CredentialArgs,
-  collect,
   ed25519Signer,
+  encodeAttachments,
+  type KeriMessage,
   KeyEvent,
-  type KeyEventBody,
   KeyEventLog,
+  type KeyEventMessage,
+  parse,
   Registry,
   type Signer,
-  signEvent,
+  sign,
   verify,
 } from "../src/main.ts";
 
@@ -76,6 +70,8 @@ function load(): Fixture[] {
   return fixtures;
 }
 
+const indexes = new Decoder({ type: "indexedSignature" });
+
 function message(entry: Case): string {
   return entry.raw + entry.attachments;
 }
@@ -94,11 +90,11 @@ function signerFor(key: Key): Signer {
 
 /** Which keys signed, read off the indices the attached signatures carry. */
 function signers(entry: Case, keys: string[], available: ReadonlyMap<string, Signer>): Signer[] {
-  const attachments = Attachments.parse(encodeUtf8(entry.attachments));
-  assert.ok(attachments, `${entry.name} has no attachments`);
+  const [event] = parseAll(message(entry));
+  assert.ok(event?.kind === "key-event", `${entry.name} is not a key event`);
 
-  return attachments.ControllerIdxSigs.map((sig) => {
-    const key = keys[Indexer.parse(sig).index];
+  return event.signatures.map((sig) => {
+    const key = keys[indexes.decode(sig)[0].index];
     const signer = available.get(key);
     assert.ok(signer, `${entry.name} is signed by ${key}, which the log declares no seed for`);
     return signer;
@@ -115,11 +111,11 @@ function section(block: unknown): Record<string, unknown> {
  * The event in `issuer`'s KEL whose `a` anchors `sad` — found by scanning for the seal rather than
  * read off the fixture's own `SealSourceCouple`, so the couple this rebuild emits has to be earned.
  */
-function anchoringEvent(sad: Record<string, unknown>, issuer: KeyEventLog): Message<KeyEventBody> {
+function anchoringEvent(sad: Record<string, unknown>, issuer: KeyEventLog): KeyEventMessage {
   const seal = { i: sad.i, s: sad.s, d: sad.d };
 
   for (const event of issuer.events) {
-    const anchors = (event.body.a ?? []) as Record<string, unknown>[];
+    const anchors = event.body.a as Record<string, unknown>[];
     if (anchors.some((anchor) => anchor.i === seal.i && anchor.s === seal.s && anchor.d === seal.d)) {
       return event;
     }
@@ -130,7 +126,7 @@ function anchoringEvent(sad: Record<string, unknown>, issuer: KeyEventLog): Mess
 
 interface Rebuilt {
   entry: Case;
-  message?: Message;
+  message?: KeriMessage;
   error?: unknown;
 }
 
@@ -168,7 +164,7 @@ function build(
   registryIssuer: Map<string, string>,
   issuance: Map<string, Case>,
   available: ReadonlyMap<string, Signer>,
-): Message {
+): KeriMessage {
   const sad = entry.sad;
 
   switch (sad.t) {
@@ -183,19 +179,19 @@ function build(
         configTraits: sad.c as string[],
       });
 
-      signEvent(event, { signers: signers(entry, sad.k as string[], available) });
-      kels.set(sad.i as string, KeyEventLog.empty().append(event));
-      return event;
+      const signed = sign(event, { signers: signers(entry, sad.k as string[], available) });
+      kels.set(sad.i as string, KeyEventLog.empty().append(signed));
+      return signed;
     }
 
     case "ixn": {
       const kel = kels.get(sad.i as string);
       assert.ok(kel, `${entry.name} extends ${String(sad.i)}, which has no inception yet`);
 
-      const data = (sad.a as Record<string, unknown>[])[0];
-      const event = KeyEvent.interact(kel.state, data ? { data } : {});
-
-      signEvent(event, { signers: signers(entry, kel.state.signingKeys, available), state: kel.state });
+      const event = sign(KeyEvent.interact(kel.state, { data: sad.a as Record<string, unknown>[] }), {
+        signers: signers(entry, kel.state.signingKeys, available),
+        state: kel.state,
+      });
       kels.set(sad.i as string, kel.append(event));
       return event;
     }
@@ -205,8 +201,7 @@ function build(
       const issuer = kels.get(sad.ii as string);
       assert.ok(issuer, `${entry.name} is anchored in ${String(sad.ii)}, which has no KEL yet`);
 
-      KeyEvent.attachSourceSeal(event, anchoringEvent(sad, issuer));
-      return event;
+      return KeyEvent.attachSourceSeal(event, anchoringEvent(sad, issuer));
     }
 
     case "iss": {
@@ -216,8 +211,7 @@ function build(
       const issuer = kels.get(owner);
       assert.ok(issuer, `${entry.name} is anchored in ${owner}, which has no KEL yet`);
 
-      KeyEvent.attachSourceSeal(event, anchoringEvent(sad, issuer));
-      return event;
+      return KeyEvent.attachSourceSeal(event, anchoringEvent(sad, issuer));
     }
 
     default: {
@@ -236,13 +230,7 @@ function build(
       // `keri.app.signing.serialize` — the credential's own TEL, at the issuance event.
       const iss = issuance.get(sad.d as string);
       assert.ok(iss, `${entry.name} has no iss event in the log`);
-      credential.attachments.SealSourceTriples.push({
-        prefix: sad.d as string,
-        snu: iss.sad.s as string,
-        digest: iss.sad.d as string,
-      });
-
-      return credential;
+      return { ...credential, sourceSeals: [{ i: sad.d as string, s: iss.sad.s as string, d: iss.sad.d as string }] };
     }
   }
 }
@@ -253,17 +241,17 @@ function build(
  * which is valid CESR and what keripy's own parser accepts, so for an ACDC the byte claim is over
  * the groups inside the wrapper rather than the wrapper itself.
  */
-function attachmentFrames(entry: Case, message: Message): Frame[] {
-  const frames = message.attachments.frames();
-  return isCredential(entry) ? frames.slice(1) : frames;
+function attachmentsOf(entry: Case, message: KeriMessage): string {
+  const text = encodeAttachments(message);
+  return isCredential(entry) ? text.slice(4) : text;
 }
 
 function isCredential(entry: Case): boolean {
   return String(entry.sad.v).startsWith("ACDC");
 }
 
-function serialize(entry: Case, message: Message): string {
-  return decodeUtf8(message.raw) + encodeText(attachmentFrames(entry, message));
+function serialize(entry: Case, message: KeriMessage): string {
+  return decodeUtf8(message.raw) + attachmentsOf(entry, message);
 }
 
 /** `strictEqual` would print a few thousand characters twice and leave you to spot the difference. */
@@ -315,7 +303,7 @@ describe(path.parse(import.meta.url).base, () => {
               // strings do not. The byte comparison is the real claim — it also pins field order.
               assert.deepStrictEqual(message.body, entry.sad, "event body");
               assert.strictEqual(decodeUtf8(message.raw), entry.raw, "serialized body");
-              assert.strictEqual(encodeText(attachmentFrames(entry, message)), entry.attachments, "attachments");
+              assert.strictEqual(attachmentsOf(entry, message), entry.attachments, "attachments");
             });
           }
 
@@ -331,7 +319,7 @@ describe(path.parse(import.meta.url).base, () => {
             }
 
             assertSameStream(
-              rebuilt.map(({ entry, message }) => serialize(entry, message as Message)).join(""),
+              rebuilt.map(({ entry, message }) => serialize(entry, message as KeriMessage)).join(""),
               stream,
             );
           });
@@ -339,9 +327,9 @@ describe(path.parse(import.meta.url).base, () => {
           test("settles the same key state", async () => {
             for (const [identifier, expected] of Object.entries(log.states)) {
               const kel = KeyEventLog.fromMessages(
-                (await Array.fromAsync(parse(stream)))
-                  .filter((candidate) => KeyEvent.isKeyEvent(candidate) && candidate.body.i === identifier)
-                  .map((candidate) => candidate as Message<KeyEventBody>),
+                (await Array.fromAsync(parse(stream))).filter(
+                  (candidate) => candidate.kind === "key-event" && candidate.body.i === identifier,
+                ) as KeyEventMessage[],
               );
 
               assert.strictEqual(kel.state.lastEvent.s, expected.s, identifier);
@@ -352,7 +340,7 @@ describe(path.parse(import.meta.url).base, () => {
           // The claim the whole fixture exists to make: KERIpy's own bytes, read end to end, produce
           // a verified chain — every check passing and the edge resolving to the credential it names.
           test("verifies the chain KERIpy issued", async () => {
-            const report = verify(await collect(stream));
+            const report = await verify(stream);
 
             assert.deepStrictEqual(report.problems, []);
             assert.strictEqual(report.credentials.length, 2);

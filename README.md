@@ -308,7 +308,6 @@ differ from our tables. To compare with another release, dump it and add it to t
 needs Python 3.14:
 
 ```sh
-uv run --no-project --python 3.13 --with keri==1.2.14 scripts/generate-code-dump.py > fixtures/codes/keri-1.2.14.json
 uv run --no-project --python 3.13 --with keri==1.3.6 scripts/generate-code-dump.py > fixtures/codes/keri-1.3.6.json
 uv run --no-project --python 3.14 --with keri==2.1.0.dev3 scripts/generate-code-dump.py > fixtures/codes/keri-2.1.0.dev3.json
 ```

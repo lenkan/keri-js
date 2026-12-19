@@ -1,6 +1,17 @@
-import { encodeUtf8, VersionString } from "../cesr/main.ts";
+import { decodeUtf8, encodeUtf8, VersionString } from "../cesr/main.ts";
 import type { Signature } from "../keys/main.ts";
-import type { CredentialBody, KeyEventBody, ReceiptEventBody, RegistryEventBody, RoutedEventBody } from "./body.ts";
+import {
+  type CredentialBody,
+  isCredentialBody,
+  isKeyEventBody,
+  isReceiptBody,
+  isRegistryBody,
+  isRoutedBody,
+  type KeyEventBody,
+  type ReceiptEventBody,
+  type RegistryEventBody,
+  type RoutedEventBody,
+} from "./body.ts";
 
 export interface Message<B = Record<string, unknown>> {
   readonly body: B;
@@ -66,4 +77,55 @@ export function serialize(body: { readonly v: string; readonly [key: string]: un
   const version = VersionString.parse(body.v);
   const size = encodeUtf8(JSON.stringify(body)).length;
   return encodeUtf8(JSON.stringify({ ...body, v: new VersionString({ ...version, size }).text }));
+}
+
+export function keyEventMessage<B extends KeyEventBody>(body: B): KeyEventMessage<B> {
+  return { kind: "key-event", body, raw: serialize(body), signatures: [], witnessSignatures: [], sourceSeals: [] };
+}
+
+export function receiptMessage(body: ReceiptEventBody): ReceiptMessage {
+  return { kind: "receipt", body, raw: serialize(body), witnessSignatures: [], couples: [] };
+}
+
+export function routedMessage<B extends RoutedEventBody>(
+  body: B,
+  embeds: Readonly<Record<string, KeriMessage>> = {},
+): RoutedMessage<B> {
+  return { kind: "routed", body, raw: serialize(body), endorsements: [], couples: [], embeds };
+}
+
+export function registryMessage<B extends RegistryEventBody>(body: B): RegistryMessage<B> {
+  return { kind: "registry", body, raw: serialize(body), sourceSeals: [] };
+}
+
+export function credentialMessage(body: CredentialBody): CredentialMessage {
+  return { kind: "credential", body, raw: serialize(body), sourceSeals: [] };
+}
+
+/**
+ * The body of a message, read from the bytes that are signed.
+ *
+ * What a signature covers is `raw`, so anything that verifies must decide from this and not from
+ * `message.body`, which a caller could have changed after the fact.
+ */
+export function bodyOf<M extends KeriMessage>(message: M): M["body"] {
+  const body: unknown = JSON.parse(decodeUtf8(message.raw));
+  const fields = typeof body === "object" && body !== null && !Array.isArray(body) ? body : null;
+
+  const valid =
+    fields !== null &&
+    {
+      "key-event": isKeyEventBody,
+      receipt: isReceiptBody,
+      routed: isRoutedBody,
+      registry: isRegistryBody,
+      credential: isCredentialBody,
+      unknown: () => true,
+    }[message.kind](fields as Record<string, unknown>);
+
+  if (!valid) {
+    throw new Error(`The bytes of the message are not a ${message.kind} message`);
+  }
+
+  return body as M["body"];
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert";
 import test, { after } from "node:test";
-import { parse } from "../src/cesr/main.ts";
+import { parse } from "../src/main.ts";
 import { KERIPy } from "../test_utils/keripy.ts";
 import { startWitness } from "./utils.ts";
 
@@ -33,9 +33,11 @@ test("KERIpy creates an identifier with a single witness", async () => {
 
   const parsed = await Array.fromAsync(parse(response.body));
   assert.equal(parsed.length, 1);
-  assert.equal(parsed[0]?.body.i, aid);
-  assert.equal(parsed[0].attachments.ControllerIdxSigs.length, 1);
-  assert.equal(parsed[0].attachments.WitnessIdxSigs.length, 1);
+  const [event] = parsed;
+  assert.ok(event?.kind === "key-event");
+  assert.equal(event.body.i, aid);
+  assert.equal(event.signatures.length, 1);
+  assert.equal(event.witnessSignatures.length, 1);
 });
 
 test("KERIpy collects a receipt from each of two witnesses", async () => {
@@ -59,7 +61,8 @@ test("KERIpy collects a receipt from each of two witnesses", async () => {
 
     const parsed = await Array.fromAsync(parse(response.body));
     assert.equal(parsed.length, 1);
-    assert.equal(parsed[0]?.body.i, aid);
+    assert.ok(parsed[0]?.kind === "key-event");
+    assert.equal(parsed[0].body.i, aid);
   }
 
   // KERIpy's own KEL is where reaching toad=2 shows: it addresses each backer
@@ -67,5 +70,6 @@ test("KERIpy collects a receipt from each of two witnesses", async () => {
   // correctly for it to count them.
   const own = await Array.fromAsync(parse(await keripy.export()));
   assert.equal(own.length, 1);
-  assert.equal(own[0].attachments.WitnessIdxSigs.length, 2, "KERIpy collected a receipt from both witnesses");
+  assert.ok(own[0]?.kind === "key-event");
+  assert.equal(own[0].witnessSignatures.length, 2, "KERIpy collected a receipt from both witnesses");
 });

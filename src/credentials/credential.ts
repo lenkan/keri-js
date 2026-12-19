@@ -1,12 +1,14 @@
-import { Message } from "../cesr/main.ts";
 import {
   type CredentialBody,
   type CredentialEdges,
+  type CredentialMessage,
   type CredentialRules,
   type CredentialSubject,
+  credentialMessage,
   DUMMY_SAID,
   DUMMY_VERSION,
   encodeEvent,
+  formatDate,
   saidify,
   verifyEventSaid,
 } from "../events/main.ts";
@@ -25,8 +27,8 @@ export interface CredentialArgs {
   s: string;
   a: {
     i?: string;
-    dt?: string;
-    [key: string]: string | Record<string, unknown> | undefined;
+    dt?: Date | string;
+    [key: string]: Date | string | Record<string, unknown> | undefined;
   };
   r?: Record<string, unknown>;
   e?: Record<string, unknown>;
@@ -110,7 +112,12 @@ function verifySectionSaids(body: CredentialBody): VerifyResult | null {
   return disclosed ? { ok: true } : null;
 }
 
-export function createCredential(data: CredentialArgs): Message<CredentialBody> {
+export function createCredential(data: CredentialArgs): CredentialMessage {
+  // `dt` stays where the caller put it: the SAID is over the text, and key order is part of it.
+  const claims = Object.fromEntries(
+    Object.entries(data.a).map(([name, value]) => [name, value instanceof Date ? formatDate(value) : value]),
+  );
+
   const body = encodeEvent<CredentialBody>(
     {
       v: DUMMY_VERSION,
@@ -119,16 +126,12 @@ export function createCredential(data: CredentialArgs): Message<CredentialBody> 
       i: data.i,
       ri: data.ri,
       s: data.s,
-      a: saidify({ d: DUMMY_SAID, ...data.a }, ["d"]),
+      a: saidify({ d: DUMMY_SAID, ...claims }, ["d"]),
       ...(data.e && { e: saidify({ d: DUMMY_SAID, ...data.e }, ["d"]) }),
       r: saidify({ d: DUMMY_SAID, ...data.r }, ["d"]),
     },
     { labels: ["d"], protocol: "ACDC" },
   );
 
-  return new Message<CredentialBody>(body);
-}
-
-export function isCredential(message: Message): message is Message<CredentialBody> {
-  return message.version.protocol === "ACDC";
+  return credentialMessage(body);
 }

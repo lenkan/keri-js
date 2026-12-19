@@ -3,34 +3,35 @@ import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { Indexer } from "../cesr/main.ts";
 import { generateKeyPair, type KeyPair, verifyThreshold } from "../keys/main.ts";
-import { reply } from "../routed-events/main.ts";
 import { incept, interact } from "./key-event.ts";
 import { KeyEventLog } from "./log.ts";
-import { signEvent } from "./sign.ts";
+import { signKeyEvent } from "./sign.ts";
 
 describe(basename(import.meta.url), () => {
   /** A signed inception plus the log it opens, so `state` is available. */
   function inceptLog(keys: KeyPair[], options?: { nonTransferable?: boolean }) {
     const next = generateKeyPair();
-    const event = incept({
-      signingKeys: keys.map((key) => key.publicKey),
-      nextKeyDigests: options?.nonTransferable ? [] : [next.publicKeyDigest],
-    });
+    const event = signKeyEvent(
+      incept({
+        signingKeys: keys.map((key) => key.publicKey),
+        nextKeyDigests: options?.nonTransferable ? [] : [next.publicKeyDigest],
+      }),
+      { signers: keys },
+    );
 
-    signEvent(event, { signers: keys });
     return { event, log: KeyEventLog.from([event]) };
   }
 
-  describe("signEvent", () => {
+  describe("signKeyEvent", () => {
     test("should attach one indexed signature per signer", () => {
       const key0 = generateKeyPair();
       const key1 = generateKeyPair();
       const { event } = inceptLog([key0, key1]);
 
-      assert.equal(event.attachments.ControllerIdxSigs.length, 2);
+      assert.equal(event.signatures.length, 2);
       const result = verifyThreshold(event.raw, {
         keys: [key0.publicKey, key1.publicKey],
-        sigs: event.attachments.ControllerIdxSigs,
+        sigs: event.signatures,
         threshold: "2",
       });
       assert.deepEqual(result, { ok: true });
@@ -43,16 +44,14 @@ describe(basename(import.meta.url), () => {
       const key1 = generateKeyPair();
       const next = generateKeyPair();
 
-      const event = incept({
-        signingKeys: [key0.publicKey, key1.publicKey],
-        nextKeyDigests: [next.publicKeyDigest],
-      });
-
-      signEvent(event, { signers: [key1, key0] });
+      const event = signKeyEvent(
+        incept({ signingKeys: [key0.publicKey, key1.publicKey], nextKeyDigests: [next.publicKeyDigest] }),
+        { signers: [key1, key0] },
+      );
 
       const result = verifyThreshold(event.raw, {
         keys: [key0.publicKey, key1.publicKey],
-        sigs: event.attachments.ControllerIdxSigs,
+        sigs: event.signatures,
         threshold: "2",
       });
       assert.deepEqual(result, { ok: true });
@@ -63,17 +62,15 @@ describe(basename(import.meta.url), () => {
       const key1 = generateKeyPair();
       const next = generateKeyPair();
 
-      const event = incept({
-        signingKeys: [key0.publicKey, key1.publicKey],
-        nextKeyDigests: [next.publicKeyDigest],
-      });
+      const event = signKeyEvent(
+        incept({ signingKeys: [key0.publicKey, key1.publicKey], nextKeyDigests: [next.publicKeyDigest] }),
+        { signers: [key1] },
+      );
 
-      signEvent(event, { signers: [key1] });
-
-      assert.equal(Indexer.parse(event.attachments.ControllerIdxSigs[0]).index, 1);
+      assert.equal(Indexer.parse(event.signatures[0]).index, 1);
       const result = verifyThreshold(event.raw, {
         keys: [key0.publicKey, key1.publicKey],
-        sigs: event.attachments.ControllerIdxSigs,
+        sigs: event.signatures,
         threshold: "1",
       });
       assert.deepEqual(result, { ok: true });
@@ -84,11 +81,13 @@ describe(basename(import.meta.url), () => {
       const next = generateKeyPair();
       const event = incept({ signingKeys: [key.publicKey], nextKeyDigests: [next.publicKeyDigest] });
 
-      signEvent(event, { signatures: [{ publicKey: key.publicKey, signature: key.sign(event.raw) }] });
+      const signed = signKeyEvent(event, {
+        signatures: [{ publicKey: key.publicKey, signature: key.sign(event.raw) }],
+      });
 
       const result = verifyThreshold(event.raw, {
         keys: [key.publicKey],
-        sigs: event.attachments.ControllerIdxSigs,
+        sigs: signed.signatures,
         threshold: "1",
       });
       assert.deepEqual(result, { ok: true });
@@ -97,13 +96,11 @@ describe(basename(import.meta.url), () => {
     test("should take the signing keys from the state for an interaction", () => {
       const key = generateKeyPair();
       const { log } = inceptLog([key]);
-      const ixn = interact(log.state);
-
-      signEvent(ixn, { signers: [key], state: log.state });
+      const ixn = signKeyEvent(interact(log.state), { signers: [key], state: log.state });
 
       const result = verifyThreshold(ixn.raw, {
         keys: log.state.signingKeys,
-        sigs: ixn.attachments.ControllerIdxSigs,
+        sigs: ixn.signatures,
         threshold: "1",
       });
       assert.deepEqual(result, { ok: true });
@@ -114,18 +111,36 @@ describe(basename(import.meta.url), () => {
       const next = generateKeyPair();
       const event = incept({ signingKeys: [key.publicKey], nextKeyDigests: [next.publicKeyDigest] });
 
-      signEvent(event, { signers: [key] });
-      signEvent(event, { signers: [key] });
+      const twice = signKeyEvent(signKeyEvent(event, { signers: [key] }), { signers: [key] });
 
-      assert.equal(event.attachments.ControllerIdxSigs.length, 1);
+      assert.equal(twice.signatures.length, 1);
     });
 
-    test("should return the same message so calls can be chained", () => {
+    test("should leave the event it is given as it was", () => {
       const key = generateKeyPair();
       const next = generateKeyPair();
       const event = incept({ signingKeys: [key.publicKey], nextKeyDigests: [next.publicKeyDigest] });
 
-      assert.equal(signEvent(event, { signers: [key] }), event);
+      const signed = signKeyEvent(event, { signers: [key] });
+
+      assert.notEqual(signed, event);
+      assert.deepEqual(event.signatures, []);
+      assert.equal(signed.raw, event.raw);
+    });
+
+    test("should keep what the event already carries", () => {
+      const key = generateKeyPair();
+      const next = generateKeyPair();
+      const event = {
+        ...incept({ signingKeys: [key.publicKey], nextKeyDigests: [next.publicKeyDigest] }),
+        witnessSignatures: ["witness"],
+        sourceSeals: [{ s: "0", d: "seal" }],
+      };
+
+      const signed = signKeyEvent(event, { signers: [key] });
+
+      assert.deepEqual(signed.witnessSignatures, ["witness"]);
+      assert.deepEqual(signed.sourceSeals, [{ s: "0", d: "seal" }]);
     });
 
     test("should reject a key that is not one of the signing keys", () => {
@@ -134,7 +149,7 @@ describe(basename(import.meta.url), () => {
       const next = generateKeyPair();
       const event = incept({ signingKeys: [key.publicKey], nextKeyDigests: [next.publicKeyDigest] });
 
-      assert.throws(() => signEvent(event, { signers: [stranger] }), /is not one of the signing keys/);
+      assert.throws(() => signKeyEvent(event, { signers: [stranger] }), /is not one of the signing keys/);
     });
 
     test("should reject an interaction without the signer's key state", () => {
@@ -142,7 +157,7 @@ describe(basename(import.meta.url), () => {
       const { log } = inceptLog([key]);
       const ixn = interact(log.state);
 
-      assert.throws(() => signEvent(ixn, { signers: [key] }), /needs the signer's key state/);
+      assert.throws(() => signKeyEvent(ixn, { signers: [key] }), /needs the signer's key state/);
     });
 
     test("should reject a state belonging to another identifier", () => {
@@ -150,14 +165,7 @@ describe(basename(import.meta.url), () => {
       const { log } = inceptLog([key]);
       const other = inceptLog([generateKeyPair()]);
 
-      assert.throws(() => signEvent(other.event, { signers: [key], state: log.state }), /not/);
-    });
-
-    test("should reject a routed message", () => {
-      const key = generateKeyPair();
-      const rpy = reply({ r: "/end/role/add", a: {} });
-
-      assert.throws(() => signEvent(rpy, { signers: [key] }), /use endorse\(\)/);
+      assert.throws(() => signKeyEvent(other.event, { signers: [key], state: log.state }), /not/);
     });
 
     test("should reject signing with nothing", () => {
@@ -165,7 +173,16 @@ describe(basename(import.meta.url), () => {
       const next = generateKeyPair();
       const event = incept({ signingKeys: [key.publicKey], nextKeyDigests: [next.publicKeyDigest] });
 
-      assert.throws(() => signEvent(event, {}), /Nothing to sign with/);
+      assert.throws(() => signKeyEvent(event, {}), /Nothing to sign with/);
+    });
+
+    test("should sign the bytes of the event, whatever its body says now", () => {
+      const key = generateKeyPair();
+      const next = generateKeyPair();
+      const event = incept({ signingKeys: [key.publicKey], nextKeyDigests: [next.publicKeyDigest] });
+      const changed = { ...event, body: { ...event.body, k: [next.publicKey] } };
+
+      assert.throws(() => signKeyEvent(changed, { signers: [next] }), /is not one of the signing keys/);
     });
   });
 });

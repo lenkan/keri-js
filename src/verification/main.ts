@@ -15,4 +15,4 @@ export type {
 export { verifyCredential, verifyCredentials } from "./credential-verification.ts";
 export { EventIndex } from "./event-index.ts";
 export type { IdentifierVerification, RegistryVerification, VerifyReport } from "./report.ts";
-export { collect, verify } from "./report.ts";
+export { collect, type VerifyInput, verify } from "./report.ts";

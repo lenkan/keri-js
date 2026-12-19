@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { encodeText, Indexer } from "../cesr/main.ts";
+import { parseAll } from "../events/main.ts";
 import { exchange, query, reply } from "./routed-event.ts";
 
 describe(basename(import.meta.url), () => {
@@ -55,23 +56,12 @@ describe(basename(import.meta.url), () => {
     });
   });
 
-  test("should create exchange event with embedded message attachments", () => {
+  test("should keep the embedded messages, with what they carry", () => {
     const sender = "EFAWQA1ktXrt5BFptVJrx6zKT8n6UIqU1XDP0tSB6yUS";
-    const embedded = exchange({
-      sender,
-      route: "/embedded",
-    });
-
     const sigs = [encodeText(Indexer.crypto.ed25519_sig(randomBytes(64), 0))];
-    embedded.attachments = { ControllerIdxSigs: sigs };
+    const embedded = { ...exchange({ sender, route: "/embedded" }), signatures: sigs };
 
-    const event = exchange({
-      sender,
-      route: "/fwd",
-      embeds: {
-        foo: embedded,
-      },
-    });
+    const event = exchange({ sender, route: "/fwd", embeds: { foo: embedded } });
 
     assert.partialDeepStrictEqual(event.body, {
       r: "/fwd",
@@ -83,9 +73,18 @@ describe(basename(import.meta.url), () => {
         },
       },
     });
+    assert.deepEqual(Object.keys(event.embeds), ["foo"]);
+    assert.equal(event.embeds.foo, embedded);
+  });
 
-    const resultAttachments = event.attachments.PathedMaterialCouples[0];
-    assert.partialDeepStrictEqual(resultAttachments, { path: "-e-foo", grouped: true });
-    assert.deepStrictEqual(resultAttachments.attachments.ControllerIdxSigs, sigs);
+  test("should embed the body of the message, so that it reads back the same", () => {
+    const sender = "EFAWQA1ktXrt5BFptVJrx6zKT8n6UIqU1XDP0tSB6yUS";
+    const embedded = exchange({ sender, route: "/embedded" });
+    const event = exchange({ sender, route: "/fwd", embeds: { foo: embedded } });
+
+    const [read] = parseAll(event.raw);
+
+    assert.ok(read.kind === "routed");
+    assert.deepEqual(read.embeds.foo.raw, embedded.raw);
   });
 });

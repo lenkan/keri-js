@@ -1,5 +1,6 @@
-import { Message, type SealSourceCouple } from "../cesr/main.ts";
 import {
+  bodyOf,
+  type CredentialMessage,
   type DipEventBody,
   type DrtEventBody,
   DUMMY_VERSION,
@@ -7,6 +8,9 @@ import {
   type InceptEventBody,
   type InteractEventBody,
   type KeyEventBody,
+  type KeyEventMessage,
+  keyEventMessage,
+  type RegistryMessage,
   type RotateEventBody,
 } from "../events/main.ts";
 import { isTransferable, type Threshold } from "../keys/main.ts";
@@ -47,8 +51,14 @@ export interface InceptArgs {
   configTraits?: string[];
 }
 
+/** What an event can anchor: a key event of another identifier, or an event of a registry. */
+export type Anchorable = KeyEventMessage | RegistryMessage;
+
 export interface InteractArgs {
-  data?: Record<string, unknown>;
+  /** Events to anchor, as the seals that commit to them */
+  anchors?: readonly Anchorable[];
+  /** Other seals, written as they are */
+  data?: readonly Record<string, unknown>[];
 }
 
 export interface RotateArgs {
@@ -57,7 +67,8 @@ export interface RotateArgs {
   /** Digests of the next keys, not the keys themselves — see {@link nextKeyDigest}. */
   nextKeyDigests: string[];
   nextThreshold?: Threshold;
-  data?: Record<string, unknown>;
+  anchors?: readonly Anchorable[];
+  data?: readonly Record<string, unknown>[];
   removeBackers?: string[];
   addBackers?: string[];
   backerThreshold?: number;
@@ -94,9 +105,14 @@ function backerThreshold(explicit: number | undefined, backers: string[]): strin
   return toThreshold(Math.min(n, Math.ceil((n + least + 1) / 2), Math.ceil((n + most + 1) / 2)));
 }
 
-/** A key event seal: what an anchoring event puts in its `a` to commit to `event`. */
-export function keyEventSeal(event: Message<KeyEventBody>): { i: string; s: string; d: string } {
-  return { i: event.body.i, s: event.body.s, d: event.body.d };
+/** What an anchoring event puts in its `a` to commit to `event`. */
+function seal(event: Anchorable): { i: string; s: string; d: string } {
+  const { i, s, d } = bodyOf(event);
+  return { i, s, d };
+}
+
+function seals(args: { anchors?: readonly Anchorable[]; data?: readonly Record<string, unknown>[] }) {
+  return [...(args.anchors ?? []).map(seal), ...(args.data ?? [])];
 }
 
 /**
@@ -105,10 +121,12 @@ export function keyEventSeal(event: Message<KeyEventBody>): { i: string; s: stri
  * The couple names `anchoring` — the delegator's `ixn`, or the issuer's — not the event being
  * anchored, and renames its `s`/`d` to `snu`/`digest` on the way.
  */
-export function attachSourceSeal(event: Message, anchoring: Message<KeyEventBody>): SealSourceCouple {
-  const couple = { snu: anchoring.body.s, digest: anchoring.body.d };
-  event.attachments.SealSourceCouples.push(couple);
-  return couple;
+export function attachSourceSeal<M extends KeyEventMessage | RegistryMessage | CredentialMessage>(
+  event: M,
+  anchoring: KeyEventMessage,
+): M {
+  const { s, d } = bodyOf(anchoring);
+  return { ...event, sourceSeals: [...event.sourceSeals, { s, d }] };
 }
 
 /** The backer set a rotation establishes, which is the one that has to receipt it. */
@@ -124,12 +142,11 @@ export function applyBackerChanges(backers: string[], removed: string[], added: 
  * decide. `state` is the key state the event applies to, and is only needed for a `dip`'s
  * successors — an inception carries its backers itself.
  */
-export function backersFor(event: Message<KeyEventBody>, state: KeyState | null): string[] {
-  const body = event.body;
+export function backersFor(event: { readonly body: KeyEventBody }, state: KeyState | null): string[] {
+  const { body } = event;
 
   if (body.t === "icp" || body.t === "dip") {
-    const { b } = body as InceptEventBody;
-    return Array.isArray(b) ? b : [];
+    return body.b;
   }
 
   if (state === null) {
@@ -137,14 +154,13 @@ export function backersFor(event: Message<KeyEventBody>, state: KeyState | null)
   }
 
   if (body.t === "rot" || body.t === "drt") {
-    const rot = body as RotateEventBody | DrtEventBody;
-    return applyBackerChanges(state.backers, rot.br, rot.ba);
+    return applyBackerChanges(state.backers, body.br, body.ba);
   }
 
   return state.backers;
 }
 
-export function incept(args: InceptArgs): Message<InceptEventBody> {
+export function incept(args: InceptArgs): KeyEventMessage<InceptEventBody> {
   const keys = args.signingKeys;
   if (keys.length === 0) {
     throw new Error("No keys provided in inception event");
@@ -173,10 +189,10 @@ export function incept(args: InceptArgs): Message<InceptEventBody> {
     { labels },
   );
 
-  return new Message(body);
+  return keyEventMessage(body);
 }
 
-export function interact(state: KeyState, args: InteractArgs = {}): Message<InteractEventBody> {
+export function interact(state: KeyState, args: InteractArgs = {}): KeyEventMessage<InteractEventBody> {
   const body = encodeEvent<InteractEventBody>(
     {
       v: DUMMY_VERSION,
@@ -185,15 +201,15 @@ export function interact(state: KeyState, args: InteractArgs = {}): Message<Inte
       i: state.identifier,
       s: (parseInt(state.lastEvent.s, 16) + 1).toString(16),
       p: state.lastEvent.d,
-      a: args.data ? [args.data] : ([] as Record<string, unknown>[]),
+      a: seals(args),
     },
     { labels: ["d"] },
   );
 
-  return new Message(body);
+  return keyEventMessage(body);
 }
 
-export function rotate(state: KeyState, args: RotateArgs): Message<RotateEventBody> {
+export function rotate(state: KeyState, args: RotateArgs): KeyEventMessage<RotateEventBody> {
   const keyDigest = state.nextKeyDigests[0];
   if (!keyDigest) {
     throw new Error(`State for id ${state.identifier} does not contain pre-committed next key digest`);
@@ -217,15 +233,15 @@ export function rotate(state: KeyState, args: RotateArgs): Message<RotateEventBo
       ),
       br: args.removeBackers ?? ([] as string[]),
       ba: args.addBackers ?? ([] as string[]),
-      a: args.data ? [args.data] : ([] as Record<string, unknown>[]),
+      a: seals(args),
     },
     { labels: ["d"] },
   );
 
-  return new Message(body);
+  return keyEventMessage(body);
 }
 
-export function delegatedIncept(args: DelegatedInceptArgs): Message<DipEventBody> {
+export function delegatedIncept(args: DelegatedInceptArgs): KeyEventMessage<DipEventBody> {
   const keys = args.signingKeys;
   if (keys.length === 0) {
     throw new Error("No keys provided in inception event");
@@ -253,10 +269,10 @@ export function delegatedIncept(args: DelegatedInceptArgs): Message<DipEventBody
     { labels: ["d", "i"] },
   );
 
-  return new Message(body);
+  return keyEventMessage(body);
 }
 
-export function delegatedRotate(state: KeyState, args: DelegatedRotateArgs): Message<DrtEventBody> {
+export function delegatedRotate(state: KeyState, args: DelegatedRotateArgs): KeyEventMessage<DrtEventBody> {
   if (state.delegator === undefined) {
     throw new Error(`State for id ${state.identifier} has no delegator; cannot delegated-rotate`);
   }
@@ -284,12 +300,12 @@ export function delegatedRotate(state: KeyState, args: DelegatedRotateArgs): Mes
       ),
       br: args.removeBackers ?? ([] as string[]),
       ba: args.addBackers ?? ([] as string[]),
-      a: args.data ? [args.data] : ([] as Record<string, unknown>[]),
+      a: seals(args),
     },
     { labels: ["d"] },
   );
 
-  return new Message(body);
+  return keyEventMessage(body);
 }
 
 /** The `t` values that belong in a Key Event Log. `rct` is not one — a receipt is *about* an event. */
@@ -297,10 +313,6 @@ const KEL_EVENT_TYPES: ReadonlySet<string> = new Set(["icp", "ixn", "rot", "dip"
 
 export function isKelEventType(t: unknown): boolean {
   return typeof t === "string" && KEL_EVENT_TYPES.has(t);
-}
-
-export function isKeyEvent(message: Message): message is Message<KeyEventBody> {
-  return isKelEventType(message.body.t);
 }
 
 /**

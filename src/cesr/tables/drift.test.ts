@@ -104,38 +104,6 @@ interface Differences {
 
 /** `code: ours -> theirs`, with sizes as `hs/ss/xs/os/fs/ls` */
 const expected: Record<string, Differences> = {
-  "1.2.14": {
-    v1: [
-      "J: - -> SadPathSigGroups",
-      "K: - -> RootSadPathSigGroups",
-      "L: PathedMaterialCouples -> PathedMaterialGroup",
-      "Z: - -> ESSRPayloadGroup",
-    ],
-    master: [
-      "0P: GramHeadNeck 2/22/0/0/32/0 -> -",
-      "0Q: GramHead 2/22/0/0/28/0 -> -",
-      "0R: GramHeadAIDNeck 2/22/0/0/76/0 -> -",
-      "0S: GramHeadAID 2/22/0/0/72/0 -> -",
-      "1AAO: Escape 4/0/0/0/4/0 -> -",
-      "1AAP: Empty 4/0/0/0/4/0 -> -",
-      "4F: HPKEBase_Cipher_L0 2/2/0/0/0/0 -> -",
-      "4H: Decimal_L0 2/2/0/0/0/0 -> -",
-      "5F: HPKEBase_Cipher_L1 2/2/0/0/0/1 -> -",
-      "5H: Decimal_L1 2/2/0/0/0/1 -> -",
-      "6F: HPKEBase_Cipher_L2 2/2/0/0/0/2 -> -",
-      "6H: Decimal_L2 2/2/0/0/0/2 -> -",
-      "7AAF: HPKEBase_Cipher_Big_L0 4/4/0/0/0/0 -> -",
-      "7AAH: Decimal_Big_L0 4/4/0/0/0/0 -> -",
-      "8AAF: HPKEBase_Cipher_Big_L1 4/4/0/0/0/1 -> -",
-      "8AAH: Decimal_Big_L1 4/4/0/0/0/1 -> -",
-      "9AAF: HPKEBase_Cipher_Big_L2 4/4/0/0/0/2 -> -",
-      "9AAH: Decimal_Big_L2 4/4/0/0/0/2 -> -",
-      "Z: Tag11 1/11/0/0/12/0 -> Blind 1/0/0/0/44/0",
-      "a: Salt_256 1/0/0/0/44/0 -> -",
-    ],
-    indexed: [],
-    types: ["1AAE: - -> aid", "Z: tag -> -", ...BYTES_PATHS],
-  },
   "1.3.6": {
     v1: [
       "J: - -> SadPathSigGroups",

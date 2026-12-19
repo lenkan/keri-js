@@ -1,162 +1,191 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
-import { incept, KeyEventLog, receipt, rotate, signEvent } from "../key-events/main.ts";
+import { incept, KeyEventLog, rotate } from "../key-events/main.ts";
+import { signKeyEvent } from "../key-events/internal.ts";
 import { generateKeyPair, type KeyPair } from "../keys/main.ts";
 import { endorse } from "./endorse.ts";
 import { reply } from "./routed-event.ts";
-import { verifyReply } from "./verification.ts";
+import { verify } from "./verification.ts";
 
 describe(basename(import.meta.url), () => {
   /** A signed inception plus the log it opens, so `state` is available. */
   function inceptLog(keys: KeyPair[], options?: { nonTransferable?: boolean }) {
     const next = generateKeyPair();
-    const event = incept({
-      signingKeys: keys.map((key) => key.publicKey),
-      nextKeyDigests: options?.nonTransferable ? [] : [next.publicKeyDigest],
-    });
+    const event = signKeyEvent(
+      incept({
+        signingKeys: keys.map((key) => key.publicKey),
+        nextKeyDigests: options?.nonTransferable ? [] : [next.publicKeyDigest],
+      }),
+      { signers: keys },
+    );
 
-    signEvent(event, { signers: keys });
     return { event, log: KeyEventLog.from([event]) };
   }
 
   describe("endorse", () => {
-    test("should attach a group naming the signer's last establishment event", () => {
+    test("should attach an endorsement naming the signer's last establishment event", () => {
       const key = generateKeyPair();
       const { log } = inceptLog([key]);
-      const rpy = reply({ r: "/end/role/add", a: { cid: log.state.identifier } });
+      const rpy = endorse(reply({ r: "/end/role/add", a: { cid: log.state.identifier } }), {
+        signers: [key],
+        state: log.state,
+      });
 
-      endorse(rpy, { signers: [key], state: log.state });
-
-      const [group] = rpy.attachments.TransIdxSigGroups;
-      assert.equal(group.prefix, log.state.identifier);
-      assert.equal(group.snu, log.state.lastEstablishment.s);
-      assert.equal(group.digest, log.state.lastEstablishment.d);
-      assert.deepEqual(verifyReply(rpy, log.state), { ok: true });
+      const [endorsement] = rpy.endorsements;
+      assert.equal(endorsement.i, log.state.identifier);
+      assert.deepEqual(endorsement.establishment, {
+        s: log.state.lastEstablishment.s,
+        d: log.state.lastEstablishment.d,
+      });
+      assert.deepEqual(verify(rpy, log.state), { ok: true });
     });
 
-    test("should attach a last-establishment group when latest is set", () => {
+    test("should leave out the establishment event when latest is set", () => {
       const key = generateKeyPair();
       const { log } = inceptLog([key]);
-      const rpy = reply({ r: "/end/role/add", a: { cid: log.state.identifier } });
+      const rpy = endorse(reply({ r: "/end/role/add", a: { cid: log.state.identifier } }), {
+        signers: [key],
+        state: log.state,
+        latest: true,
+      });
 
-      endorse(rpy, { signers: [key], state: log.state, latest: true });
-
-      assert.equal(rpy.attachments.TransIdxSigGroups.length, 0);
-      const [group] = rpy.attachments.TransLastIdxSigGroups;
-      assert.equal(group.prefix, log.state.identifier);
-      assert.deepEqual(verifyReply(rpy, log.state), { ok: true });
+      assert.equal(rpy.endorsements.length, 1);
+      assert.equal(rpy.endorsements[0].i, log.state.identifier);
+      assert.equal(rpy.endorsements[0].establishment, undefined);
+      assert.deepEqual(verify(rpy, log.state), { ok: true });
     });
 
     test("should attach a bare couple for a non-transferable identifier", () => {
       const key = generateKeyPair({ nonTransferable: true });
       const { log } = inceptLog([key], { nonTransferable: true });
-      const rpy = reply({ r: "/loc/scheme", a: { eid: log.state.identifier } });
+      const unsigned = reply({ r: "/loc/scheme", a: { eid: log.state.identifier } });
 
-      endorse(rpy, { signers: [key], state: log.state });
+      const rpy = endorse(unsigned, { signers: [key], state: log.state });
 
-      assert.equal(rpy.attachments.TransIdxSigGroups.length, 0);
-      assert.deepEqual(rpy.attachments.NonTransReceiptCouples, [
-        { prefix: log.state.identifier, sig: key.sign(rpy.raw) },
-      ]);
+      assert.deepEqual(rpy.endorsements, []);
+      assert.deepEqual(rpy.couples, [{ publicKey: log.state.identifier, signature: key.sign(rpy.raw) }]);
     });
 
-    // Two groups for one prefix would silently lose signatures: verifyReply
-    // reads only the first group that matches.
-    test("should fold a second endorsement into the group already present", () => {
+    test("should leave the message it is given as it was", () => {
+      const key = generateKeyPair();
+      const { log } = inceptLog([key]);
+      const unsigned = reply({ r: "/end/role/add", a: { cid: log.state.identifier } });
+
+      const rpy = endorse(unsigned, { signers: [key], state: log.state });
+
+      assert.notEqual(rpy, unsigned);
+      assert.deepEqual(unsigned.endorsements, []);
+      assert.equal(rpy.raw, unsigned.raw);
+    });
+
+    // Two endorsements for one identifier would silently lose signatures: verify reads only the
+    // first that matches.
+    test("should fold a second endorsement into the one already present", () => {
       const key0 = generateKeyPair();
       const key1 = generateKeyPair();
       const { log } = inceptLog([key0, key1]);
-      const rpy = reply({ r: "/end/role/add", a: { cid: log.state.identifier } });
+      const state = log.state;
+      const unsigned = reply({ r: "/end/role/add", a: { cid: state.identifier } });
 
-      endorse(rpy, { signers: [key0], state: log.state });
-      endorse(rpy, { signers: [key1], state: log.state });
+      const rpy = endorse(endorse(unsigned, { signers: [key0], state }), { signers: [key1], state });
 
-      assert.equal(rpy.attachments.TransIdxSigGroups.length, 1);
-      const [group] = rpy.attachments.TransIdxSigGroups;
-      assert.equal(group.ControllerIdxSigs.length, 2);
-      assert.deepEqual(verifyReply(rpy, log.state), { ok: true });
+      assert.equal(rpy.endorsements.length, 1);
+      assert.equal(rpy.endorsements[0].signatures.length, 2);
+      assert.deepEqual(verify(rpy, state), { ok: true });
     });
 
     test("should not duplicate a signature already attached", () => {
       const key = generateKeyPair();
       const { log } = inceptLog([key]);
-      const rpy = reply({ r: "/end/role/add", a: { cid: log.state.identifier } });
+      const state = log.state;
+      const unsigned = reply({ r: "/end/role/add", a: { cid: state.identifier } });
 
-      endorse(rpy, { signers: [key], state: log.state });
-      endorse(rpy, { signers: [key], state: log.state });
+      const rpy = endorse(endorse(unsigned, { signers: [key], state }), { signers: [key], state });
 
-      assert.equal(rpy.attachments.TransIdxSigGroups[0].ControllerIdxSigs.length, 1);
+      assert.equal(rpy.endorsements[0].signatures.length, 1);
     });
 
-    test("should replace a group left by a superseded establishment event", () => {
+    test("should keep the endorsements of other identifiers where they are", () => {
       const key0 = generateKeyPair();
       const key1 = generateKeyPair();
-      const icp = incept({ signingKeys: [key0.publicKey], nextKeyDigests: [key1.publicKeyDigest] });
-      signEvent(icp, { signers: [key0] });
+      const first = inceptLog([key0]).log.state;
+      const second = inceptLog([key1]).log.state;
+      const unsigned = reply({ r: "/end/role/add", a: {} });
+
+      const rpy = endorse(
+        endorse(endorse(unsigned, { signers: [key0], state: first }), { signers: [key1], state: second }),
+        { signers: [key0], state: first, latest: true },
+      );
+
+      assert.deepEqual(
+        rpy.endorsements.map((endorsement) => endorsement.i),
+        [first.identifier, second.identifier],
+      );
+    });
+
+    test("should replace an endorsement left by a superseded establishment event", () => {
+      const key0 = generateKeyPair();
+      const key1 = generateKeyPair();
+      const icp = signKeyEvent(incept({ signingKeys: [key0.publicKey], nextKeyDigests: [key1.publicKeyDigest] }), {
+        signers: [key0],
+      });
       const log = KeyEventLog.from([icp]);
 
-      const rpy = reply({ r: "/end/role/add", a: { cid: log.state.identifier } });
-      endorse(rpy, { signers: [key0], state: log.state });
+      const unsigned = reply({ r: "/end/role/add", a: { cid: log.state.identifier } });
+      const first = endorse(unsigned, { signers: [key0], state: log.state });
 
-      const rot = rotate(log.state, { signingKeys: [key1.publicKey], nextKeyDigests: [key0.publicKeyDigest] });
-      signEvent(rot, { signers: [key1] });
+      const rot = signKeyEvent(
+        rotate(log.state, { signingKeys: [key1.publicKey], nextKeyDigests: [key0.publicKeyDigest] }),
+        { signers: [key1] },
+      );
       const rotated = log.append(rot);
 
-      endorse(rpy, { signers: [key1], state: rotated.state });
+      const rpy = endorse(first, { signers: [key1], state: rotated.state });
 
-      assert.equal(rpy.attachments.TransIdxSigGroups.length, 1);
-      assert.equal(rpy.attachments.TransIdxSigGroups[0].digest, rotated.state.lastEstablishment.d);
-      assert.deepEqual(verifyReply(rpy, rotated.state), { ok: true });
+      assert.equal(rpy.endorsements.length, 1);
+      assert.equal(rpy.endorsements[0].establishment?.d, rotated.state.lastEstablishment.d);
+      assert.equal(rpy.endorsements[0].signatures.length, 1);
+      assert.deepEqual(verify(rpy, rotated.state), { ok: true });
     });
 
-    test("should replace a pinned group when re-endorsed with latest", () => {
+    test("should replace a pinned endorsement when endorsed again with latest", () => {
       const key = generateKeyPair();
       const { log } = inceptLog([key]);
-      const rpy = reply({ r: "/end/role/add", a: { cid: log.state.identifier } });
+      const state = log.state;
+      const unsigned = reply({ r: "/end/role/add", a: { cid: state.identifier } });
 
-      endorse(rpy, { signers: [key], state: log.state });
-      endorse(rpy, { signers: [key], state: log.state, latest: true });
+      const rpy = endorse(endorse(unsigned, { signers: [key], state }), { signers: [key], state, latest: true });
 
-      assert.equal(rpy.attachments.TransIdxSigGroups.length, 0);
-      assert.equal(rpy.attachments.TransLastIdxSigGroups.length, 1);
-      assert.deepEqual(verifyReply(rpy, log.state), { ok: true });
+      assert.equal(rpy.endorsements.length, 1);
+      assert.equal(rpy.endorsements[0].establishment, undefined);
+      assert.deepEqual(verify(rpy, state), { ok: true });
     });
 
-    // The prefix decides the group, not the current keys: a transferable AID
-    // stays transferable however it rotates.
+    // The prefix decides the endorsement, not the current keys: a transferable AID stays
+    // transferable however it rotates.
     test("should sign as transferable after rotating to a non-transferable key", () => {
       const key0 = generateKeyPair();
       const key1 = generateKeyPair({ nonTransferable: true });
-      const icp = incept({ signingKeys: [key0.publicKey], nextKeyDigests: [key1.publicKeyDigest] });
-      signEvent(icp, { signers: [key0] });
+      const icp = signKeyEvent(incept({ signingKeys: [key0.publicKey], nextKeyDigests: [key1.publicKeyDigest] }), {
+        signers: [key0],
+      });
       const log = KeyEventLog.from([icp]);
 
-      const rot = rotate(log.state, { signingKeys: [key1.publicKey], nextKeyDigests: [key0.publicKeyDigest] });
-      signEvent(rot, { signers: [key1] });
+      const rot = signKeyEvent(
+        rotate(log.state, { signingKeys: [key1.publicKey], nextKeyDigests: [key0.publicKeyDigest] }),
+        { signers: [key1] },
+      );
       const rotated = log.append(rot);
 
-      const rpy = reply({ r: "/end/role/add", a: { cid: rotated.state.identifier } });
-      endorse(rpy, { signers: [key1], state: rotated.state });
+      const rpy = endorse(reply({ r: "/end/role/add", a: { cid: rotated.state.identifier } }), {
+        signers: [key1],
+        state: rotated.state,
+      });
 
-      assert.equal(rpy.attachments.NonTransReceiptCouples.length, 0);
-      assert.equal(rpy.attachments.TransIdxSigGroups.length, 1);
-      assert.deepEqual(verifyReply(rpy, rotated.state), { ok: true });
-    });
-
-    test("should reject a key event", () => {
-      const key = generateKeyPair();
-      const { event, log } = inceptLog([key]);
-
-      assert.throws(() => endorse(event, { signers: [key], state: log.state }), /use signEvent\(\)/);
-    });
-
-    // A receipt is signed over the event it receipts, so endorsing it would sign the wrong bytes.
-    test("should reject a receipt", () => {
-      const key = generateKeyPair({ nonTransferable: true });
-      const { event, log } = inceptLog([key], { nonTransferable: true });
-
-      assert.throws(() => endorse(receipt(event), { signers: [key], state: log.state }), /use receipt\(\)/);
+      assert.deepEqual(rpy.couples, []);
+      assert.equal(rpy.endorsements.length, 1);
+      assert.deepEqual(verify(rpy, rotated.state), { ok: true });
     });
 
     test("should reject latest for a non-transferable identifier", () => {
@@ -165,6 +194,17 @@ describe(basename(import.meta.url), () => {
       const rpy = reply({ r: "/loc/scheme", a: { eid: log.state.identifier } });
 
       assert.throws(() => endorse(rpy, { signers: [key], state: log.state, latest: true }), /can never rotate/);
+    });
+
+    test("should reject a signer other than a non-transferable identifier", () => {
+      const key = generateKeyPair({ nonTransferable: true });
+      const { log } = inceptLog([key], { nonTransferable: true });
+      const rpy = reply({ r: "/loc/scheme", a: { eid: log.state.identifier } });
+
+      assert.throws(
+        () => endorse(rpy, { signers: [generateKeyPair({ nonTransferable: true })], state: log.state }),
+        /signs only with/,
+      );
     });
   });
 });

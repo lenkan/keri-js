@@ -50,7 +50,15 @@ export type {
   SourceSeal,
   UnknownMessage,
 } from "./message.ts";
-export { serialize } from "./message.ts";
+export {
+  bodyOf,
+  credentialMessage,
+  keyEventMessage,
+  receiptMessage,
+  registryMessage,
+  routedMessage,
+  serialize,
+} from "./message.ts";
 export { MessageReader, type ParseInput, parse, parseAll } from "./read.ts";
 export { type SaidArgs, saidify } from "./said.ts";
 export { encode, encodeAttachments } from "./write.ts";

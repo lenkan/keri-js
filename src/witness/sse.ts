@@ -1,5 +1,5 @@
-import { encodeUtf8 } from "../cesr/main.ts";
-import { encodeMessage } from "./message-codec.ts";
+import { decodeUtf8, encodeUtf8 } from "../cesr/main.ts";
+import { encode } from "../events/main.ts";
 import type { MailboxReply } from "./witness.ts";
 
 const RETRY_MS = 5000;
@@ -7,7 +7,7 @@ const RETRY_MS = 5000;
 function encodeReply(reply: MailboxReply): string {
   // Attachments pass through whole — a replayed vcp/iss travels on its
   // SealSourceCouples, which a signature-only whitelist would strip.
-  const cesr = encodeMessage(reply.message);
+  const cesr = decodeUtf8(encode([reply.message]));
   return `id: ${reply.id}\nevent: ${reply.topic}\nretry: ${RETRY_MS}\ndata: ${cesr}\n\n`;
 }
 

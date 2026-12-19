@@ -1,4 +1,4 @@
-import { type ParseInput, parse } from "../cesr/main.ts";
+import { type KeriMessage, type ParseInput, parse } from "../events/main.ts";
 import type { KeyState } from "../key-events/main.ts";
 import { type RegistryInceptEventBody, verifyRegistryEventSaid } from "../registries/internal.ts";
 import type { CredentialVerification, VerificationContext } from "./credential-verification.ts";
@@ -31,27 +31,52 @@ export interface VerifyReport {
   problems: string[];
 }
 
+export type VerifyInput = ParseInput | KeriMessage | readonly VerifyInput[];
+
+function isMessage(input: VerifyInput): input is KeriMessage {
+  return typeof input === "object" && !Array.isArray(input) && "kind" in input && "raw" in input;
+}
+
+async function* messagesOf(input: VerifyInput): AsyncGenerator<KeriMessage> {
+  if (Array.isArray(input)) {
+    for (const item of input) {
+      yield* messagesOf(item);
+    }
+  } else if (isMessage(input)) {
+    yield input;
+  } else {
+    yield* parse(input as ParseInput);
+  }
+}
+
 /**
- * Read a CESR stream and group what it carries.
+ * Read what `input` carries and group it.
  *
  * Separate from {@link verify} because parsing is streaming and forward-only
  * while verification needs the settled set: a stream is a bag, so a credential
  * can arrive before its issuance event and key events need sorting once they
  * have all been seen.
  */
-export async function collect(input: ParseInput): Promise<EventIndex> {
-  return new EventIndex(await Array.fromAsync(parse(input)));
+export async function collect(input: VerifyInput): Promise<EventIndex> {
+  return new EventIndex(await Array.fromAsync(messagesOf(input)));
 }
 
 /**
- * Verify everything in `index` — key event logs, registries and credentials.
+ * Verify everything `input` carries — key event logs, registries and credentials.
+ *
+ * `input` is a stream, a message, or a list of either, so what is already held can be verified
+ * together with what arrives: `verify([stored, stream])`.
  *
  * Never throws on a verification failure; a message that does not check out is
- * a normal result reported through `ok`/`detail`. Context the stream does not
+ * a normal result reported through `ok`/`detail`. Context the input does not
  * carry (a delegator's KEL, a credential an edge points at) is reported the
- * same way, so a caller holding storage can seed the index and try again.
+ * same way, so a caller holding storage can pass it in and try again.
  */
-export function verify(index: EventIndex): VerifyReport {
+export async function verify(input: VerifyInput): Promise<VerifyReport> {
+  return verifyIndex(await collect(input));
+}
+
+export function verifyIndex(index: EventIndex): VerifyReport {
   // One context across all three passes: without it every issuer's KEL is
   // verified twice, once here and once inside verifyCredentials.
   const context = newContext(index);
@@ -59,7 +84,9 @@ export function verify(index: EventIndex): VerifyReport {
   const registries = index.registries.map((registry) => verifyRegistry(index, registry));
   const credentials = verifyCredentials(index, context);
 
-  const problems: string[] = [];
+  const problems: string[] = index.malformed.map(
+    ({ body }) => `Malformed ${typeof body.t === "string" ? body.t : "ACDC"} message ${String(body.d)}`,
+  );
 
   for (const identifier of identifiers) {
     if (!identifier.ok) {

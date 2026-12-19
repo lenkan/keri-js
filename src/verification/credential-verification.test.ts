@@ -3,11 +3,20 @@ import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { signWith } from "../../test_utils/signing.ts";
-import { Message, parse } from "../cesr/main.ts";
 import { type CredentialBody, create as createCredential } from "../credentials/main.ts";
-import { incept, interact, KeyEventLog } from "../key-events/main.ts";
+import {
+  type CredentialMessage,
+  credentialMessage,
+  type IssueEventBody,
+  type KeriMessage,
+  type KeyEventMessage,
+  parse,
+  type RegistryMessage,
+  registryMessage,
+} from "../events/main.ts";
+import { type Anchorable, incept, interact, KeyEventLog } from "../key-events/main.ts";
 import { generateKeyPair } from "../keys/main.ts";
-import { type IssueEventBody, issue, incept as registry, revoke } from "../registries/main.ts";
+import { issue, incept as registry, revoke } from "../registries/main.ts";
 import type { CheckStatus, CredentialCheckId, CredentialVerification } from "./credential-verification.ts";
 import { verifyCredential, verifyCredentials } from "./credential-verification.ts";
 import { EventIndex } from "./event-index.ts";
@@ -29,7 +38,9 @@ function detail(result: CredentialVerification, id: CredentialCheckId): string {
   return result.checks.find((check) => check.id === id)?.detail ?? "";
 }
 
-async function fixtureMessages(name: string): Promise<Message[]> {
+const typeOf = (message: KeriMessage) => (message.body as { t?: string }).t;
+
+async function fixtureMessages(name: string): Promise<KeriMessage[]> {
   const bytes = new Uint8Array(await readFile(new URL(`../../fixtures/${name}`, import.meta.url)));
   return Array.fromAsync(parse(bytes));
 }
@@ -43,8 +54,8 @@ async function fixtureIndex(mutate?: (body: CredentialBody) => CredentialBody): 
 
   return new EventIndex(
     messages.map((message) =>
-      message.version.protocol === "ACDC"
-        ? new Message(mutate(structuredClone(message.body as CredentialBody)), message.attachments)
+      message.kind === "credential"
+        ? { ...credentialMessage(mutate(structuredClone(message.body))), sourceSeals: message.sourceSeals }
         : message,
     ),
   );
@@ -58,25 +69,23 @@ async function fixtureIndex(mutate?: (body: CredentialBody) => CredentialBody): 
 function newIssuer() {
   const key = generateKeyPair();
   const next = generateKeyPair();
-  const sign = (event: Message) => signWith(event, [key]);
+  const sign = (event: KeyEventMessage) => signWith(event, [key]);
 
   const icp = incept({ signingKeys: [key.publicKey], nextKeyDigests: [next.publicKeyDigest] });
-  const icpMessage = new Message(icp.body, { ControllerIdxSigs: sign(icp) });
-  const messages: Message[] = [icpMessage];
+  const icpMessage = { ...icp, signatures: sign(icp) };
+  const messages: KeriMessage[] = [icpMessage];
   let log = KeyEventLog.empty().append(icpMessage);
 
-  const anchor = (seal: { i: string; s: string; d: string }) => {
-    const ixn = interact(log.state, { data: seal });
-    const message = new Message(ixn.body, { ControllerIdxSigs: sign(ixn) });
+  const anchor = (event: Anchorable) => {
+    const ixn = interact(log.state, { anchors: [event] });
+    const message = { ...ixn, signatures: sign(ixn) };
     log = log.append(message);
     messages.push(message);
-    return { snu: ixn.body.s, digest: ixn.body.d };
+    return { s: ixn.body.s, d: ixn.body.d };
   };
 
   const vcp = registry({ ii: log.state.identifier });
-  messages.push(
-    new Message(vcp.body, { SealSourceCouples: [anchor({ i: vcp.body.i, s: vcp.body.s, d: vcp.body.d })] }),
-  );
+  messages.push({ ...vcp, sourceSeals: [anchor(vcp)] });
 
   return {
     aid: log.state.identifier,
@@ -94,16 +103,14 @@ function newIssuer() {
       });
 
       const iss = issue({ i: credential.body.d, ri: vcp.body.i, dt: new Date(DT) });
-      const couple = anchor({ i: iss.body.i, s: iss.body.s, d: iss.body.d });
-      messages.push(credential, new Message(iss.body, { SealSourceCouples: [couple] }));
+      messages.push(credential, { ...iss, sourceSeals: [anchor(iss)] });
 
       return { credential, iss };
     },
 
-    revoke(credential: Message<CredentialBody>, iss: Message<IssueEventBody>) {
+    revoke(credential: CredentialMessage, iss: RegistryMessage<IssueEventBody>) {
       const rev = revoke({ i: credential.body.d, ri: vcp.body.i, p: iss.body.d });
-      const couple = anchor({ i: rev.body.i, s: rev.body.s, d: rev.body.d });
-      messages.push(new Message(rev.body, { SealSourceCouples: [couple] }));
+      messages.push({ ...rev, sourceSeals: [anchor(rev)] });
       return rev;
     },
   };
@@ -180,7 +187,9 @@ describe(basename(import.meta.url), () => {
   test("should skip the anchor checks when the issuer kel does not verify", async () => {
     const messages = await fixtureMessages("credential.cesr");
     const index = new EventIndex(
-      messages.map((message) => (message.body.t === "icp" ? new Message(message.body) : message)),
+      messages.map((message) =>
+        typeOf(message) === "icp" ? { ...message, signatures: [], witnessSignatures: [] } : message,
+      ),
     );
 
     const result = verifyCredential(index, CREDENTIAL);
@@ -195,7 +204,7 @@ describe(basename(import.meta.url), () => {
 
   test("should fail when the issuer has no key events in the index", async () => {
     const messages = await fixtureMessages("credential.cesr");
-    const index = new EventIndex(messages.filter((message) => message.body.t !== "icp" && message.body.t !== "ixn"));
+    const index = new EventIndex(messages.filter((message) => typeOf(message) !== "icp" && typeOf(message) !== "ixn"));
 
     const result = verifyCredential(index, CREDENTIAL);
 
@@ -208,7 +217,7 @@ describe(basename(import.meta.url), () => {
     const messages = await fixtureMessages("credential.cesr");
     const index = new EventIndex(
       messages.filter(
-        (message) => message.version.protocol !== "KERI" || message.body.t === "icp" || message.body.t === "ixn",
+        (message) => message.kind === "credential" || typeOf(message) === "icp" || typeOf(message) === "ixn",
       ),
     );
 
@@ -226,9 +235,7 @@ describe(basename(import.meta.url), () => {
       (body.a as Record<string, unknown>).LEI = "999999999";
       return body;
     });
-    const bare = new EventIndex(
-      (await fixtureMessages("credential.cesr")).filter((m) => m.version.protocol === "ACDC"),
-    );
+    const bare = new EventIndex((await fixtureMessages("credential.cesr")).filter((m) => m.kind === "credential"));
 
     assert.doesNotThrow(() => verifyCredential(tampered, CREDENTIAL));
     assert.doesNotThrow(() => verifyCredential(bare, CREDENTIAL));
@@ -253,7 +260,9 @@ describe(basename(import.meta.url), () => {
     const rev = issuer.revoke(credential, iss);
 
     const messages = issuer.messages.map((message) =>
-      message.body.d === rev.body.d ? new Message({ ...rev.body, p: iss.body.i }, message.attachments) : message,
+      message.body.d === rev.body.d
+        ? { ...registryMessage({ ...rev.body, p: iss.body.i }), sourceSeals: rev.sourceSeals }
+        : message,
     );
     const result = verifyCredential(new EventIndex(messages), credential.body.d);
 
@@ -330,7 +339,7 @@ describe(basename(import.meta.url), () => {
       // Break the referenced credential without changing the SAID it is indexed by.
       const messages = issuer.messages.map((message) =>
         message.body.d === qvi.body.d
-          ? new Message({ ...(message.body as CredentialBody), ri: "EOtherRegistry" }, message.attachments)
+          ? { ...credentialMessage({ ...qvi.body, ri: "EOtherRegistry" }), sourceSeals: qvi.sourceSeals }
           : message,
       );
       const result = verifyCredential(new EventIndex(messages), le.body.d);
@@ -348,10 +357,10 @@ describe(basename(import.meta.url), () => {
 
       const messages = issuer.messages.map((message) =>
         message.body.d === first.body.d
-          ? new Message(
-              { ...(message.body as CredentialBody), e: { d: "x", fwd: { n: second.body.d } } },
-              message.attachments,
-            )
+          ? {
+              ...credentialMessage({ ...first.body, e: { d: "x", fwd: { n: second.body.d } } }),
+              sourceSeals: first.sourceSeals,
+            }
           : message,
       );
       const result = verifyCredential(new EventIndex(messages), second.body.d);

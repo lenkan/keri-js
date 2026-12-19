@@ -1,6 +1,13 @@
-import { decodeUtf8, encodeUtf8, Indexer, Message } from "../cesr/main.ts";
-import type { KeyEventBody, ReplyEventBody } from "../main.ts";
-import { decodeMessage, encodeMessage } from "./message-codec.ts";
+import { decodeUtf8, Indexer } from "../cesr/main.ts";
+import {
+  encode,
+  formatDate,
+  type KeriMessage,
+  type KeyEventMessage,
+  parseAll,
+  type ReplyEventBody,
+  type RoutedMessage,
+} from "../events/main.ts";
 import type { Store } from "./store.ts";
 
 /** Newest entries retained per (pre, topic). See `#prune`. */
@@ -36,7 +43,7 @@ const Part = { body: "0", sig: "1", wig: "2", dt: "3" } as const;
 export interface MailboxEntry {
   /** Dense per-(pre, topic) ordinal starting at 0 — what KERIpy calls `fn` and the SSE `id:` field carries. */
   id: number;
-  message: Message;
+  message: KeriMessage;
 }
 
 /** KERIpy names the topic bare on a deposit (`credential`) and as a path on a poll (`/credential`). */
@@ -89,21 +96,32 @@ function assign(parts: EventParts, part: string, value: string): void {
   }
 }
 
-function reassemble(parts: EventParts): Message<KeyEventBody> | null {
+function reassemble(parts: EventParts): KeyEventMessage | null {
   if (parts.body === undefined) {
     return null;
   }
 
-  const message = Message.parse(encodeUtf8(parts.body)) as Message<KeyEventBody> | null;
-  if (message === null) {
+  const [message] = parseAll(parts.body);
+  if (message?.kind !== "key-event") {
     return null;
   }
 
-  message.attachments = {
-    ControllerIdxSigs: parts.sigs,
-    WitnessIdxSigs: parts.wigs,
-    FirstSeenReplayCouples: [{ fnu: parts.sn, dt: new Date(parts.dt ?? 0) }],
+  return {
+    ...message,
+    signatures: parts.sigs,
+    witnessSignatures: parts.wigs,
+    sourceSeals: [],
+    firstSeen: { fn: Number.parseInt(parts.sn, 16).toString(16), dt: formatDate(new Date(parts.dt ?? 0)) },
   };
+}
+
+const encodeMessage = (message: KeriMessage) => decodeUtf8(encode([message]));
+
+function decodeMessage(value: string): KeriMessage {
+  const [message] = parseAll(value);
+  if (message === undefined) {
+    throw new Error("stored value is not a CESR message");
+  }
   return message;
 }
 
@@ -121,7 +139,7 @@ export class WitnessStorage {
    * two witnesses reporting at once cannot lose anything: there is no state to
    * read, modify and write back.
    */
-  async saveEvent(message: Message<KeyEventBody>, firstSeen: Date): Promise<void> {
+  async saveEvent(message: KeyEventMessage, firstSeen: Date): Promise<void> {
     const { i, s, d } = message.body;
     const prefix = eventPrefix(i, s, d);
 
@@ -140,8 +158,8 @@ export class WitnessStorage {
       // held would otherwise stamp it again and walk the time forward. Losing
       // that race is the correct outcome, so the result is not worth checking.
       this.#store.create(`${prefix}${Part.dt}`, firstSeen.toISOString()),
-      ...signatures(Part.sig, message.attachments.ControllerIdxSigs),
-      ...signatures(Part.wig, message.attachments.WitnessIdxSigs),
+      ...signatures(Part.sig, message.signatures),
+      ...signatures(Part.wig, message.witnessSignatures),
     ]);
   }
 
@@ -163,7 +181,7 @@ export class WitnessStorage {
    * an accepted KEL is. Scan order groups them together, so the choice is made
    * as the sn boundary goes by rather than by holding the log in memory.
    */
-  async *getKeyEvents(aid: string): AsyncGenerator<Message<KeyEventBody>> {
+  async *getKeyEvents(aid: string): AsyncGenerator<KeyEventMessage> {
     let earliest: EventParts | null = null;
 
     for await (const parts of this.#scanEvents(aid)) {
@@ -231,14 +249,15 @@ export class WitnessStorage {
    * The key is the (cid, role, eid) identity rather than the SAID, so a
    * re-registration replaces its predecessor instead of accumulating beside it.
    */
-  async putRole(message: Message<ReplyEventBody>): Promise<void> {
+  async putRole(message: RoutedMessage<ReplyEventBody>): Promise<void> {
     const { cid, role, eid } = message.body.a as { cid: string; role: string; eid: string };
     await this.#store.put(roleKey(cid, role, eid), encodeMessage(message));
   }
 
-  async getRole(cid: string, role: string, eid: string): Promise<Message<ReplyEventBody> | null> {
+  async getRole(cid: string, role: string, eid: string): Promise<RoutedMessage<ReplyEventBody> | null> {
     const value = await this.#store.get(roleKey(cid, role, eid));
-    return value === null ? null : (decodeMessage(value) as Message<ReplyEventBody>);
+    const message = value === null ? null : decodeMessage(value);
+    return message?.kind === "routed" && message.body.t === "rpy" ? { ...message, body: message.body } : null;
   }
 
   /**
@@ -247,7 +266,7 @@ export class WitnessStorage {
    * claimed rather than written and a loss moves up to the next one. On a store
    * with one writer the first attempt always wins and this is a plain insert.
    */
-  async saveMailboxEntry(pre: string, topic: string, message: Message): Promise<void> {
+  async saveMailboxEntry(pre: string, topic: string, message: KeriMessage): Promise<void> {
     const prefix = mailboxPrefix(pre, topic);
     const value = encodeMessage(message);
     const tail = await this.#store.last(prefix);

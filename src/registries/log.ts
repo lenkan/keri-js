@@ -11,11 +11,12 @@
  * checks.
  */
 
-import type { Message } from "../cesr/main.ts";
 import {
+  bodyOf,
   type IssueEventBody,
   type RegistryEventBody,
   type RegistryInceptEventBody,
+  type RegistryMessage,
   type RevokeEventBody,
   verifyEventSaid,
 } from "../events/main.ts";
@@ -27,9 +28,9 @@ export type { RegistryEventBody };
 export type CredentialStatus = "issued" | "revoked" | "unknown";
 
 export interface CredentialTel {
-  registry: Message<RegistryInceptEventBody> | null;
-  issuance: Message<IssueEventBody> | null;
-  revocation: Message<RevokeEventBody> | null;
+  registry: RegistryMessage<RegistryInceptEventBody> | null;
+  issuance: RegistryMessage<IssueEventBody> | null;
+  revocation: RegistryMessage<RevokeEventBody> | null;
   status: CredentialStatus;
 }
 
@@ -48,10 +49,6 @@ export function isTelEventType(t: unknown): boolean {
   return t === "vcp" || t === "iss" || t === "rev";
 }
 
-export function isRegistryEvent(message: Message): message is Message<RegistryEventBody> {
-  return isTelEventType(message.body.t);
-}
-
 export function verifyRegistryEventSaid(body: RegistryEventBody): VerifyResult {
   const labels = SAID_LABELS[body.t];
   if (!labels) {
@@ -61,9 +58,9 @@ export function verifyRegistryEventSaid(body: RegistryEventBody): VerifyResult {
   return verifyEventSaid(body, { labels, subject: body.t });
 }
 
-export function verifyRegistryEventAnchor(message: Message<RegistryEventBody>, issuer: KeyEventLog): VerifyResult {
-  const body = message.body;
-  const failure = findSealAnchor(body, message.attachments, {
+export function verifyRegistryEventAnchor(message: RegistryMessage, issuer: KeyEventLog): VerifyResult {
+  const body = bodyOf(message);
+  const failure = findSealAnchor(body, message.sourceSeals, {
     identifier: issuer.state.identifier,
     events: issuer.events,
   });
@@ -83,22 +80,19 @@ export function verifyRegistryEventAnchor(message: Message<RegistryEventBody>, i
   }
 }
 
-export function resolveCredentialTel(
-  events: Iterable<Message<RegistryEventBody>>,
-  args: ResolveCredentialTelArgs,
-): CredentialTel {
-  let registry: Message<RegistryInceptEventBody> | null = null;
-  let issuance: Message<IssueEventBody> | null = null;
-  let revocation: Message<RevokeEventBody> | null = null;
+export function resolveCredentialTel(events: Iterable<RegistryMessage>, args: ResolveCredentialTelArgs): CredentialTel {
+  let registry: RegistryMessage<RegistryInceptEventBody> | null = null;
+  let issuance: RegistryMessage<IssueEventBody> | null = null;
+  let revocation: RegistryMessage<RevokeEventBody> | null = null;
 
   for (const message of events) {
-    const body = message.body;
+    const { body } = message;
     if (body.t === "vcp" && body.i === args.registry) {
-      registry = message as Message<RegistryInceptEventBody>;
+      registry = { ...message, body };
     } else if (body.t === "iss" && body.i === args.credential && body.ri === args.registry) {
-      issuance = message as Message<IssueEventBody>;
+      issuance = { ...message, body };
     } else if (body.t === "rev" && body.i === args.credential && body.ri === args.registry) {
-      revocation = message as Message<RevokeEventBody>;
+      revocation = { ...message, body };
     }
   }
 

@@ -1,11 +1,10 @@
-import type { Message } from "../cesr/main.ts";
 import { type CredentialBody, credentialIssuee, verifyCredentialSaid } from "../credentials/internal.ts";
+import { bodyOf, type CredentialMessage, type RegistryMessage } from "../events/main.ts";
 import { KeyEventLog, type KeyState } from "../key-events/main.ts";
 import type { VerifyResult } from "../keys/main.ts";
 import type {
   CredentialStatus,
   IssueEventBody,
-  RegistryEventBody,
   RegistryInceptEventBody,
   RevokeEventBody,
 } from "../registries/internal.ts";
@@ -52,7 +51,7 @@ export interface CredentialEdge {
 }
 
 export interface CredentialVerification {
-  credential: Message<CredentialBody>;
+  credential: CredentialMessage;
   said: string;
   issuer: string;
   /** The AID the credential was issued to, when the attribute section names one. */
@@ -158,15 +157,8 @@ function resolve(context: Context, said: string): CredentialVerification | null 
   return result;
 }
 
-function verify(context: Context, credential: Message<CredentialBody>): CredentialVerification {
-  const body = credential.body;
-
-  if (credential.version.protocol !== "ACDC") {
-    throw new TypeError(`Not an ACDC message: protocol=${credential.version.protocol}`);
-  }
-  if (typeof body.d !== "string" || typeof body.i !== "string" || typeof body.ri !== "string") {
-    throw new TypeError("Malformed ACDC: 'd', 'i' and 'ri' must be strings");
-  }
+function verify(context: Context, credential: CredentialMessage): CredentialVerification {
+  const body = bodyOf(credential);
 
   const tel = resolveCredentialTel(context.index.registryEvents(body.ri), {
     credential: body.d,
@@ -192,13 +184,13 @@ function verify(context: Context, credential: Message<CredentialBody>): Credenti
   );
 
   const registryCheck: CredentialCheck = tel.registry
-    ? toCheck("registry-inception", verifyRegistryInception(tel.registry.body, body))
+    ? toCheck("registry-inception", verifyRegistryInception(bodyOf(tel.registry), body))
     : { id: "registry-inception", status: "failed", detail: `No vcp event for registry ${body.ri}` };
   checks.push(registryCheck);
   checks.push(anchorCheck("registry-anchor", tel.registry, issuer, registryCheck));
 
   const issuanceCheck: CredentialCheck = tel.issuance
-    ? toCheck("issuance", verifyIssuance(tel.issuance.body, body, credential))
+    ? toCheck("issuance", verifyIssuance(bodyOf(tel.issuance), body, credential))
     : { id: "issuance", status: "failed", detail: `No iss event for credential ${body.d}` };
   checks.push(issuanceCheck);
 
@@ -311,7 +303,7 @@ const NO_KEL = "Issuer KEL did not verify";
 
 function anchorCheck(
   id: CredentialCheckId,
-  event: Message<RegistryEventBody> | null,
+  event: RegistryMessage | null,
   issuer: KeyEventLog | null,
   prerequisite: CredentialCheck,
 ): CredentialCheck {
@@ -343,7 +335,7 @@ function verifyRegistryInception(vcp: RegistryInceptEventBody, body: CredentialB
   return { ok: true };
 }
 
-function verifyIssuance(iss: IssueEventBody, body: CredentialBody, credential: Message<CredentialBody>): VerifyResult {
+function verifyIssuance(iss: IssueEventBody, body: CredentialBody, credential: CredentialMessage): VerifyResult {
   const said = verifyRegistryEventSaid(iss);
   if (!said.ok) {
     return said;
@@ -351,9 +343,9 @@ function verifyIssuance(iss: IssueEventBody, body: CredentialBody, credential: M
 
   // The ACDC's own seal source triple names the TEL event it belongs to. Checking
   // it rules out a valid iss event for a different credential being substituted.
-  for (const triple of credential.attachments.SealSourceTriples) {
-    if (triple.prefix === body.d && triple.digest !== iss.d) {
-      return { ok: false, error: `Credential references issuance ${triple.digest}, but ${iss.d} was presented` };
+  for (const seal of credential.sourceSeals) {
+    if (seal.i === body.d && seal.d !== iss.d) {
+      return { ok: false, error: `Credential references issuance ${seal.d}, but ${iss.d} was presented` };
     }
   }
 
@@ -361,8 +353,8 @@ function verifyIssuance(iss: IssueEventBody, body: CredentialBody, credential: M
 }
 
 function verifyRevocation(
-  revocation: Message<RevokeEventBody> | null,
-  issuance: Message<IssueEventBody> | null,
+  revocation: RegistryMessage<RevokeEventBody> | null,
+  issuance: RegistryMessage<IssueEventBody> | null,
   issuer: KeyEventLog | null,
 ): CredentialCheck {
   const id: CredentialCheckId = "revocation-anchor";
@@ -371,16 +363,17 @@ function verifyRevocation(
     return { id, status: "not-applicable", detail: "No revocation event presented" };
   }
 
-  const said = verifyRegistryEventSaid(revocation.body);
+  const revocationBody = bodyOf(revocation);
+  const said = verifyRegistryEventSaid(revocationBody);
   if (!said.ok) {
     return { id, status: "failed", detail: said.error };
   }
 
-  if (issuance && revocation.body.p !== issuance.body.d) {
+  if (issuance && revocationBody.p !== bodyOf(issuance).d) {
     return {
       id,
       status: "failed",
-      detail: `Revocation prior is ${revocation.body.p}, issuance is ${issuance.body.d}`,
+      detail: `Revocation prior is ${revocationBody.p}, issuance is ${bodyOf(issuance).d}`,
     };
   }
 

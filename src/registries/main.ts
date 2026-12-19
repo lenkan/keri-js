@@ -9,6 +9,5 @@
 export type { IssueEventArgs, IssueEventBody, RevokeEventArgs, RevokeEventBody } from "./credential-event.ts";
 export { issue, revoke } from "./credential-event.ts";
 export type { CredentialStatus, RegistryEventBody } from "./log.ts";
-export { isRegistryEvent } from "./log.ts";
 export type { RegistryInceptEventArgs, RegistryInceptEventBody } from "./registry-event.ts";
 export { incept } from "./registry-event.ts";

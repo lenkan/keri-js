@@ -1,15 +1,29 @@
 import assert from "node:assert";
 import { describe, test } from "node:test";
 import * as surface from "keri";
-import { Credential, ed25519Signer, generateKeyPair, KeyEvent, KeyEventLog, signEvent, verifySignature } from "keri";
+import {
+  Credential,
+  ed25519Signer,
+  encode,
+  encodeAttachments,
+  generateKeyPair,
+  KeyEvent,
+  KeyEventLog,
+  parse,
+  RoutedEvent,
+  sign,
+  verify,
+  verifySignature,
+} from "keri";
 
 describe("keri", () => {
   test("builds and verifies a key event log without storage or transport", () => {
     const current = generateKeyPair();
     const next = generateKeyPair();
 
-    const icp = KeyEvent.incept({ signingKeys: [current.publicKey], nextKeyDigests: [next.publicKeyDigest] });
-    signEvent(icp, { signers: [current] });
+    const icp = sign(KeyEvent.incept({ signingKeys: [current.publicKey], nextKeyDigests: [next.publicKeyDigest] }), {
+      signers: [current],
+    });
 
     const log = KeyEventLog.empty().append(icp);
 
@@ -26,7 +40,7 @@ describe("keri", () => {
     const next = generateKeyPair();
 
     const log = KeyEventLog.empty().append(
-      signEvent(KeyEvent.incept({ signingKeys: [key.publicKey], nextKeyDigests: [next.publicKeyDigest] }), {
+      sign(KeyEvent.incept({ signingKeys: [key.publicKey], nextKeyDigests: [next.publicKeyDigest] }), {
         signers: [key],
       }),
     );
@@ -54,32 +68,68 @@ describe("keri", () => {
       r: {},
     });
 
-    assert.ok(Credential.isCredential(acdc));
+    assert.equal(acdc.kind, "credential");
     assert.deepEqual(Credential.disclosedAttributes(acdc.body), [["LEI", "5493001KJTIIGC8Y1R17"]]);
+  });
+
+  test("writes a stream that parses back, and verifies", async () => {
+    const key = generateKeyPair();
+    const next = generateKeyPair();
+    const icp = sign(KeyEvent.incept({ signingKeys: [key.publicKey], nextKeyDigests: [next.publicKeyDigest] }), {
+      signers: [key],
+    });
+
+    const stream = encode([icp]);
+    const [read, ...rest] = await Array.fromAsync(parse(stream));
+
+    assert.equal(rest.length, 0);
+    assert.deepEqual(read, icp);
+    assert.ok(encodeAttachments(icp).startsWith("-V"));
+
+    const report = await verify(stream);
+    assert.deepEqual(report.problems, []);
+    assert.deepEqual(
+      report.identifiers.map(({ aid, ok }) => ({ aid, ok })),
+      [{ aid: icp.body.i, ok: true }],
+    );
+  });
+
+  test("endorses a reply as the identifier that speaks for it", () => {
+    const key = generateKeyPair();
+    const next = generateKeyPair();
+    const icp = sign(KeyEvent.incept({ signingKeys: [key.publicKey], nextKeyDigests: [next.publicKeyDigest] }), {
+      signers: [key],
+    });
+    const { state } = KeyEventLog.from([icp]);
+
+    const rpy = sign(RoutedEvent.reply({ r: "/end/role/add", a: { cid: state.identifier } }), {
+      signers: [key],
+      state,
+    });
+
+    assert.deepEqual(RoutedEvent.verify(rpy, state), { ok: true });
   });
 
   // Anything added here ships to consumers forever. Infrastructure — witness, mailbox, controller,
   // transports, storage — belongs in @keri-js/infra, so a new name showing up must be deliberate.
   //
   // Namespaces are nouns, the top level is verbs and the state they act on. The byte layer lives at
-  // `keri/cesr`; only `Message` is repeated here, because every constructor returns one.
+  // `keri/cesr`, and nothing here needs it: messages are read and written with `parse` and `encode`.
   test("exports exactly the toolbox surface", () => {
     assert.deepEqual(Object.keys(surface).sort(), [
       "Credential",
-      "EventIndex",
       "KeyEvent",
       "KeyEventLog",
-      "Message",
       "Registry",
       "RoutedEvent",
-      "collect",
       "ed25519Signer",
-      "endorse",
-      "formatDate",
+      "encode",
+      "encodeAttachments",
       "generateKeyPair",
       "nextKeyDigest",
+      "parse",
       "saidify",
-      "signEvent",
+      "sign",
       "verify",
       "verifySignature",
     ]);
@@ -95,43 +145,32 @@ describe("keri", () => {
       "delegatedRotate",
       "incept",
       "interact",
-      "isEstablishment",
-      "isKeyEvent",
-      "keyEventSeal",
       "receipt",
       "rotate",
-      "signEvent",
     ]);
 
-    assert.deepEqual(Object.keys(surface.Registry).sort(), ["incept", "isRegistryEvent", "issue", "revoke"]);
+    assert.deepEqual(Object.keys(surface.Registry).sort(), ["incept", "issue", "revoke"]);
 
     assert.deepEqual(Object.keys(surface.RoutedEvent).sort(), [
       "CHALLENGE_RESPONSE_ROUTE",
       "IPEX_GRANT_ROUTE",
-      "embeds",
-      "endorse",
       "exchange",
-      "isRoutedEvent",
       "query",
       "reply",
-      "verifyExchange",
-      "verifyReply",
+      "verify",
     ]);
 
-    assert.deepEqual(Object.keys(Credential).sort(), ["create", "disclosedAttributes", "isCredential"]);
+    assert.deepEqual(Object.keys(Credential).sort(), ["create", "disclosedAttributes"]);
   });
 
-  // A namespace member and its top-level name are the same function, not two copies.
   test("namespace members and top-level verbs are the same function", () => {
-    assert.equal(KeyEvent.signEvent, signEvent);
     assert.equal(KeyEvent.KeyEventLog, KeyEventLog);
-    assert.equal(surface.RoutedEvent.endorse, surface.endorse);
 
     // The two inceptions are distinct functions told apart by their namespace.
     assert.notEqual(KeyEvent.incept, surface.Registry.incept);
   });
 
-  // The namespaces are ES module namespaces, not classes: `KeyEvent.incept` returns a Message, so a
+  // The namespaces are ES module namespaces, not classes: `KeyEvent.incept` returns a message, so a
   // class would promise an instance type it can never produce.
   test("namespaces are module namespaces, not constructible", () => {
     for (const ns of [KeyEvent, surface.Registry, surface.RoutedEvent, Credential]) {

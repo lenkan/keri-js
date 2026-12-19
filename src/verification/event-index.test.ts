@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
-import { Message, parse } from "../cesr/main.ts";
+import { parse } from "../events/main.ts";
 import { EventIndex } from "./event-index.ts";
 import { collect } from "./report.ts";
 
@@ -100,7 +100,8 @@ describe(basename(import.meta.url), () => {
     const credential = index.credential(GRANT_CREDENTIAL);
 
     assert.ok(credential);
-    assert.equal(credential.attachments.SealSourceTriples.length, 1);
+    assert.equal(credential.sourceSeals.length, 1);
+    assert.ok(credential.sourceSeals[0].i);
   });
 
   // Embeds are unwrapped after every top-level message, so a bare copy is
@@ -109,7 +110,7 @@ describe(basename(import.meta.url), () => {
     const grant = await messages("grant.cesr");
     const embedded = new EventIndex(grant).credential(GRANT_CREDENTIAL);
     assert.ok(embedded);
-    const bare = new Message(embedded.body);
+    const bare = { ...embedded, sourceSeals: [] };
 
     for (const stream of [
       [bare, ...grant],
@@ -118,18 +119,19 @@ describe(basename(import.meta.url), () => {
       const credential = new EventIndex(stream).credential(GRANT_CREDENTIAL);
 
       assert.ok(credential);
-      assert.deepEqual(credential.attachments.SealSourceTriples, embedded.attachments.SealSourceTriples);
+      assert.deepEqual(credential.sourceSeals, embedded.sourceSeals);
     }
   });
 
   test("should merge signatures when the same key event arrives bare and signed", async () => {
     const parsed = await messages("credential.cesr");
-    const signed = parsed.find((message) => message.body.t === "icp");
-    assert.ok(signed);
+    const signed = parsed.find((message) => message.kind === "key-event" && message.body.t === "icp");
+    assert.ok(signed?.kind === "key-event");
 
-    const index = new EventIndex([new Message(signed.body), ...parsed]);
+    const index = new EventIndex([{ ...signed, signatures: [], witnessSignatures: [] }, ...parsed]);
 
-    assert.deepEqual(index.keyEvents(ISSUER)[0].attachments.ControllerIdxSigs, signed.attachments.ControllerIdxSigs);
+    assert.deepEqual(index.keyEvents(ISSUER)[0].signatures, signed.signatures);
+    assert.deepEqual(index.keyEvents(ISSUER)[0].witnessSignatures, signed.witnessSignatures);
   });
 
   // findSealAnchor fails an event unless every attached hint resolves, so a
@@ -137,16 +139,16 @@ describe(basename(import.meta.url), () => {
   // genuine copy anchors correctly.
   test("should not take seal hints from a duplicate when the first copy carries its own", async () => {
     const parsed = await messages("credential.cesr");
-    const iss = parsed.find((message) => message.body.t === "iss");
-    assert.ok(iss);
-    assert.ok(iss.attachments.SealSourceCouples.length > 0);
+    const iss = parsed.find((message) => message.kind === "registry" && message.body.t === "iss");
+    assert.ok(iss?.kind === "registry");
+    assert.ok(iss.sourceSeals.length > 0);
 
-    const forged = new Message(iss.body, { SealSourceCouples: [{ snu: "9", digest: "EBogusAnchorDigest" }] });
+    const forged = { ...iss, sourceSeals: [{ s: "9", d: "EBogusAnchorDigest" }] };
     const index = new EventIndex([...parsed, forged]);
     const indexed = index.registryEvents(REGISTRY).find((event) => event.body.t === "iss");
 
     assert.ok(indexed);
-    assert.deepEqual(indexed.attachments.SealSourceCouples, iss.attachments.SealSourceCouples);
+    assert.deepEqual(indexed.sourceSeals, iss.sourceSeals);
   });
 
   test("should not double attachments when messages are replayed", async () => {
@@ -154,7 +156,30 @@ describe(basename(import.meta.url), () => {
     const once = new EventIndex(parsed).keyEvents(ISSUER)[0];
     const twice = new EventIndex([...parsed, ...parsed]).keyEvents(ISSUER)[0];
 
-    assert.ok(once.attachments.ControllerIdxSigs.length > 0);
-    assert.deepEqual(twice.attachments.ControllerIdxSigs, once.attachments.ControllerIdxSigs);
+    assert.ok(once.signatures.length > 0);
+    assert.deepEqual(twice.signatures, once.signatures);
+  });
+
+  test("should list messages of a type it verifies that are not well formed", async () => {
+    const parsed = await messages("credential.cesr");
+    const icp = parsed.find((message) => message.kind === "key-event" && message.body.t === "icp");
+    assert.ok(icp);
+    const broken = { ...icp, kind: "unknown" as const, body: { ...icp.body, k: "nonsense" } };
+
+    const index = new EventIndex([broken, ...parsed.filter((message) => message !== icp)]);
+
+    assert.deepEqual(
+      index.malformed.map((message) => message.body.t),
+      ["icp"],
+    );
+    assert.equal(index.keyEvents(ISSUER).length, 2);
+  });
+
+  test("should leave other messages alone", () => {
+    const index = new EventIndex([
+      { kind: "unknown", body: { v: "KERI10JSON000000_", t: "xyz", d: "E" }, raw: new Uint8Array() },
+    ]);
+
+    assert.deepEqual(index.malformed, []);
   });
 });

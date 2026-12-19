@@ -1,7 +1,7 @@
 import assert from "node:assert";
 import { describe, test } from "node:test";
-import { generateKeyPair, KeyEvent, signEvent } from "keri";
-import { Attachments, encodeText, Matter, parse } from "keri/cesr";
+import { encodeAttachments, generateKeyPair, KeyEvent, parse, sign } from "keri";
+import { Matter } from "keri/cesr";
 import { MemoryStore, Witness } from "keri/witness";
 
 describe("keri/witness", () => {
@@ -14,21 +14,21 @@ describe("keri/witness", () => {
 
     const current = generateKeyPair();
     const next = generateKeyPair();
-    const icp = KeyEvent.incept({
-      signingKeys: [current.publicKey],
-      nextKeyDigests: [next.publicKeyDigest],
-      backers: [witness.aid],
-    });
-    signEvent(icp, { signers: [current] });
+    const icp = sign(
+      KeyEvent.incept({
+        signingKeys: [current.publicKey],
+        nextKeyDigests: [next.publicKeyDigest],
+        backers: [witness.aid],
+      }),
+      { signers: [current] },
+    );
 
     const response = await witness.fetch(
       new Request("http://localhost:5631/receipts", {
         method: "POST",
         body: new TextDecoder().decode(icp.raw),
         headers: {
-          "CESR-ATTACHMENT": encodeText(
-            new Attachments({ ControllerIdxSigs: icp.attachments.ControllerIdxSigs }).frames(),
-          ),
+          "CESR-ATTACHMENT": encodeAttachments(icp),
         },
       }),
     );
@@ -36,12 +36,12 @@ describe("keri/witness", () => {
     assert.strictEqual(response.status, 200);
 
     const [receipt] = await Array.fromAsync(parse(response.body ?? new Uint8Array()));
-    assert.strictEqual(receipt.body.t, "rct");
+    assert.ok(receipt.kind === "receipt");
     assert.strictEqual(receipt.body.d, icp.body.d);
 
-    const couple = receipt.attachments.NonTransReceiptCouples[0];
-    assert.strictEqual(couple.prefix, witness.aid);
-    assert.strictEqual(Matter.parse(couple.sig).raw.length, 64);
+    const [couple] = receipt.couples;
+    assert.strictEqual(couple.publicKey, witness.aid);
+    assert.strictEqual(Matter.parse(couple.signature).raw.length, 64);
   });
 
   test("serves the receipted identifier back as an OOBI", async () => {
@@ -53,21 +53,21 @@ describe("keri/witness", () => {
 
     const current = generateKeyPair();
     const next = generateKeyPair();
-    const icp = KeyEvent.incept({
-      signingKeys: [current.publicKey],
-      nextKeyDigests: [next.publicKeyDigest],
-      backers: [witness.aid],
-    });
-    signEvent(icp, { signers: [current] });
+    const icp = sign(
+      KeyEvent.incept({
+        signingKeys: [current.publicKey],
+        nextKeyDigests: [next.publicKeyDigest],
+        backers: [witness.aid],
+      }),
+      { signers: [current] },
+    );
 
     await witness.fetch(
       new Request("http://localhost:5631/receipts", {
         method: "POST",
         body: new TextDecoder().decode(icp.raw),
         headers: {
-          "CESR-ATTACHMENT": encodeText(
-            new Attachments({ ControllerIdxSigs: icp.attachments.ControllerIdxSigs }).frames(),
-          ),
+          "CESR-ATTACHMENT": encodeAttachments(icp),
         },
       }),
     );
@@ -77,7 +77,8 @@ describe("keri/witness", () => {
     assert.strictEqual(response.headers.get("Keri-Aid"), icp.body.i);
 
     const [stored] = await Array.fromAsync(parse(response.body ?? new Uint8Array()));
+    assert.ok(stored.kind === "key-event");
     assert.strictEqual(stored.body.i, icp.body.i);
-    assert.strictEqual(stored.attachments.WitnessIdxSigs.length, 1);
+    assert.strictEqual(stored.witnessSignatures.length, 1);
   });
 });

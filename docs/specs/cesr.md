@@ -145,11 +145,10 @@ KERIpy releases disagree on two things that the tables list alternatives for:
 
 | KERIpy | Large groups | Genus code |
 | --- | --- | --- |
-| 1.1.x, 1.2.x up to 1.2.13, 1.3.x | `-0X` | `--AAA` |
-| 1.2.14 | `-0X` | `-_AAA` |
+| 1.3.x | `-0X` | `--AAA` |
 | 2.x development releases, and the spec | `--X` | `-_AAA` |
 
-The v2 tables in KERIpy 1.x are incompatible with the spec, and are not supported.
+KERIpy before 1.3 is not supported. The v2 tables in KERIpy 1.x are incompatible with the spec, and are not supported.
 
 `drift.test.ts` lists every difference from the releases in `fixtures/codes/`. When following KERIpy, ignore `.dev` releases, and change v2 only when the spec changes.
 

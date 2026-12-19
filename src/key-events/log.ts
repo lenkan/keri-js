@@ -1,5 +1,12 @@
-import { type Attachments, Matter, Message, type ParseInput, parse, v1 } from "../cesr/main.ts";
-import { verifyEventSaid } from "../events/main.ts";
+import { Matter, v1 } from "../cesr/main.ts";
+import {
+  bodyOf,
+  type KeyEventMessage,
+  type ParseInput,
+  parse,
+  type SourceSeal,
+  verifyEventSaid,
+} from "../events/main.ts";
 import { isTransferable, nextKeyDigest, verifySignaturesOrThrow, verifyThresholdOrThrow } from "../keys/main.ts";
 import type {
   DipEventBody,
@@ -10,7 +17,7 @@ import type {
   KeyState,
   RotateEventBody,
 } from "./key-event.ts";
-import { applyBackerChanges, backersFor, isEstablishment, isKelEventType } from "./key-event.ts";
+import { applyBackerChanges, backersFor } from "./key-event.ts";
 
 export interface AppendOptions {
   /** Allow appending an event whose controller signatures don't meet the signing threshold. Individual signatures that are present must still be cryptographically valid. */
@@ -44,11 +51,11 @@ export type {
 };
 
 export class KeyEventLog {
-  #events: Message<KeyEventBody>[];
+  #events: KeyEventMessage[];
   #state: KeyState | null;
   #delegator: KeyEventLog | null;
 
-  private constructor(events: Message<KeyEventBody>[], state: KeyState | null, delegator: KeyEventLog | null = null) {
+  private constructor(events: KeyEventMessage[], state: KeyState | null, delegator: KeyEventLog | null = null) {
     this.#events = events;
     this.#state = state;
     this.#delegator = delegator;
@@ -58,7 +65,7 @@ export class KeyEventLog {
     return new KeyEventLog([], null);
   }
 
-  static from(events: Iterable<Message<KeyEventBody>>, options?: AppendOptions): KeyEventLog {
+  static from(events: Iterable<KeyEventMessage>, options?: AppendOptions): KeyEventLog {
     let log = KeyEventLog.empty();
     for (const event of events) {
       log = log.append(event, options);
@@ -79,11 +86,10 @@ export class KeyEventLog {
    * leaf (ambiguous — e.g. two unrelated AIDs).
    */
   static async parse(stream: ParseInput, options?: AppendOptions): Promise<KeyEventLog> {
-    const messages: Message<KeyEventBody>[] = [];
+    const messages: KeyEventMessage[] = [];
     for await (const message of parse(stream)) {
-      // TODO: Verify that the message is a valid KeyEventBody before casting
-      if (isKelEventType(message.body.t)) {
-        messages.push(message as Message<KeyEventBody>);
+      if (message.kind === "key-event") {
+        messages.push(message);
       }
     }
     return KeyEventLog.fromMessages(messages, options);
@@ -94,8 +100,8 @@ export class KeyEventLog {
    * messages — useful when the caller has already consumed the stream
    * (e.g. to split KEL events from `rpy` messages in the same response).
    */
-  static fromMessages(messages: Iterable<Message<KeyEventBody>>, options?: AppendOptions): KeyEventLog {
-    const byAid = new Map<string, Message<KeyEventBody>[]>();
+  static fromMessages(messages: Iterable<KeyEventMessage>, options?: AppendOptions): KeyEventLog {
+    const byAid = new Map<string, KeyEventMessage[]>();
     for (const m of messages) {
       let list = byAid.get(m.body.i);
       if (!list) {
@@ -109,14 +115,14 @@ export class KeyEventLog {
       return KeyEventLog.empty();
     }
     if (byAid.size === 1) {
-      return KeyEventLog.from(byAid.values().next().value as Message<KeyEventBody>[], options);
+      return KeyEventLog.from(byAid.values().next().value as KeyEventMessage[], options);
     }
 
     const referencedAsDelegator = new Set<string>();
     for (const events of byAid.values()) {
-      const dip = events.find((e) => e.body.t === "dip");
-      if (dip && typeof (dip.body as DipEventBody).di === "string") {
-        referencedAsDelegator.add((dip.body as DipEventBody).di);
+      const { body } = events.find((e) => e.body.t === "dip") ?? {};
+      if (body?.t === "dip") {
+        referencedAsDelegator.add(body.di);
       }
     }
 
@@ -131,12 +137,9 @@ export class KeyEventLog {
     const buildFor = (aid: string): KeyEventLog => {
       const events = byAid.get(aid) ?? [];
       let delegator: KeyEventLog | undefined;
-      const first = events[0];
-      if (first && first.body.t === "dip") {
-        const delegatorAid = (first.body as DipEventBody).di;
-        if (byAid.has(delegatorAid)) {
-          delegator = buildFor(delegatorAid);
-        }
+      const first = events[0]?.body;
+      if (first?.t === "dip" && byAid.has(first.di)) {
+        delegator = buildFor(first.di);
       }
       return KeyEventLog.from(events, { ...options, delegator });
     };
@@ -151,7 +154,7 @@ export class KeyEventLog {
     return this.#state;
   }
 
-  get events(): Message<KeyEventBody>[] {
+  get events(): KeyEventMessage[] {
     return this.#events;
   }
 
@@ -160,11 +163,11 @@ export class KeyEventLog {
     return this.#delegator;
   }
 
-  append(message: Message<KeyEventBody>, options?: AppendOptions): KeyEventLog {
-    const sigs = message.attachments.ControllerIdxSigs ?? [];
-    const wigs = message.attachments.WitnessIdxSigs ?? [];
-    const body = message.body;
-    const bodyRaw = new Message(body).raw;
+  append(message: KeyEventMessage, options?: AppendOptions): KeyEventLog {
+    const sigs = message.signatures;
+    const wigs = message.witnessSignatures;
+    const body = bodyOf(message);
+    const bodyRaw = message.raw;
 
     const verifySigning = options?.allowPartiallySigned ? verifySignaturesOrThrow : verifyThresholdOrThrow;
     const verifyWitness = options?.allowPartiallyWitnessed ? verifySignaturesOrThrow : verifyThresholdOrThrow;
@@ -177,32 +180,31 @@ export class KeyEventLog {
           throw new Error("State already initialized");
         }
 
-        const icp = body as InceptEventBody;
-        if (!icp.k || !Array.isArray(icp.k) || icp.k.length === 0) {
+        if (body.k.length === 0) {
           throw new Error("Inception event must have at least one key");
         }
-        verifyInception(icp);
+        verifyInception(body);
 
         verifySigning(bodyRaw, {
-          keys: icp.k,
-          threshold: icp.kt,
+          keys: body.k,
+          threshold: body.kt,
           sigs,
         });
 
         // A zero backer threshold is valid KERI — witnesses listed, no
         // receipts required — and must not reach the threshold parser, which
         // (correctly) rejects 0 for signing thresholds.
-        const backers = backersFor(message, null);
-        if (backers.length > 0 && !isZeroThreshold(icp.bt)) {
+        const backers = backersFor({ body }, null);
+        if (backers.length > 0 && !isZeroThreshold(body.bt)) {
           verifyWitness(bodyRaw, {
             keys: backers,
-            threshold: icp.bt,
+            threshold: body.bt,
             sigs: wigs,
           });
         }
 
         if (body.t === "dip" && delegator) {
-          verifyDelegationAnchor(body as DipEventBody, (body as DipEventBody).di, message.attachments, delegator);
+          verifyDelegationAnchor(body, body.di, message.sourceSeals, delegator);
         }
         break;
       }
@@ -214,41 +216,38 @@ export class KeyEventLog {
         }
 
         const state = this.#state;
-        verifyContinuation(body as InteractEventBody | RotateEventBody | DrtEventBody, state);
+        verifyContinuation(body, state);
 
-        if (isEstablishment(body.t)) {
+        if (body.t !== "ixn") {
           // Each newly exposed key must have been pre-committed as a digest in
           // the prior establishment event. Reserve/partial rotations, where `k`
           // keeps unexposed extras, are not supported.
-          const rot = body as RotateEventBody | DrtEventBody;
-          for (const key of rot.k) {
+          for (const key of body.k) {
             if (!state.nextKeyDigests.includes(nextKeyDigest(key))) {
               throw new Error(`Rotation key ${key} was not committed by the prior establishment event`);
             }
           }
 
-          verifySigning(bodyRaw, { keys: rot.k, threshold: rot.kt, sigs });
+          verifySigning(bodyRaw, { keys: body.k, threshold: body.kt, sigs });
         } else {
           verifySigning(bodyRaw, {
             keys: state.signingKeys,
-            threshold: state.signingThreshold as string[] | string,
+            threshold: state.signingThreshold,
             sigs,
           });
         }
 
         // A rotation is receipted by the backer set it establishes, not the one it replaces, so
         // its own `bt` decides how many have to sign. An `ixn` changes neither.
-        const backers = backersFor(message, state);
-        const threshold = isEstablishment(body.t)
-          ? (body as RotateEventBody | DrtEventBody).bt
-          : (state.backerThreshold as string);
+        const backers = backersFor({ body }, state);
+        const threshold = body.t === "ixn" ? state.backerThreshold : body.bt;
 
         if (backers.length > 0 && !isZeroThreshold(threshold)) {
           verifyWitness(bodyRaw, { keys: backers, threshold, sigs: wigs });
         }
 
         if (body.t === "drt" && delegator) {
-          verifyDelegationAnchor(body as DrtEventBody, state.delegator, message.attachments, delegator);
+          verifyDelegationAnchor(body, state.delegator, message.sourceSeals, delegator);
         }
         break;
       }
@@ -257,7 +256,7 @@ export class KeyEventLog {
     }
 
     const newState = reduceKeyState(this.#state, body);
-    return new KeyEventLog([...this.#events, message], newState, delegator ?? null);
+    return new KeyEventLog([...this.#events, { ...message, body }], newState, delegator ?? null);
   }
 }
 
@@ -319,12 +318,6 @@ function verifyContinuation(body: InteractEventBody | RotateEventBody | DrtEvent
   }
 }
 
-interface KeyEventSeal {
-  i?: string;
-  s?: string;
-  d?: string;
-}
-
 /** The `i`/`s`/`d` triple a seal in an anchoring event's `a` field must match. */
 export interface AnchorTarget {
   i: string;
@@ -342,8 +335,8 @@ export type SealAnchorFailure =
  * Find the event in `anchoring` whose `a` field carries a seal for `target`,
  * returning null on success.
  *
- * A SealSourceCouple/Triple, when attached, names the anchoring event directly,
- * and every attached one must resolve. keripy does not always transmit it, so
+ * A source seal, when attached, names the anchoring event directly, and every
+ * attached one must resolve. keripy does not always transmit it, so
  * with no hint the whole log is scanned instead.
  *
  * Shared by delegation (`dip`/`drt`) and registry (`vcp`/`iss`/`rev`) anchoring,
@@ -351,20 +344,16 @@ export type SealAnchorFailure =
  */
 export function findSealAnchor(
   target: AnchorTarget,
-  attachments: Attachments,
-  anchoring: { identifier: string; events: Message<KeyEventBody>[] },
+  sourceSeals: readonly SourceSeal[],
+  anchoring: { identifier: string; events: KeyEventMessage[] },
 ): SealAnchorFailure | null {
-  const hints = [
-    ...attachments.SealSourceCouples.map((c) => ({ snu: c.snu, digest: c.digest })),
-    ...attachments.SealSourceTriples.filter((t) => t.prefix === anchoring.identifier).map((t) => ({
-      snu: t.snu,
-      digest: t.digest,
-    })),
-  ];
+  const hints = sourceSeals
+    .filter((seal) => seal.i === undefined || seal.i === anchoring.identifier)
+    .map(({ s, d }) => ({ snu: s, digest: d }));
 
-  const anchors = (event: Message<KeyEventBody>) => {
-    const seals = (event.body as { a?: KeyEventSeal[] }).a ?? [];
-    return seals.some((seal) => seal.i === target.i && seal.s === target.s && seal.d === target.d);
+  const anchors = (event: KeyEventMessage) => {
+    const { a } = event.body;
+    return a.some((seal) => seal.i === target.i && seal.s === target.s && seal.d === target.d);
   };
 
   if (hints.length === 0) {
@@ -392,7 +381,7 @@ export function findSealAnchor(
 function verifyDelegationAnchor(
   body: DipEventBody | DrtEventBody,
   expected: string | undefined,
-  attachments: Attachments,
+  sourceSeals: readonly SourceSeal[],
   delegator: KeyEventLog,
 ): void {
   if (expected !== delegator.state.identifier) {
@@ -401,7 +390,7 @@ function verifyDelegationAnchor(
     );
   }
 
-  const failure = findSealAnchor(body, attachments, {
+  const failure = findSealAnchor(body, sourceSeals, {
     identifier: delegator.state.identifier,
     events: delegator.events,
   });

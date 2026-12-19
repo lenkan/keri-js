@@ -3,16 +3,19 @@ import { Buffer } from "node:buffer";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test, { describe } from "node:test";
-import { Attachments, decodeUtf8, encodeText, encodeUtf8, Indexer, Message, parse } from "../src/cesr/main.ts";
+import { Decoder, decodeUtf8 } from "../src/cesr/main.ts";
+import { parseAll } from "../src/events/main.ts";
 import {
   ed25519Signer,
+  encodeAttachments,
+  type KeriMessage,
   KeyEvent,
-  type KeyEventBody,
   KeyEventLog,
+  type KeyEventMessage,
   type KeyState,
-  type ReceiptEventBody,
+  parse,
   type Signer,
-  signEvent,
+  sign,
   type Threshold,
 } from "../src/main.ts";
 
@@ -95,10 +98,16 @@ function message(entry: Case): string {
   return entry.raw + entry.attachments;
 }
 
-function attachmentsOf(entry: Case): Attachments {
-  const attachments = Attachments.parse(encodeUtf8(entry.attachments));
-  assert.ok(attachments, `${entry.name} has no attachments`);
-  return attachments;
+const indexes = new Decoder({ type: "indexedSignature" });
+
+function indexOf(signature: string): number {
+  return indexes.decode(signature)[0].index;
+}
+
+function parsed(entry: Case): KeriMessage {
+  const [parsedMessage] = parseAll(message(entry));
+  assert.ok(parsedMessage, `${entry.name} has no message`);
+  return parsedMessage;
 }
 
 /** Also checks the log's own claim: the seed has to derive the public key listed beside it. */
@@ -119,8 +128,11 @@ function signerFor(key: Key): Signer {
  * signer list of its own — a 2-of-3 signed by keys 0 and 2 says so in its attachments.
  */
 function signers(entry: Case, keys: string[], available: ReadonlyMap<string, Signer>): Signer[] {
-  return attachmentsOf(entry).ControllerIdxSigs.map((sig) => {
-    const key = keys[Indexer.parse(sig).index];
+  const event = parsed(entry);
+  assert.ok(event.kind === "key-event", `${entry.name} is not a key event`);
+
+  return event.signatures.map((sig) => {
+    const key = keys[indexOf(sig)];
     const signer = available.get(key);
     assert.ok(signer, `${entry.name} is signed by ${key}, which the log declares no seed for`);
     return signer;
@@ -132,11 +144,14 @@ function signers(entry: Case, keys: string[], available: ReadonlyMap<string, Sig
  * its signer by prefix and an indexed signature by position, so both resolve against `backers`.
  */
 function receiptors(entry: Case, backers: string[], available: ReadonlyMap<string, Signer>): Signer[] {
-  const attachments = attachmentsOf(entry);
-  const keys = [
-    ...attachments.WitnessIdxSigs.map((sig) => backers[Indexer.parse(sig).index]),
-    ...attachments.NonTransReceiptCouples.map((couple) => couple.prefix),
-  ];
+  const wire = parsed(entry);
+  const keys =
+    wire.kind === "key-event" || wire.kind === "receipt"
+      ? [
+          ...wire.witnessSignatures.map((sig) => backers[indexOf(sig)]),
+          ...("couples" in wire ? wire.couples.map((couple) => couple.publicKey) : []),
+        ]
+      : [];
 
   return keys.map((key) => {
     const signer = available.get(key);
@@ -145,7 +160,7 @@ function receiptors(entry: Case, backers: string[], available: ReadonlyMap<strin
   });
 }
 
-function build(entry: Case, state: KeyState | null): Message<KeyEventBody> {
+function build(entry: Case, state: KeyState | null): KeyEventMessage {
   const sad = entry.sad as unknown as Establishment;
 
   const inception = {
@@ -174,8 +189,8 @@ function build(entry: Case, state: KeyState | null): Message<KeyEventBody> {
     case "dip":
       return KeyEvent.delegatedIncept({ ...inception, delegator: sad.di as string });
     case "ixn": {
-      const data = (entry.sad as { a?: Record<string, unknown>[] }).a?.[0];
-      return KeyEvent.interact(state as KeyState, data ? { data } : {});
+      const data = (entry.sad as { a?: Record<string, unknown>[] }).a ?? [];
+      return KeyEvent.interact(state as KeyState, { data });
     }
     case "rot":
       return KeyEvent.rotate(state as KeyState, rotation);
@@ -208,12 +223,10 @@ function expectedState(state: KeyStateRecord): KeyState {
  * The delegator's event that commits to `message`, found by the seal it carries. Derived rather
  * than read out of the fixture's own `SealSourceCouple`, which would assert nothing.
  */
-function anchoringEvent(message: Message<KeyEventBody>, delegator: KeyEventLog): Message<KeyEventBody> {
-  const seal = KeyEvent.keyEventSeal(message);
+function anchoringEvent(message: KeyEventMessage, delegator: KeyEventLog): KeyEventMessage {
+  const { i, s, d } = message.body;
   const anchoring = delegator.events.find((event) =>
-    ((event.body as { a?: { i?: string; s?: string; d?: string }[] }).a ?? []).some(
-      (candidate) => candidate.i === seal.i && candidate.s === seal.s && candidate.d === seal.d,
-    ),
+    event.body.a.some((candidate) => candidate.i === i && candidate.s === s && candidate.d === d),
   );
 
   assert.ok(anchoring, `no event in ${delegator.state.identifier} anchors ${message.body.t} ${message.body.d}`);
@@ -232,10 +245,10 @@ function anchoringEvent(message: Message<KeyEventBody>, delegator: KeyEventLog):
 function rebuild(log: Log) {
   const available = new Map([...log.controllers, ...log.backers].map((key) => [key.public, signerFor(key)]));
 
-  const results: { entry: Case; message?: Message; error?: unknown }[] = [];
+  const results: { entry: Case; message?: KeriMessage; error?: unknown }[] = [];
   const logs = new Map<string, KeyEventLog>();
   const blocked = new Map<string, string>();
-  const built = new Map<string, { message: Message<KeyEventBody>; backers: string[] }>();
+  const built = new Map<string, { message: KeyEventMessage; backers: string[] }>();
 
   for (const entry of log.events) {
     const identifier = entry.sad.i as string;
@@ -257,7 +270,8 @@ function rebuild(log: Log) {
         // Whether a backer receipted as a witness or in the generic form is a caller's choice in
         // both implementations — `Hab.witness` against `Hab.receipt` — so it is read off the wire,
         // the same way which keys signed is.
-        const asWitness = attachmentsOf(entry).WitnessIdxSigs.length > 0;
+        const wire = parsed(entry);
+        const asWitness = (wire.kind === "receipt" || wire.kind === "key-event") && wire.witnessSignatures.length > 0;
         results.push({
           entry,
           message: KeyEvent.receipt(target.message, {
@@ -268,22 +282,24 @@ function rebuild(log: Log) {
         continue;
       }
 
-      const message = build(entry, state);
       const keys = (entry.sad as unknown as Establishment).k ?? (state as KeyState).signingKeys;
-      signEvent(message, { signers: signers(entry, keys, available), state: state ?? undefined });
+      let message = sign(build(entry, state), {
+        signers: signers(entry, keys, available),
+        state: state ?? undefined,
+      });
 
       let delegator: KeyEventLog | undefined;
       if (message.body.t === "dip" || message.body.t === "drt") {
         const delegatorAid = message.body.t === "dip" ? (entry.sad.di as string) : (state as KeyState).delegator;
         delegator = logs.get(delegatorAid as string);
         assert.ok(delegator, `${entry.name} is delegated by ${delegatorAid}, which the log does not carry`);
-        KeyEvent.attachSourceSeal(message, anchoringEvent(message, delegator));
+        message = KeyEvent.attachSourceSeal(message, anchoringEvent(message, delegator));
       }
 
       const backers = KeyEvent.backersFor(message, state);
       const witnesses = receiptors(entry, backers, available);
       if (witnesses.length > 0) {
-        KeyEvent.applyReceipt(message, KeyEvent.receipt(message, { signers: witnesses, backers }), backers);
+        message = KeyEvent.applyReceipt(message, KeyEvent.receipt(message, { signers: witnesses, backers }), backers);
       }
 
       // `append` verifies the signatures — controller and witness both — and, for a delegated
@@ -300,8 +316,8 @@ function rebuild(log: Log) {
   return results;
 }
 
-function serialize(message: Message): string {
-  return decodeUtf8(message.raw) + encodeText(message.attachments.frames());
+function serialize(message: KeriMessage): string {
+  return decodeUtf8(message.raw) + encodeAttachments(message);
 }
 
 /** `strictEqual` would print a few thousand characters twice and leave you to spot the difference. */
@@ -341,6 +357,7 @@ describe(path.parse(import.meta.url).base, () => {
               const messages = await Array.fromAsync(parse(message(entry)));
 
               assert.strictEqual(messages.length, 1);
+              assert.notEqual(messages[0].kind, "unknown");
               assert.deepStrictEqual(messages[0].body, entry.sad);
             });
           }
@@ -355,7 +372,7 @@ describe(path.parse(import.meta.url).base, () => {
               // strings do not. The byte comparison is the real claim — it also pins field order.
               assert.deepStrictEqual(message.body, entry.sad, "event body");
               assert.strictEqual(decodeUtf8(message.raw), entry.raw, "serialized body");
-              assert.strictEqual(encodeText(message.attachments.frames()), entry.attachments, "attachments");
+              assert.strictEqual(encodeAttachments(message), entry.attachments, "attachments");
             });
           }
 
@@ -365,7 +382,7 @@ describe(path.parse(import.meta.url).base, () => {
               throw failed.error;
             }
 
-            assertSameStream(rebuilt.map(({ message }) => serialize(message as Message)).join(""), writable);
+            assertSameStream(rebuilt.map(({ message }) => serialize(message as KeriMessage)).join(""), writable);
           });
 
           // Against KERIpy's own bytes on both sides, so it holds whether or not the rebuild works:
@@ -377,20 +394,17 @@ describe(path.parse(import.meta.url).base, () => {
               );
               assert.ok(target, `${entry.name} receipts ${entry.sad.d}, which the log does not carry`);
 
-              const [receipt] = await Array.fromAsync(parse(message(entry)));
-              const [event] = await Array.fromAsync(parse(message(target)));
+              const receipt = parsed(entry);
+              const event = parsed(target);
+              assert.ok(receipt.kind === "receipt" && event.kind === "key-event");
 
-              const backers = KeyEvent.backersFor(event as Message<KeyEventBody>, null);
-              const applied = KeyEvent.applyReceipt(
-                new Message(event.body as KeyEventBody),
-                receipt as Message<ReceiptEventBody>,
-                backers,
-              );
+              const backers = KeyEvent.backersFor(event, null);
+              const applied = KeyEvent.applyReceipt({ ...event, witnessSignatures: [] }, receipt, backers);
 
-              assert.ok(applied.attachments.WitnessIdxSigs.length > 0, "no witness signature came out of the receipt");
-              for (const sig of applied.attachments.WitnessIdxSigs) {
+              assert.ok(applied.witnessSignatures.length > 0, "no witness signature came out of the receipt");
+              for (const sig of applied.witnessSignatures) {
                 assert.ok(
-                  event.attachments.WitnessIdxSigs.includes(sig),
+                  event.witnessSignatures.includes(sig),
                   `${sig} is not one of the witness signatures ${target.name} carries`,
                 );
               }

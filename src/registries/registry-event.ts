@@ -1,5 +1,11 @@
-import { Message } from "../cesr/main.ts";
-import { DUMMY_VERSION, encodeEvent, type RegistryInceptEventBody, randomNonce } from "../events/main.ts";
+import {
+  DUMMY_VERSION,
+  encodeEvent,
+  type RegistryInceptEventBody,
+  type RegistryMessage,
+  randomNonce,
+  registryMessage,
+} from "../events/main.ts";
 
 export type { RegistryInceptEventBody };
 
@@ -8,7 +14,7 @@ export interface RegistryInceptEventArgs {
   n?: string;
 }
 
-export function incept(args: RegistryInceptEventArgs): Message<RegistryInceptEventBody> {
+export function incept(args: RegistryInceptEventArgs): RegistryMessage<RegistryInceptEventBody> {
   const body = encodeEvent<RegistryInceptEventBody>(
     {
       v: DUMMY_VERSION,
@@ -25,5 +31,5 @@ export function incept(args: RegistryInceptEventArgs): Message<RegistryInceptEve
     { labels: ["d", "i"] },
   );
 
-  return new Message(body);
+  return registryMessage(body);
 }

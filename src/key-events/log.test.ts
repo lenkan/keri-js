@@ -3,7 +3,7 @@ import { createReadStream } from "node:fs";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { signWith as sign } from "../../test_utils/signing.ts";
-import { Message } from "../cesr/main.ts";
+import { type KeyEventMessage, keyEventMessage } from "../events/main.ts";
 import { generateKeyPair, type KeyPair } from "../keys/main.ts";
 import { attachSourceSeal, delegatedIncept, delegatedRotate, incept, interact, rotate } from "./key-event.ts";
 import { KeyEventLog } from "./log.ts";
@@ -11,7 +11,7 @@ import { KeyEventLog } from "./log.ts";
 function inceptLog(key: KeyPair, nextKey: KeyPair): KeyEventLog {
   const event = incept({ signingKeys: [key.publicKey], nextKeyDigests: [nextKey.publicKeyDigest] });
   const sigs = sign(event, [key]);
-  return KeyEventLog.empty().append(new Message(event.body, { ControllerIdxSigs: sigs }));
+  return KeyEventLog.empty().append({ ...event, signatures: sigs });
 }
 
 describe(basename(import.meta.url), () => {
@@ -28,7 +28,7 @@ describe(basename(import.meta.url), () => {
     const key1 = generateKeyPair();
 
     const event = incept({ signingKeys: [key0.publicKey], nextKeyDigests: [key1.publicKeyDigest] });
-    assert.throws(() => KeyEventLog.empty().append(new Message(event.body)), {
+    assert.throws(() => KeyEventLog.empty().append(event), {
       message: "Threshold not met: 0 weight provided, but 1 required",
     });
   });
@@ -38,9 +38,9 @@ describe(basename(import.meta.url), () => {
     const key1 = generateKeyPair();
 
     const log = inceptLog(key0, key1);
-    const event = interact(log.state, { data: { test: "data" } });
+    const event = interact(log.state, { data: [{ test: "data" }] });
     const sigs = sign(event, [key0]);
-    const log2 = log.append(new Message(event.body, { ControllerIdxSigs: sigs }));
+    const log2 = log.append({ ...event, signatures: sigs });
     assert.equal(log2.state.lastEvent.s, "1");
   });
 
@@ -52,7 +52,7 @@ describe(basename(import.meta.url), () => {
     const event = rotate(log.state, { signingKeys: [key1.publicKey], nextKeyDigests: [key0.publicKeyDigest] });
     // Signed by the newly exposed key, whose digest the icp committed to.
     const sigs = sign(event, [key1]);
-    const log2 = log.append(new Message(event.body, { ControllerIdxSigs: sigs }));
+    const log2 = log.append({ ...event, signatures: sigs });
     assert.equal(log2.state.lastEvent.s, "1");
     assert.deepEqual(log2.state.signingKeys, [key1.publicKey]);
   });
@@ -64,7 +64,7 @@ describe(basename(import.meta.url), () => {
     const log = inceptLog(key0, key1);
     const event = rotate(log.state, { signingKeys: [key1.publicKey], nextKeyDigests: [key0.publicKeyDigest] });
     const sigs = sign(event, [key0]);
-    assert.throws(() => log.append(new Message(event.body, { ControllerIdxSigs: sigs })), {
+    assert.throws(() => log.append({ ...event, signatures: sigs }), {
       message: /Invalid signature/,
     });
   });
@@ -77,7 +77,7 @@ describe(basename(import.meta.url), () => {
     const log = inceptLog(key0, key1);
     const event = rotate(log.state, { signingKeys: [intruder.publicKey], nextKeyDigests: [key0.publicKeyDigest] });
     const sigs = sign(event, [intruder]);
-    assert.throws(() => log.append(new Message(event.body, { ControllerIdxSigs: sigs })), {
+    assert.throws(() => log.append({ ...event, signatures: sigs }), {
       message: /was not committed by the prior establishment event/,
     });
   });
@@ -129,7 +129,7 @@ describe(basename(import.meta.url), () => {
       const key0 = generateKeyPair();
       const key1 = generateKeyPair();
       const event = incept({ signingKeys: [key0.publicKey], nextKeyDigests: [key1.publicKeyDigest] });
-      const log = KeyEventLog.empty().append(new Message(event.body), { allowPartiallySigned: true });
+      const log = KeyEventLog.empty().append(event, { allowPartiallySigned: true });
       assert.equal(log.state.lastEvent.s, "0");
     });
 
@@ -141,9 +141,12 @@ describe(basename(import.meta.url), () => {
       const wrongSigs = sign(event, [wrongKey]);
       assert.throws(
         () =>
-          KeyEventLog.empty().append(new Message(event.body, { ControllerIdxSigs: wrongSigs }), {
-            allowPartiallySigned: true,
-          }),
+          KeyEventLog.empty().append(
+            { ...event, signatures: wrongSigs },
+            {
+              allowPartiallySigned: true,
+            },
+          ),
         { message: "Invalid signature for key at index 0" },
       );
     });
@@ -160,9 +163,12 @@ describe(basename(import.meta.url), () => {
         backers: [witnessKey.publicKey],
       });
       const controllerSigs = sign(event, [key0]);
-      const log = KeyEventLog.empty().append(new Message(event.body, { ControllerIdxSigs: controllerSigs }), {
-        allowPartiallyWitnessed: true,
-      });
+      const log = KeyEventLog.empty().append(
+        { ...event, signatures: controllerSigs },
+        {
+          allowPartiallyWitnessed: true,
+        },
+      );
       assert.equal(log.state.lastEvent.s, "0");
     });
 
@@ -176,7 +182,7 @@ describe(basename(import.meta.url), () => {
         backers: [witnessKey.publicKey],
       });
       const controllerSigs = sign(event, [key0]);
-      assert.throws(() => KeyEventLog.empty().append(new Message(event.body, { ControllerIdxSigs: controllerSigs })), {
+      assert.throws(() => KeyEventLog.empty().append({ ...event, signatures: controllerSigs }), {
         message: /Threshold not met/,
       });
     });
@@ -196,7 +202,7 @@ describe(basename(import.meta.url), () => {
       assert.throws(
         () =>
           KeyEventLog.empty().append(
-            new Message(event.body, { ControllerIdxSigs: controllerSigs, WitnessIdxSigs: wrongWitnessSigs }),
+            { ...event, signatures: controllerSigs, witnessSignatures: wrongWitnessSigs },
             { allowPartiallyWitnessed: true },
           ),
         { message: "Invalid signature for key at index 0" },
@@ -216,12 +222,11 @@ describe(basename(import.meta.url), () => {
         nextKeyDigests: [key1.publicKeyDigest],
         backers: [witnesses[0].publicKey, witnesses[1].publicKey],
       });
-      const log = KeyEventLog.empty().append(
-        new Message(icp.body, {
-          ControllerIdxSigs: sign(icp, [key0]),
-          WitnessIdxSigs: sign(icp, [witnesses[0], witnesses[1]]),
-        }),
-      );
+      const log = KeyEventLog.empty().append({
+        ...icp,
+        signatures: sign(icp, [key0]),
+        witnessSignatures: sign(icp, [witnesses[0], witnesses[1]]),
+      });
 
       const rot = rotate(log.state, {
         signingKeys: [key1.publicKey],
@@ -232,12 +237,11 @@ describe(basename(import.meta.url), () => {
 
       // The surviving witness and the new one, indexed 0 and 1 of the resulting set — not of the
       // set the rotation replaces, where the surviving witness sits at index 1.
-      const rotated = log.append(
-        new Message(rot.body, {
-          ControllerIdxSigs: sign(rot, [key1]),
-          WitnessIdxSigs: sign(rot, [witnesses[1], witnesses[2]]),
-        }),
-      );
+      const rotated = log.append({
+        ...rot,
+        signatures: sign(rot, [key1]),
+        witnessSignatures: sign(rot, [witnesses[1], witnesses[2]]),
+      });
 
       assert.deepEqual(rotated.state.backers, [witnesses[1].publicKey, witnesses[2].publicKey]);
       assert.equal(rotated.state.backerThreshold, "2");
@@ -254,7 +258,7 @@ describe(basename(import.meta.url), () => {
         delegator,
       });
       const sigs = sign(event, [key]);
-      return KeyEventLog.empty().append(new Message(event.body, { ControllerIdxSigs: sigs }));
+      return KeyEventLog.empty().append({ ...event, signatures: sigs });
     }
 
     test("should append dip without SealSourceCouple and record delegator on state", () => {
@@ -274,14 +278,11 @@ describe(basename(import.meta.url), () => {
         delegator,
       });
       const sigs = sign(event, [key0]);
-      const couple = { snu: "0", digest: "EAbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" };
-      const message = new Message(event.body, {
-        ControllerIdxSigs: sigs,
-        SealSourceCouples: [couple],
-      });
+      const couple = { s: "0", d: "EAbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" };
+      const message = { ...event, signatures: sigs, sourceSeals: [couple] };
       const log = KeyEventLog.empty().append(message);
       assert.equal(log.state.delegator, delegator);
-      assert.deepEqual(log.events[0].attachments.SealSourceCouples, [couple]);
+      assert.deepEqual(log.events[0].sourceSeals, [couple]);
     });
 
     test("should append drt and preserve delegator", () => {
@@ -294,7 +295,7 @@ describe(basename(import.meta.url), () => {
         nextKeyDigests: [key2.publicKeyDigest],
       });
       const sigs = sign(event, [key1]);
-      const log2 = log.append(new Message(event.body, { ControllerIdxSigs: sigs }));
+      const log2 = log.append({ ...event, signatures: sigs });
       assert.equal(log2.state.lastEvent.s, "1");
       assert.equal(log2.state.delegator, delegator);
       assert.deepEqual(log2.state.signingKeys, [key1.publicKey]);
@@ -306,7 +307,7 @@ describe(basename(import.meta.url), () => {
       const log = dipLog(key0, key1);
       const event = interact(log.state);
       const sigs = sign(event, [key0]);
-      const log2 = log.append(new Message(event.body, { ControllerIdxSigs: sigs }));
+      const log2 = log.append({ ...event, signatures: sigs });
       assert.equal(log2.state.delegator, delegator);
     });
 
@@ -319,7 +320,7 @@ describe(basename(import.meta.url), () => {
         signingKeys: [key1.publicKey],
         nextKeyDigests: [key2.publicKeyDigest],
       });
-      assert.throws(() => log.append(new Message(event.body)), {
+      assert.throws(() => log.append(event), {
         message: /Threshold not met/,
       });
     });
@@ -330,18 +331,14 @@ describe(basename(import.meta.url), () => {
     function makeDelegator(key: KeyPair, nextKey: KeyPair): KeyEventLog {
       const event = incept({ signingKeys: [key.publicKey], nextKeyDigests: [nextKey.publicKeyDigest] });
       const sigs = sign(event, [key]);
-      return KeyEventLog.empty().append(new Message(event.body, { ControllerIdxSigs: sigs }));
+      return KeyEventLog.empty().append({ ...event, signatures: sigs });
     }
 
     /** Anchors a dip in the delegator's KEL via an ixn whose `a` carries a key-event seal. */
-    function anchorDip(
-      delegator: KeyEventLog,
-      delegatorKey: KeyPair,
-      dipBody: { i: string; s: string; d: string },
-    ): KeyEventLog {
-      const ixn = interact(delegator.state, { data: { i: dipBody.i, s: dipBody.s, d: dipBody.d } });
+    function anchorDip(delegator: KeyEventLog, delegatorKey: KeyPair, event: KeyEventMessage): KeyEventLog {
+      const ixn = interact(delegator.state, { anchors: [event] });
       const sigs = sign(ixn, [delegatorKey]);
-      return delegator.append(new Message(ixn.body, { ControllerIdxSigs: sigs }));
+      return delegator.append({ ...ixn, signatures: sigs });
     }
 
     test("should accept dip when delegator KEL contains a matching anchor seal", () => {
@@ -358,10 +355,10 @@ describe(basename(import.meta.url), () => {
         delegator: delegator.state.identifier,
       });
 
-      delegator = anchorDip(delegator, delegatorKey, dip.body);
+      delegator = anchorDip(delegator, delegatorKey, dip);
 
       const dipSigs = sign(dip, [delegateKey]);
-      const log = KeyEventLog.empty().append(new Message(dip.body, { ControllerIdxSigs: dipSigs }), { delegator });
+      const log = KeyEventLog.empty().append({ ...dip, signatures: dipSigs }, { delegator });
 
       assert.equal(log.state.delegator, delegator.state.identifier);
       assert.ok(log.delegator, "Expected the appended dip to retain the delegator KEL");
@@ -383,10 +380,9 @@ describe(basename(import.meta.url), () => {
       });
       const dipSigs = sign(dip, [delegateKey]);
 
-      assert.throws(
-        () => KeyEventLog.empty().append(new Message(dip.body, { ControllerIdxSigs: dipSigs }), { delegator }),
-        { message: /No anchoring event found in delegator KEL/ },
-      );
+      assert.throws(() => KeyEventLog.empty().append({ ...dip, signatures: dipSigs }, { delegator }), {
+        message: /No anchoring event found in delegator KEL/,
+      });
     });
 
     test("should throw when SealSourceCouple points to an event missing the seal", () => {
@@ -405,10 +401,11 @@ describe(basename(import.meta.url), () => {
         delegator: delegator.state.identifier,
       });
       const dipSigs = sign(dip, [delegateKey]);
-      const message = new Message(dip.body, {
-        ControllerIdxSigs: dipSigs,
-        SealSourceCouples: [{ snu: delegator.state.lastEvent.s, digest: delegator.state.lastEvent.d }],
-      });
+      const message = {
+        ...dip,
+        signatures: dipSigs,
+        sourceSeals: [{ s: delegator.state.lastEvent.s, d: delegator.state.lastEvent.d }],
+      };
 
       assert.throws(() => KeyEventLog.empty().append(message, { delegator }), {
         message: /does not anchor dip/,
@@ -429,10 +426,9 @@ describe(basename(import.meta.url), () => {
       });
       const dipSigs = sign(dip, [delegateKey]);
 
-      assert.throws(
-        () => KeyEventLog.empty().append(new Message(dip.body, { ControllerIdxSigs: dipSigs }), { delegator }),
-        { message: /Delegation mismatch/ },
-      );
+      assert.throws(() => KeyEventLog.empty().append({ ...dip, signatures: dipSigs }, { delegator }), {
+        message: /Delegation mismatch/,
+      });
     });
 
     test("should retain delegator across subsequent ixn/drt appends and re-verify drt anchor", () => {
@@ -449,14 +445,14 @@ describe(basename(import.meta.url), () => {
         nextKeyDigests: [delegateNext.publicKeyDigest],
         delegator: delegator.state.identifier,
       });
-      delegator = anchorDip(delegator, delegatorKey, dip.body);
+      delegator = anchorDip(delegator, delegatorKey, dip);
 
       const dipSigs = sign(dip, [delegateKey]);
-      let dipLog = KeyEventLog.empty().append(new Message(dip.body, { ControllerIdxSigs: dipSigs }), { delegator });
+      let dipLog = KeyEventLog.empty().append({ ...dip, signatures: dipSigs }, { delegator });
 
       const ixn = interact(dipLog.state);
       const ixnSigs = sign(ixn, [delegateKey]);
-      dipLog = dipLog.append(new Message(ixn.body, { ControllerIdxSigs: ixnSigs }));
+      dipLog = dipLog.append({ ...ixn, signatures: ixnSigs });
 
       assert.ok(dipLog.delegator, "Delegator should remain attached after ixn");
       assert.equal(dipLog.delegator.state.identifier, delegator.state.identifier);
@@ -468,9 +464,9 @@ describe(basename(import.meta.url), () => {
         signingKeys: [delegateNext.publicKey],
         nextKeyDigests: [delegateNext2.publicKeyDigest],
       });
-      const drtAnchored = anchorDip(delegator, delegatorKey, drt.body);
+      const drtAnchored = anchorDip(delegator, delegatorKey, drt);
       const drtSigs = sign(drt, [delegateNext]);
-      const drtLog = dipLog.append(new Message(drt.body, { ControllerIdxSigs: drtSigs }), { delegator: drtAnchored });
+      const drtLog = dipLog.append({ ...drt, signatures: drtSigs }, { delegator: drtAnchored });
 
       assert.equal(drtLog.state.lastEvent.s, "2");
       assert.ok(drtLog.delegator);
@@ -492,10 +488,10 @@ describe(basename(import.meta.url), () => {
         nextKeyDigests: [delegateNext.publicKeyDigest],
         delegator: delegator.state.identifier,
       });
-      delegator = anchorDip(delegator, delegatorKey, dip.body);
+      delegator = anchorDip(delegator, delegatorKey, dip);
 
       const dipSigs = sign(dip, [delegateKey]);
-      const dipLog = KeyEventLog.empty().append(new Message(dip.body, { ControllerIdxSigs: dipSigs }), { delegator });
+      const dipLog = KeyEventLog.empty().append({ ...dip, signatures: dipSigs }, { delegator });
 
       // Build a drt but DON'T anchor it in the delegator KEL.
       const drt = delegatedRotate(dipLog.state, {
@@ -504,7 +500,7 @@ describe(basename(import.meta.url), () => {
       });
       const drtSigs = sign(drt, [delegateNext]);
 
-      assert.throws(() => dipLog.append(new Message(drt.body, { ControllerIdxSigs: drtSigs }), { delegator }), {
+      assert.throws(() => dipLog.append({ ...drt, signatures: drtSigs }, { delegator }), {
         message: /No anchoring event found in delegator KEL/,
       });
     });
@@ -523,10 +519,10 @@ describe(basename(import.meta.url), () => {
         nextKeyDigests: [delegateNext.publicKeyDigest],
         delegator: delegator.state.identifier,
       });
-      delegator = anchorDip(delegator, delegatorKey, dip.body);
+      delegator = anchorDip(delegator, delegatorKey, dip);
 
       const dipSigs = sign(dip, [delegateKey]);
-      const dipLog = KeyEventLog.empty().append(new Message(dip.body, { ControllerIdxSigs: dipSigs }), { delegator });
+      const dipLog = KeyEventLog.empty().append({ ...dip, signatures: dipSigs }, { delegator });
 
       const drt = delegatedRotate(dipLog.state, {
         signingKeys: [delegateNext.publicKey],
@@ -535,12 +531,11 @@ describe(basename(import.meta.url), () => {
       const drtSigs = sign(drt, [delegateNext]);
 
       const impostorKey = generateKeyPair();
-      const impostor = anchorDip(makeDelegator(impostorKey, generateKeyPair()), impostorKey, drt.body);
+      const impostor = anchorDip(makeDelegator(impostorKey, generateKeyPair()), impostorKey, drt);
 
-      assert.throws(
-        () => dipLog.append(new Message(drt.body, { ControllerIdxSigs: drtSigs }), { delegator: impostor }),
-        { message: /Delegation mismatch/ },
-      );
+      assert.throws(() => dipLog.append({ ...drt, signatures: drtSigs }, { delegator: impostor }), {
+        message: /Delegation mismatch/,
+      });
     });
 
     test("should accept a dip whose couple was built by attachSourceSeal", () => {
@@ -553,10 +548,12 @@ describe(basename(import.meta.url), () => {
         nextKeyDigests: [generateKeyPair().publicKeyDigest],
         delegator: delegator.state.identifier,
       });
-      delegator = anchorDip(delegator, delegatorKey, dip.body);
+      delegator = anchorDip(delegator, delegatorKey, dip);
 
-      const message = new Message(dip.body, { ControllerIdxSigs: sign(dip, [delegateKey]) });
-      attachSourceSeal(message, delegator.events[delegator.events.length - 1]);
+      const message = attachSourceSeal(
+        { ...dip, signatures: sign(dip, [delegateKey]) },
+        delegator.events[delegator.events.length - 1],
+      );
 
       const log = KeyEventLog.empty().append(message, { delegator });
       assert.equal(log.state.delegator, delegator.state.identifier);
@@ -574,14 +571,15 @@ describe(basename(import.meta.url), () => {
         nextKeyDigests: [delegateNext.publicKeyDigest],
         delegator: delegator.state.identifier,
       });
-      delegator = anchorDip(delegator, delegatorKey, dip.body);
+      delegator = anchorDip(delegator, delegatorKey, dip);
 
       const anchorIxn = delegator.events[1];
       const dipSigs = sign(dip, [delegateKey]);
-      const message = new Message(dip.body, {
-        ControllerIdxSigs: dipSigs,
-        SealSourceTriples: [{ prefix: delegator.state.identifier, snu: anchorIxn.body.s, digest: anchorIxn.body.d }],
-      });
+      const message = {
+        ...dip,
+        signatures: dipSigs,
+        sourceSeals: [{ i: delegator.state.identifier, s: anchorIxn.body.s, d: anchorIxn.body.d }],
+      };
 
       const log = KeyEventLog.empty().append(message, { delegator });
       assert.equal(log.state.delegator, delegator.state.identifier);
@@ -599,19 +597,18 @@ describe(basename(import.meta.url), () => {
         nextKeyDigests: [delegateNext.publicKeyDigest],
         delegator: delegator.state.identifier,
       });
-      delegator = anchorDip(delegator, delegatorKey, dip.body);
+      delegator = anchorDip(delegator, delegatorKey, dip);
 
       // Triple's prefix references a different AID. The filter drops it,
       // so verification falls back to scanning the delegator KEL — which
       // does contain the matching anchor. Append must succeed.
       const anchorIxn = delegator.events[1];
       const dipSigs = sign(dip, [delegateKey]);
-      const message = new Message(dip.body, {
-        ControllerIdxSigs: dipSigs,
-        SealSourceTriples: [
-          { prefix: "EAaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", snu: anchorIxn.body.s, digest: anchorIxn.body.d },
-        ],
-      });
+      const message = {
+        ...dip,
+        signatures: dipSigs,
+        sourceSeals: [{ i: "EAaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", s: anchorIxn.body.s, d: anchorIxn.body.d }],
+      };
 
       const log = KeyEventLog.empty().append(message, { delegator });
       assert.equal(log.state.delegator, delegator.state.identifier);
@@ -648,8 +645,8 @@ describe(basename(import.meta.url), () => {
       assert.throws(
         () =>
           KeyEventLog.fromMessages([
-            new Message(bodyA, { ControllerIdxSigs: sign(dipA, [keyA]) }),
-            new Message(bodyB, { ControllerIdxSigs: sign(dipB, [keyB]) }),
+            { ...keyEventMessage(bodyA), signatures: sign(dipA, [keyA]) },
+            { ...keyEventMessage(bodyB), signatures: sign(dipB, [keyB]) },
           ]),
         { message: /no leaf AID/ },
       );
@@ -667,8 +664,8 @@ describe(basename(import.meta.url), () => {
       assert.throws(
         () =>
           KeyEventLog.fromMessages([
-            new Message(a.body, { ControllerIdxSigs: sign(a, [k0]) }),
-            new Message(b.body, { ControllerIdxSigs: sign(b, [k1]) }),
+            { ...a, signatures: sign(a, [k0]) },
+            { ...b, signatures: sign(b, [k1]) },
           ]),
         { message: /ambiguous multi-AID stream, found 2 leaf AIDs/ },
       );

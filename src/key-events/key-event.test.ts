@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { signWith as sign } from "../../test_utils/signing.ts";
-import { Message } from "../cesr/main.ts";
 import { generateKeyPair, type KeyPair } from "../keys/main.ts";
+import { issue, incept as registryIncept } from "../registries/main.ts";
 import {
   attachSourceSeal,
   backersFor,
@@ -11,7 +11,6 @@ import {
   delegatedRotate,
   incept,
   interact,
-  keyEventSeal,
   rotate,
 } from "./key-event.ts";
 import { KeyEventLog } from "./log.ts";
@@ -19,7 +18,7 @@ import { KeyEventLog } from "./log.ts";
 function inceptLog(key: KeyPair, nextKey: KeyPair): KeyEventLog {
   const event = incept({ signingKeys: [key.publicKey], nextKeyDigests: [nextKey.publicKeyDigest] });
   const sigs = sign(event, [key]);
-  return KeyEventLog.empty().append(new Message(event.body, { ControllerIdxSigs: sigs }));
+  return KeyEventLog.empty().append({ ...event, signatures: sigs });
 }
 
 describe(basename(import.meta.url), () => {
@@ -243,12 +242,12 @@ describe(basename(import.meta.url), () => {
       assert.deepEqual(event.body.a, []);
     });
 
-    test("should wrap data in a field array", () => {
+    test("should take other seals as they are", () => {
       const key0 = generateKeyPair({ insecureSeed: "k0" });
       const key1 = generateKeyPair({ insecureSeed: "k1" });
       const log = inceptLog(key0, key1);
       const anchor = { i: "EFoo", s: "0", d: "EBar" };
-      const event = interact(log.state, { data: anchor });
+      const event = interact(log.state, { data: [anchor] });
       assert.deepEqual(event.body.a, [anchor]);
     });
 
@@ -260,7 +259,7 @@ describe(basename(import.meta.url), () => {
       for (let i = 1; i <= 3; i++) {
         const event = interact(log.state);
         const sigs = sign(event, [key0]);
-        log = log.append(new Message(event.body, { ControllerIdxSigs: sigs }));
+        log = log.append({ ...event, signatures: sigs });
         assert.equal(log.state.lastEvent.s, i.toString(16));
       }
     });
@@ -310,11 +309,13 @@ describe(basename(import.meta.url), () => {
         ],
         removeBackers: ["BA4PSatfQMw1lYhQoZkSSvOCrE0Sdw1hmmniDL-yDtrB"],
         addBackers: ["BO3cCAfQiqndZBBxwNk6RGkyA-OA1XbZhBj3s4-VIsCo", "BPowpltoeF14nMbU1ng89JSoYf3AmWhZ50KaCaVO6SIW"],
-        data: {
-          i: "EHqSsH1Imc2MEcgzEordBUFqJKWTcRyTz2GRc2SG3aur",
-          s: "1",
-          d: "ENl9GdcDY-4hlg5GtVwOg2E9X7JHw-7Dr5Zq5KNirISF",
-        },
+        data: [
+          {
+            i: "EHqSsH1Imc2MEcgzEordBUFqJKWTcRyTz2GRc2SG3aur",
+            s: "1",
+            d: "ENl9GdcDY-4hlg5GtVwOg2E9X7JHw-7Dr5Zq5KNirISF",
+          },
+        ],
       });
 
       assert.deepEqual(Object.keys(event.body), [
@@ -362,7 +363,7 @@ describe(basename(import.meta.url), () => {
       const key0 = generateKeyPair({ insecureSeed: "k0" });
       const event = incept({ signingKeys: [key0.publicKey], nextKeyDigests: [] });
       const sigs = sign(event, [key0]);
-      const log = KeyEventLog.empty().append(new Message(event.body, { ControllerIdxSigs: sigs }));
+      const log = KeyEventLog.empty().append({ ...event, signatures: sigs });
 
       assert.throws(() => rotate(log.state, { signingKeys: [key0.publicKey], nextKeyDigests: [] }), {
         message: /does not contain pre-committed next key digest/,
@@ -408,9 +409,12 @@ describe(basename(import.meta.url), () => {
         nextKeyDigests: [key1.publicKeyDigest],
         backers,
       });
-      const log = KeyEventLog.empty().append(new Message(icp.body, { ControllerIdxSigs: sign(icp, [key0]) }), {
-        allowPartiallyWitnessed: true,
-      });
+      const log = KeyEventLog.empty().append(
+        { ...icp, signatures: sign(icp, [key0]) },
+        {
+          allowPartiallyWitnessed: true,
+        },
+      );
 
       const event = rotate(log.state, {
         signingKeys: [key1.publicKey],
@@ -501,7 +505,7 @@ describe(basename(import.meta.url), () => {
         delegator,
       });
       const sigs = sign(event, [key]);
-      return KeyEventLog.empty().append(new Message(event.body, { ControllerIdxSigs: sigs }));
+      return KeyEventLog.empty().append({ ...event, signatures: sigs });
     }
 
     test("should throw when state has no delegator", () => {
@@ -545,7 +549,7 @@ describe(basename(import.meta.url), () => {
         nextKeyDigests: [key2.publicKeyDigest],
       });
       const sigs = sign(event, [key1]);
-      const rotated = log.append(new Message(event.body, { ControllerIdxSigs: sigs }));
+      const rotated = log.append({ ...event, signatures: sigs });
 
       assert.equal(rotated.state.delegator, delegator);
     });
@@ -579,25 +583,44 @@ describe(basename(import.meta.url), () => {
   });
 
   describe("seals", () => {
-    test("should build a key event seal from the event it commits to", () => {
+    test("should anchor an event as the seal that commits to it", () => {
       const key0 = generateKeyPair({ insecureSeed: "k0" });
       const key1 = generateKeyPair({ insecureSeed: "k1" });
       const log = inceptLog(key0, key1);
       const event = interact(log.state);
 
-      assert.deepEqual(keyEventSeal(event), { i: event.body.i, s: event.body.s, d: event.body.d });
+      const anchoring = interact(log.state, { anchors: [event] });
+
+      assert.deepEqual(anchoring.body.a, [{ i: event.body.i, s: event.body.s, d: event.body.d }]);
+    });
+
+    test("should anchor events of a registry, and put other seals after them", () => {
+      const key0 = generateKeyPair({ insecureSeed: "k0" });
+      const key1 = generateKeyPair({ insecureSeed: "k1" });
+      const log = inceptLog(key0, key1);
+      const vcp = registryIncept({ ii: log.state.identifier });
+      const iss = issue({ i: "ECredential", ri: vcp.body.i });
+
+      const anchoring = interact(log.state, { anchors: [vcp, iss], data: [{ hello: "world" }] });
+
+      assert.deepEqual(anchoring.body.a, [
+        { i: vcp.body.i, s: "0", d: vcp.body.d },
+        { i: "ECredential", s: "0", d: iss.body.d },
+        { hello: "world" },
+      ]);
     });
 
     test("should attach a source couple naming the anchoring event, not the anchored one", () => {
       const key0 = generateKeyPair({ insecureSeed: "k0" });
       const key1 = generateKeyPair({ insecureSeed: "k1" });
       const log = inceptLog(key0, key1);
-      const anchoring = interact(log.state, { data: { hello: "world" } });
-      const anchored = incept({ signingKeys: [key1.publicKey], nextKeyDigests: [] });
+      const anchoring = interact(log.state, { data: [{ hello: "world" }] });
+      const event = incept({ signingKeys: [key1.publicKey], nextKeyDigests: [] });
 
-      attachSourceSeal(anchored, anchoring);
+      const anchored = attachSourceSeal(event, anchoring);
 
-      assert.deepEqual(anchored.attachments.SealSourceCouples, [{ snu: anchoring.body.s, digest: anchoring.body.d }]);
+      assert.deepEqual(anchored.sourceSeals, [{ s: anchoring.body.s, d: anchoring.body.d }]);
+      assert.deepEqual(event.sourceSeals, []);
     });
   });
 
@@ -612,7 +635,7 @@ describe(basename(import.meta.url), () => {
         backers: witnesses,
         backerThreshold: 0,
       });
-      return KeyEventLog.empty().append(new Message(event.body, { ControllerIdxSigs: sign(event, [key]) }));
+      return KeyEventLog.empty().append({ ...event, signatures: sign(event, [key]) });
     }
 
     test("should take an inception's backers from the event itself", () => {

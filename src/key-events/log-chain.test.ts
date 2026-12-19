@@ -2,27 +2,20 @@ import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { signWith } from "../../test_utils/signing.ts";
-import { Message } from "../cesr/main.ts";
-import { encodeEvent } from "../events/main.ts";
+import { encodeEvent, type KeyEventBody, type KeyEventMessage, keyEventMessage } from "../events/main.ts";
 import { generateKeyPair, type KeyPair } from "../keys/main.ts";
-import {
-  delegatedIncept,
-  delegatedRotate,
-  incept,
-  interact,
-  type KeyEventBody,
-  type KeyState,
-  rotate,
-} from "./key-event.ts";
+import { delegatedIncept, delegatedRotate, incept, interact, type KeyState, rotate } from "./key-event.ts";
 import { KeyEventLog } from "./log.ts";
 
-const sign = (event: Message, ...keys: KeyPair[]): Message<KeyEventBody> =>
-  new Message(event.body as KeyEventBody, { ControllerIdxSigs: signWith(event, keys) });
+const sign = (event: KeyEventMessage, ...keys: KeyPair[]): KeyEventMessage => ({
+  ...event,
+  signatures: signWith(event, keys),
+});
 
 /** Changes fields of an event, with a correct SAID unless it is one of the changes. */
-const alter = (event: Message, changes: Record<string, unknown>): Message => {
-  const body = { ...event.body, ...changes };
-  return new Message("d" in changes ? body : encodeEvent(body, { labels: ["d"] }));
+const alter = (event: KeyEventMessage, changes: Record<string, unknown>): KeyEventMessage => {
+  const body = { ...event.body, ...changes } as KeyEventBody;
+  return keyEventMessage("d" in changes ? body : encodeEvent(body, { labels: ["d"] }));
 };
 
 const makeInception = (key: KeyPair, next = generateKeyPair()) =>
@@ -32,7 +25,7 @@ describe(basename(import.meta.url), () => {
   describe("inception", () => {
     const key = generateKeyPair();
     const icp = makeInception(key);
-    const append = (event: Message) => KeyEventLog.empty().append(sign(event, key));
+    const append = (event: KeyEventMessage) => KeyEventLog.empty().append(sign(event, key));
 
     test("should reject an identifier that belongs to someone else", () => {
       const { i } = makeInception(generateKeyPair()).body;
@@ -87,8 +80,10 @@ describe(basename(import.meta.url), () => {
 
     test("should reject a forged identifier in a partially signed log", () => {
       const { i } = makeInception(generateKeyPair()).body;
-      const event = new Message(alter(icp, { i }).body as KeyEventBody);
-      assert.throws(() => KeyEventLog.empty().append(event, { allowPartiallySigned: true }), /SAID mismatch/);
+      assert.throws(
+        () => KeyEventLog.empty().append(alter(icp, { i }), { allowPartiallySigned: true }),
+        /SAID mismatch/,
+      );
     });
   });
 

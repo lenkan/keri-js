@@ -1,5 +1,12 @@
-import { Message } from "../cesr/main.ts";
-import { DUMMY_VERSION, encodeEvent, type IssueEventBody, type RevokeEventBody, timestamp } from "../events/main.ts";
+import {
+  DUMMY_VERSION,
+  encodeEvent,
+  type IssueEventBody,
+  type RegistryMessage,
+  type RevokeEventBody,
+  registryMessage,
+  timestamp,
+} from "../events/main.ts";
 
 export type { IssueEventBody, RevokeEventBody };
 
@@ -34,7 +41,7 @@ export interface RevokeEventArgs {
   dt?: Date | string;
 }
 
-export function issue(args: IssueEventArgs): Message<IssueEventBody> {
+export function issue(args: IssueEventArgs): RegistryMessage<IssueEventBody> {
   const body = encodeEvent<IssueEventBody>(
     {
       v: DUMMY_VERSION,
@@ -48,10 +55,10 @@ export function issue(args: IssueEventArgs): Message<IssueEventBody> {
     { labels: ["d"] },
   );
 
-  return new Message(body);
+  return registryMessage(body);
 }
 
-export function revoke(args: RevokeEventArgs): Message<RevokeEventBody> {
+export function revoke(args: RevokeEventArgs): RegistryMessage<RevokeEventBody> {
   const body = encodeEvent<RevokeEventBody>(
     {
       v: DUMMY_VERSION,
@@ -66,5 +73,5 @@ export function revoke(args: RevokeEventArgs): Message<RevokeEventBody> {
     { labels: ["d"] },
   );
 
-  return new Message(body);
+  return registryMessage(body);
 }

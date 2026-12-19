@@ -1,7 +1,14 @@
-import { encodeText, Indexer, Matter, Message } from "../cesr/main.ts";
-import { DUMMY_VERSION, encodeEvent, type ReceiptEventBody } from "../events/main.ts";
-import { collectSignatures, dedupe, isTransferable, type Signature, type Signer } from "../keys/main.ts";
-import type { KeyEventBody } from "./key-event.ts";
+import { encodeText, Indexer, Matter } from "../cesr/main.ts";
+import {
+  bodyOf,
+  DUMMY_VERSION,
+  encodeEvent,
+  type KeyEventMessage,
+  type ReceiptEventBody,
+  type ReceiptMessage,
+  receiptMessage,
+} from "../events/main.ts";
+import { collectSignatures, isTransferable, type Signature, type Signer, unique } from "../keys/main.ts";
 
 export type { ReceiptEventBody };
 
@@ -30,81 +37,72 @@ export interface ReceiptArgs {
  *
  * Note `rct` is not itself a KEL event type — a receipt is *about* a key event.
  */
-export function receipt(event: Message<KeyEventBody>, args?: ReceiptArgs): Message<ReceiptEventBody> {
-  const body = encodeEvent<ReceiptEventBody>(
-    {
-      v: DUMMY_VERSION,
-      t: "rct",
-      d: event.body.d,
-      i: event.body.i,
-      s: event.body.s,
-    },
-    { labels: [] },
+export function receipt(event: KeyEventMessage, args?: ReceiptArgs): ReceiptMessage {
+  const { d, i, s } = bodyOf(event);
+  const message = receiptMessage(
+    encodeEvent<ReceiptEventBody>({ v: DUMMY_VERSION, t: "rct", d, i, s }, { labels: [] }),
   );
 
-  const message = new Message<ReceiptEventBody>(body);
   if (args === undefined) {
     return message;
   }
 
   const backers = args.backers ?? [];
+  const witnessSignatures: string[] = [];
+  const couples: Signature[] = [];
 
   for (const { publicKey, signature } of collectSignatures(event, args)) {
     if (isTransferable(publicKey)) {
-      throw new Error(`${publicKey} is transferable, so it cannot receipt on its own — use endorse() instead`);
+      throw new Error(`${publicKey} is transferable, so it cannot receipt on its own — use sign() instead`);
     }
 
     const index = backers.indexOf(publicKey);
     if (index === -1) {
-      message.attachments.NonTransReceiptCouples.push({ prefix: publicKey, sig: signature });
+      couples.push({ publicKey, signature });
     } else {
-      message.attachments.WitnessIdxSigs.push(encodeText(Indexer.convert(Matter.parse(signature), index)));
+      witnessSignatures.push(encodeText(Indexer.convert(Matter.parse(signature), index)));
     }
   }
 
-  return message;
+  return { ...message, witnessSignatures, couples };
 }
 
 /**
- * Fold `receipt`'s signatures onto the event it receipts, as `WitnessIdxSigs`.
+ * Fold `receipt`'s signatures onto the event it receipts, as `witnessSignatures`.
  *
  * A couple names its signer by prefix and an indexed signature names it by position, so both
  * resolve against the same backer set. A couple from outside that set is dropped: a key event has
  * nowhere to carry a receipt from someone who is not one of its backers.
  *
  * Nothing is verified here — that is {@link KeyEventLog.append}'s job, the same split
- * {@link signEvent} keeps.
+ * {@link sign} keeps.
  *
- * Appends to any signatures already attached and returns the same event.
+ * Returns a new event, with the signatures added to any already there.
  */
-export function applyReceipt(
-  event: Message<KeyEventBody>,
-  receipt: Message<ReceiptEventBody>,
-  backers: string[],
-): Message<KeyEventBody> {
-  if (receipt.body.d !== event.body.d) {
-    throw new Error(`Receipt is for ${receipt.body.d}, not ${event.body.d}`);
+export function applyReceipt<M extends KeyEventMessage>(event: M, receipt: ReceiptMessage, backers: string[]): M {
+  const { d } = bodyOf(event);
+
+  if (bodyOf(receipt).d !== d) {
+    throw new Error(`Receipt is for ${bodyOf(receipt).d}, not ${d}`);
   }
 
-  const wigs = event.attachments.WitnessIdxSigs;
+  const wigs = [...event.witnessSignatures];
 
-  for (const sig of receipt.attachments.WitnessIdxSigs) {
+  for (const sig of receipt.witnessSignatures) {
     const { index } = Indexer.parse(sig);
     if (index >= backers.length) {
-      throw new Error(`Receipt signature is indexed ${index}, past the ${backers.length} backers of ${event.body.d}`);
+      throw new Error(`Receipt signature is indexed ${index}, past the ${backers.length} backers of ${d}`);
     }
 
     wigs.push(sig);
   }
 
-  for (const couple of receipt.attachments.NonTransReceiptCouples) {
-    const index = backers.indexOf(couple.prefix);
+  for (const couple of receipt.couples) {
+    const index = backers.indexOf(couple.publicKey);
     if (index !== -1) {
-      wigs.push(encodeText(Indexer.convert(Matter.parse(couple.sig), index)));
+      wigs.push(encodeText(Indexer.convert(Matter.parse(couple.signature), index)));
     }
   }
 
-  dedupe(wigs);
-
-  return event;
+  return { ...event, witnessSignatures: unique(wigs) };
 }

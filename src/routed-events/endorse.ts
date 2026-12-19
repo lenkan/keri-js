@@ -1,6 +1,6 @@
-import type { Message, TransIdxSigGroup, TransLastIdxSigGroup } from "../cesr/main.ts";
-import { isKeyEvent, type KeyState } from "../key-events/main.ts";
-import { collectSignatures, dedupe, indexSignatures, isTransferable, type SignerInput } from "../keys/main.ts";
+import type { Endorsement, RoutedMessage } from "../events/main.ts";
+import type { KeyState } from "../key-events/main.ts";
+import { collectSignatures, indexSignatures, isTransferable, type SignerInput, unique } from "../keys/main.ts";
 
 export interface EndorseOptions extends SignerInput {
   /** The identity being spoken for. Its signing keys decide the index. */
@@ -13,23 +13,13 @@ export interface EndorseOptions extends SignerInput {
 /**
  * Endorse a routed message — a reply, an exchange, a query — as `state`.
  *
- * The attachment group follows from the identity, not from a choice: a
- * transferable AID is committed to the establishment event its keys came from
- * and gets a `TransIdxSigGroup`, while a non-transferable one has no key
- * history to name and gets a bare couple. Key events belong to `signEvent`.
+ * The endorsement follows from the identity, not from a choice: a transferable AID is committed to
+ * the establishment event its keys came from, while a non-transferable one has no key history to
+ * name and gets a bare couple. Key events are signed by their own controller instead.
  *
- * Appends to any signatures already attached and returns the same message.
+ * Returns a new message, with the signatures added to any already there.
  */
-export function endorse<T extends Message>(message: T, options: EndorseOptions): T {
-  if (isKeyEvent(message)) {
-    throw new Error(`${message.body.t} is a key event — use signEvent() instead`);
-  }
-
-  // A receipt is signed over the event it receipts, which this never sees.
-  if (message.body.t === "rct") {
-    throw new Error("A receipt is signed over the event it receipts — use receipt() instead");
-  }
-
+export function endorse<M extends RoutedMessage>(message: M, options: EndorseOptions): M {
   const { state, latest } = options;
   const signatures = collectSignatures(message, options);
 
@@ -42,73 +32,31 @@ export function endorse<T extends Message>(message: T, options: EndorseOptions):
       throw new Error(`A non-transferable identifier signs only with ${state.identifier}`);
     }
 
-    message.attachments.NonTransReceiptCouples.push({ prefix: state.identifier, sig: signatures[0].signature });
-    dedupe(message.attachments.NonTransReceiptCouples);
-
-    return message;
+    return { ...message, couples: unique([...message.couples, signatures[0]]) };
   }
 
-  const sigs = indexSignatures(signatures, state.signingKeys);
-  const { TransIdxSigGroups, TransLastIdxSigGroups } = message.attachments;
+  const establishment = latest ? undefined : { s: state.lastEstablishment.s, d: state.lastEstablishment.d };
+  const existing = message.endorsements.find((endorsement) => endorsement.i === state.identifier);
 
-  let target: TransIdxSigGroup | TransLastIdxSigGroup;
-  if (latest) {
-    discard(TransIdxSigGroups, state.identifier);
-    target = group(TransLastIdxSigGroups, state.identifier, () => ({
-      prefix: state.identifier,
-      ControllerIdxSigs: [],
-    }));
-  } else {
-    discard(TransLastIdxSigGroups, state.identifier);
-    const pinned = group(TransIdxSigGroups, state.identifier, () => ({
-      prefix: state.identifier,
-      snu: state.lastEstablishment.s,
-      digest: state.lastEstablishment.d,
-      ControllerIdxSigs: [],
-    }));
+  // A group left by an earlier establishment holds signatures indexed against keys that are no
+  // longer current, so endorsing again after a rotation replaces the seal and drops them rather
+  // than keeping both.
+  const kept = existing && sameEstablishment(existing.establishment, establishment) ? existing.signatures : [];
+  const endorsement: Endorsement = {
+    i: state.identifier,
+    ...(establishment && { establishment }),
+    signatures: unique([...kept, ...indexSignatures(signatures, state.signingKeys)]),
+  };
 
-    // A group left by an earlier establishment holds signatures indexed against
-    // keys that are no longer current, so re-endorsing after a rotation
-    // replaces the seal and drops them rather than keeping both.
-    if (pinned.snu !== state.lastEstablishment.s || pinned.digest !== state.lastEstablishment.d) {
-      pinned.snu = state.lastEstablishment.s;
-      pinned.digest = state.lastEstablishment.d;
-      pinned.ControllerIdxSigs.length = 0;
-    }
+  // `verify` reads only the first endorsement of an identifier, so a second one would silently lose
+  // signatures.
+  const endorsements = existing
+    ? message.endorsements.map((other) => (other === existing ? endorsement : other))
+    : [...message.endorsements, endorsement];
 
-    target = pinned;
-  }
-
-  target.ControllerIdxSigs.push(...sigs);
-  dedupe(target.ControllerIdxSigs);
-
-  return message;
+  return { ...message, endorsements };
 }
 
-/**
- * Fold into the group already carrying this prefix rather than adding a second
- * one — `verifyReply` and `verifyExchange` read only the first group matching a
- * prefix, so a split set would silently lose signatures.
- */
-function group<T extends { prefix: string }>(groups: T[], prefix: string, create: () => T): T {
-  const existing = groups.find((g) => g.prefix === prefix);
-  if (existing) {
-    return existing;
-  }
-
-  const created = create();
-  groups.push(created);
-  return created;
-}
-
-/**
- * Drop this prefix from the group kind we are not writing to. The verifier
- * prefers `TransIdxSigGroups`, so leaving both kinds behind would hide one.
- */
-function discard(groups: { prefix: string }[], prefix: string): void {
-  for (let i = groups.length - 1; i >= 0; i--) {
-    if (groups[i].prefix === prefix) {
-      groups.splice(i, 1);
-    }
-  }
+function sameEstablishment(a: Endorsement["establishment"], b: Endorsement["establishment"]): boolean {
+  return a?.s === b?.s && a?.d === b?.d;
 }

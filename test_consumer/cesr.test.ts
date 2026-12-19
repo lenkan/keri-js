@@ -1,17 +1,15 @@
 import assert from "node:assert";
-import { createReadStream } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { describe, test } from "node:test";
-import { Decoder, decodeBase64Url, Encoder, encodeBase64Url, encodeText, Matter, parse, v2 } from "keri/cesr";
-
-const fixture = (name: string) => new URL(`../fixtures/${name}`, import.meta.url);
+import { Decoder, decodeBase64Url, Encoder, encodeBase64Url, v1, v2 } from "keri/cesr";
 
 describe("cesr", () => {
-  test("parses a key event log stream", async () => {
-    const messages = await Array.fromAsync(parse(createReadStream(fixture("alice.cesr"))));
+  test("reads the body and the groups of a stream", async () => {
+    const items = new Decoder().decode(await readFile(new URL("../fixtures/alice.cesr", import.meta.url)));
 
-    assert.equal(messages.length, 2);
-    assert.equal(messages[0]?.body.t, "icp");
-    assert.equal(messages[0].attachments.ControllerIdxSigs.length, 1);
+    assert.equal(items[0]?.type, "body");
+    assert.equal(items.filter((item) => item.type === "body").length, 2);
+    assert.ok(items.some((item) => item.type === "group" && item.name === "AttachmentGroup"));
   });
 
   test("round-trips a value through Encoder and Decoder", () => {
@@ -20,12 +18,14 @@ describe("cesr", () => {
     assert.deepEqual(decoder.decode(encoder.encode([{ code: "M", value: 5n }])), [{ code: "M", value: 5n }]);
   });
 
-  test("round-trips a primitive through encodeText and Matter.parse", () => {
-    const digest = Matter.crypto.blake3_256(new Uint8Array(32));
-    const text = encodeText(digest);
+  test("round-trips a digest as text", () => {
+    const encoder = new Encoder({ table: v1, type: "digest" });
+    const decoder = new Decoder({ tables: [v1], type: "digest" });
+    const digest = { code: "E", value: new Uint8Array(32) };
+    const text = encoder.encode([digest]);
 
     assert.equal(text.length, 44);
-    assert.deepEqual(Matter.parse(text).raw, digest.raw);
+    assert.deepEqual(decoder.decode(text), [digest]);
   });
 });
 

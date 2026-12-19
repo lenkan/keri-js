@@ -3,8 +3,16 @@ import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { signRaw } from "../../test_utils/signing.ts";
-import { Attachments, encodeText, Matter, type Message, parse } from "../cesr/main.ts";
-import { generateKeyPair, type InceptEventBody, KeyEvent } from "../main.ts";
+import { decodeUtf8, Matter } from "../cesr/main.ts";
+import {
+  encodeAttachments,
+  generateKeyPair,
+  type InceptEventBody,
+  type KeriMessage,
+  KeyEvent,
+  type KeyEventMessage,
+  parse,
+} from "../main.ts";
 import { MemoryStore } from "./memory-store.ts";
 import { Witness } from "./witness.ts";
 
@@ -12,8 +20,8 @@ function request(path: string, init: RequestInit = {}): Request {
   return new Request(`http://localhost${path}`, init);
 }
 
-async function collect(stream: ReadableStream<Uint8Array> | null): Promise<Message[]> {
-  const result: Message[] = [];
+async function collect(stream: ReadableStream<Uint8Array> | null): Promise<KeriMessage[]> {
+  const result: KeriMessage[] = [];
   for await (const message of parse(stream ?? new Uint8Array())) {
     result.push(message);
   }
@@ -31,7 +39,7 @@ function makeWitness(): Witness {
 class TestContext {
   readonly witness = makeWitness();
   readonly fetch = this.witness.fetch;
-  icp: Message<InceptEventBody>;
+  icp: KeyEventMessage<InceptEventBody>;
   sigs: string[];
 
   constructor() {
@@ -43,14 +51,14 @@ class TestContext {
     this.sigs = [signRaw(this.icp.raw, privateKey0, 0)];
   }
 
-  async receipt(event: Message<InceptEventBody>, sigs: string[]): Promise<Response> {
+  async receipt(event: KeyEventMessage<InceptEventBody>, sigs: string[]): Promise<Response> {
     return this.fetch(
       request("/receipts", {
         method: "POST",
-        body: new TextDecoder().decode(event.raw),
+        body: decodeUtf8(event.raw),
         headers: {
           "Content-Type": "application/json",
-          "CESR-ATTACHMENT": encodeText(new Attachments({ ControllerIdxSigs: sigs }).frames()),
+          "CESR-ATTACHMENT": encodeAttachments({ ...event, signatures: sigs }),
         },
       }),
     );
@@ -75,6 +83,7 @@ describe(basename(import.meta.url), () => {
       const messages = await collect(response.body);
 
       assert(messages.length > 0);
+      assert.ok(messages[0].kind === "key-event");
       assert.strictEqual(messages[0].body.t, "icp");
       assert.strictEqual(messages[0].body.i, context.witness.aid);
     });
@@ -84,7 +93,7 @@ describe(basename(import.meta.url), () => {
       const response = await context.fetch(request("/oobi", { method: "GET" }));
       const messages = await collect(response.body);
 
-      const message = messages.find((m) => m.body.r === "/loc/scheme");
+      const message = messages.find((m) => m.kind === "routed" && m.body.r === "/loc/scheme");
       assert.partialDeepStrictEqual(message?.body, {
         t: "rpy",
         r: "/loc/scheme",
@@ -97,9 +106,10 @@ describe(basename(import.meta.url), () => {
 
       const messages = await collect(response.body);
 
-      const message = messages.find((m) => m.body.r === "/end/role/add");
-      assert.strictEqual(message?.body.t, "rpy");
-      assert.strictEqual(message?.body.r, "/end/role/add");
+      const message = messages.find((m) => m.kind === "routed" && m.body.r === "/end/role/add");
+      assert.ok(message?.kind === "routed");
+      assert.strictEqual(message.body.t, "rpy");
+      assert.strictEqual(message.body.r, "/end/role/add");
     });
   });
 
@@ -120,14 +130,14 @@ describe(basename(import.meta.url), () => {
       const context = new TestContext();
       await context.receipt(context.icp, context.sigs);
 
-      const rct = KeyEvent.receipt(context.icp);
-      const rctAtc = new Attachments({ NonTransReceiptCouples: [] });
+      const watcher = generateKeyPair({ nonTransferable: true });
+      const rct = KeyEvent.receipt(context.icp, { signers: [watcher] });
 
       const response = await context.fetch(
         request("/", {
           method: "POST",
-          body: new TextDecoder().decode(rct.raw),
-          headers: { "CESR-ATTACHMENT": encodeText(rctAtc.frames()) },
+          body: decodeUtf8(rct.raw),
+          headers: { "CESR-ATTACHMENT": encodeAttachments(rct) },
         }),
       );
 
@@ -150,16 +160,14 @@ describe(basename(import.meta.url), () => {
       const rctResponse = await context2.receipt(icpWithWitnesses, icpSigs);
       const [rctMessage] = await collect(rctResponse.body);
 
-      const rct = KeyEvent.receipt(icpWithWitnesses);
-      const rctAtc = new Attachments({
-        NonTransReceiptCouples: rctMessage.attachments.NonTransReceiptCouples,
-      });
+      assert.ok(rctMessage.kind === "receipt");
+      const rct = { ...KeyEvent.receipt(icpWithWitnesses), couples: rctMessage.couples };
 
       const response = await context1.fetch(
         request("/", {
           method: "POST",
-          body: new TextDecoder().decode(rct.raw),
-          headers: { "CESR-ATTACHMENT": encodeText(rctAtc.frames()) },
+          body: decodeUtf8(rct.raw),
+          headers: { "CESR-ATTACHMENT": encodeAttachments(rct) },
         }),
       );
 
@@ -168,7 +176,8 @@ describe(basename(import.meta.url), () => {
       const oobiResponse = await context1.fetch(request(`/oobi/${icpWithWitnesses.body.i}`, { method: "GET" }));
       const messages = await collect(oobiResponse.body);
       assert(messages.length > 0);
-      assert.strictEqual(messages[0].attachments.WitnessIdxSigs.length, 2);
+      assert.ok(messages[0].kind === "key-event");
+      assert.strictEqual(messages[0].witnessSignatures.length, 2);
     });
   });
 
@@ -189,15 +198,16 @@ describe(basename(import.meta.url), () => {
       const messages = await collect(response.body);
 
       assert(messages.length > 0);
+      assert.ok(messages[0].kind === "receipt");
       assert.strictEqual(messages[0].body.t, "rct");
       assert.strictEqual(messages[0].body.d, context.icp.body.d);
 
-      const couples = messages[0].attachments.NonTransReceiptCouples;
+      const { couples } = messages[0];
       assert.strictEqual(couples.length, 1);
 
       const couple = couples[0];
-      const sigMatter = Matter.parse(couple.sig);
-      const keyMatter = Matter.parse(couple.prefix);
+      const sigMatter = Matter.parse(couple.signature);
+      const keyMatter = Matter.parse(couple.publicKey);
       assert(ed25519.verify(sigMatter.raw, context.icp.raw, keyMatter.raw));
     });
 
@@ -211,13 +221,14 @@ describe(basename(import.meta.url), () => {
       const messages = await collect(oobiResponse.body);
 
       assert(messages.length > 0);
+      assert.ok(messages[0].kind === "key-event");
       assert.partialDeepStrictEqual(messages[0].body, {
         t: "icp",
         i: context.icp.body.i,
         s: "0",
       });
 
-      assert.strictEqual(messages[0].attachments.ControllerIdxSigs.length, 1);
+      assert.strictEqual(messages[0].signatures.length, 1);
     });
   });
 });

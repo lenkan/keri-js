@@ -6,6 +6,7 @@
  * needing more than this list import `./internal.ts`.
  */
 export type {
+  Anchorable,
   DelegatedInceptArgs,
   DelegatedRotateArgs,
   DipEventBody,
@@ -26,11 +27,7 @@ export {
   delegatedRotate,
   incept,
   interact,
-  isEstablishment,
-  isKeyEvent,
-  keyEventSeal,
   rotate,
 } from "./key-event.ts";
 export { type AppendOptions, KeyEventLog } from "./log.ts";
 export { applyReceipt, type ReceiptArgs, type ReceiptEventBody, receipt } from "./receipt-event.ts";
-export { type SignEventOptions, signEvent } from "./sign.ts";

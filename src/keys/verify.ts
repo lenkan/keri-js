@@ -4,8 +4,8 @@ import { parseThreshold, type Threshold } from "./threshold.ts";
 
 export interface VerifyOptions {
   threshold: Threshold;
-  keys: string[];
-  sigs: string[]; // Indexer-encoded; sig.index identifies which key it signs for
+  keys: readonly string[];
+  sigs: readonly string[]; // Indexer-encoded; sig.index identifies which key it signs for
 }
 
 export type VerifyResult =

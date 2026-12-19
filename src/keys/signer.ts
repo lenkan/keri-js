@@ -1,5 +1,5 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
-import { encodeText, Indexer, Matter, type Message } from "../cesr/main.ts";
+import { encodeText, Indexer, Matter } from "../cesr/main.ts";
 
 /**
  * Produces signatures for one key.
@@ -51,7 +51,7 @@ export interface SignerInput {
  * The message signed is not always the one the signatures end up on: a receipt
  * is signed over the event it receipts.
  */
-export function collectSignatures(message: Message, options: SignerInput): Signature[] {
+export function collectSignatures(message: { readonly raw: Uint8Array }, options: SignerInput): Signature[] {
   const { signers = [], signatures = [] } = options;
 
   if (signers.length === 0 && signatures.length === 0) {
@@ -81,19 +81,15 @@ export function indexSignatures(signatures: Signature[], keys: string[]): string
 }
 
 /** A replayed stream would otherwise double every signature it carries. */
-export function dedupe<T>(entries: T[]): void {
+export function unique<T>(entries: readonly T[]): T[] {
   const seen = new Set<string>();
 
-  entries.splice(
-    0,
-    entries.length,
-    ...entries.filter((entry) => {
-      const key = JSON.stringify(entry);
-      if (seen.has(key)) {
-        return false;
-      }
-      seen.add(key);
-      return true;
-    }),
-  );
+  return entries.filter((entry) => {
+    const key = JSON.stringify(entry);
+    if (seen.has(key)) {
+      return false;
+    }
+    seen.add(key);
+    return true;
+  });
 }

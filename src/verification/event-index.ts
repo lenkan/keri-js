@@ -1,22 +1,14 @@
-import { type Attachments, type AttachmentsInit, Message } from "../cesr/main.ts";
-import type { CredentialBody } from "../credentials/main.ts";
-import { type DipEventBody, isKelEventType, type KeyEventBody } from "../key-events/internal.ts";
-import { isTelEventType, type RegistryEventBody } from "../registries/internal.ts";
-import { type ExchangeEventBody, embeds } from "../routed-events/main.ts";
-
-// A replayed stream would otherwise double every signature it carries.
-function unique<T>(entries: T[]): T[] {
-  const seen = new Set<string>();
-
-  return entries.filter((entry) => {
-    const key = JSON.stringify(entry);
-    if (seen.has(key)) {
-      return false;
-    }
-    seen.add(key);
-    return true;
-  });
-}
+import type {
+  CredentialMessage,
+  KeriMessage,
+  KeyEventMessage,
+  RegistryMessage,
+  SourceSeal,
+  UnknownMessage,
+} from "../events/main.ts";
+import { isKelEventType } from "../key-events/internal.ts";
+import { unique } from "../keys/main.ts";
+import { isTelEventType } from "../registries/internal.ts";
 
 /**
  * The key events, registry events and credentials carried by a CESR stream,
@@ -28,21 +20,28 @@ function unique<T>(entries: T[]): T[] {
  * other credentials that arrived with it.
  */
 export class EventIndex {
-  #keyEvents = new Map<string, Message<KeyEventBody>[]>();
-  #registryEvents = new Map<string, Message<RegistryEventBody>[]>();
-  #credentials = new Map<string, Message<CredentialBody>>();
+  #keyEvents = new Map<string, KeyEventMessage[]>();
+  #registryEvents = new Map<string, RegistryMessage[]>();
+  #credentials = new Map<string, CredentialMessage>();
+  #malformed: UnknownMessage[] = [];
 
-  constructor(messages: Iterable<Message>) {
+  constructor(messages: Iterable<KeriMessage>) {
     for (const message of flatten(messages)) {
-      if (isKelEventType(message.body.t)) {
-        const event = message as Message<KeyEventBody>;
-        push(this.#keyEvents, event.body.i, event);
-      } else if (isTelEventType(message.body.t)) {
-        const event = message as Message<RegistryEventBody>;
-        push(this.#registryEvents, event.body.t === "vcp" ? event.body.i : event.body.ri, event);
-      } else if (message.version.protocol === "ACDC") {
-        const credential = message as Message<CredentialBody>;
-        this.#credentials.set(credential.body.d, credential);
+      switch (message.kind) {
+        case "key-event":
+          push(this.#keyEvents, message.body.i, message);
+          break;
+        case "registry":
+          push(this.#registryEvents, message.body.t === "vcp" ? message.body.i : message.body.ri, message);
+          break;
+        case "credential":
+          this.#credentials.set(message.body.d, message);
+          break;
+        case "unknown":
+          if (isMalformed(message)) {
+            this.#malformed.push(message);
+          }
+          break;
       }
     }
 
@@ -55,8 +54,8 @@ export class EventIndex {
    * Key events for `aid`, preceded by those of every delegator above it so
    * `KeyEventLog` can verify a delegated AID's `dip` anchor.
    */
-  keyEvents(aid: string): Message<KeyEventBody>[] {
-    const chain: Message<KeyEventBody>[] = [];
+  keyEvents(aid: string): KeyEventMessage[] {
+    const chain: KeyEventMessage[] = [];
     const visited = new Set<string>();
     let current: string | undefined = aid;
 
@@ -68,22 +67,22 @@ export class EventIndex {
       }
 
       chain.push(...events);
-      const first = events[0];
-      current = first?.body.t === "dip" ? (first.body as DipEventBody).di : undefined;
+      const first = events[0]?.body;
+      current = first?.t === "dip" ? first.di : undefined;
     }
 
     return chain;
   }
 
-  registryEvents(registry: string): Message<RegistryEventBody>[] {
+  registryEvents(registry: string): RegistryMessage[] {
     return this.#registryEvents.get(registry) ?? [];
   }
 
-  get credentials(): Message<CredentialBody>[] {
+  get credentials(): CredentialMessage[] {
     return Array.from(this.#credentials.values());
   }
 
-  credential(said: string): Message<CredentialBody> | null {
+  credential(said: string): CredentialMessage | null {
     return this.#credentials.get(said) ?? null;
   }
 
@@ -94,6 +93,15 @@ export class EventIndex {
   get registries(): string[] {
     return Array.from(this.#registryEvents.keys());
   }
+
+  /** Messages of a type this library verifies, that are not well formed. They are in no other list. */
+  get malformed(): UnknownMessage[] {
+    return this.#malformed;
+  }
+}
+
+function isMalformed({ body }: UnknownMessage): boolean {
+  return isKelEventType(body.t) || isTelEventType(body.t) || (typeof body.v === "string" && body.v.startsWith("ACDC"));
 }
 
 function push<T>(map: Map<string, T[]>, key: string, value: T): void {
@@ -106,8 +114,8 @@ function push<T>(map: Map<string, T[]>, key: string, value: T): void {
 }
 
 interface Entry {
-  message: Message;
-  duplicates: Attachments[];
+  message: KeriMessage;
+  duplicates: KeriMessage[];
 }
 
 /**
@@ -115,13 +123,13 @@ interface Entry {
  * unwrapped.
  *
  * Two copies of the same message are not interchangeable: an ACDC unwrapped
- * from a grant is rejoined with the `SealSourceTriples` naming its issuance,
- * which a bare copy of the same ACDC elsewhere in the stream does not carry,
- * and a key event may arrive with or without its signatures. Attachments from
- * every copy are therefore folded together, so a copy that happens to arrive
- * without them is not what gets indexed.
+ * from a grant is rejoined with the source seals naming its issuance, which a
+ * bare copy of the same ACDC elsewhere in the stream does not carry, and a key
+ * event may arrive with or without its signatures. What every copy carries is
+ * therefore folded together, so a copy that happens to arrive without them is
+ * not what gets indexed.
  */
-function flatten(messages: Iterable<Message>): Message[] {
+function flatten(messages: Iterable<KeriMessage>): KeriMessage[] {
   const entries: Entry[] = [];
   const byDigest = new Map<string, Entry>();
 
@@ -135,8 +143,8 @@ function flatten(messages: Iterable<Message>): Message[] {
     // Unwrapped once per copy rather than once per SAID: a second copy of an
     // exn can carry pathed attachments the first lacked, and the embeds it
     // yields merge by SAID like anything else.
-    if (message.body.t === "exn") {
-      pending.push(...Object.values(embeds(message as Message<ExchangeEventBody>)));
+    if (message.kind === "routed") {
+      pending.push(...Object.values(message.embeds));
       continue;
     }
 
@@ -148,7 +156,7 @@ function flatten(messages: Iterable<Message>): Message[] {
 
     const existing = byDigest.get(digest);
     if (existing) {
-      existing.duplicates.push(message.attachments);
+      existing.duplicates.push(message);
       continue;
     }
 
@@ -157,11 +165,7 @@ function flatten(messages: Iterable<Message>): Message[] {
     byDigest.set(digest, entry);
   }
 
-  // Rebuilding from the same body reproduces the same raw bytes, since that is
-  // how the parser built the message in the first place.
-  return entries.map(({ message, duplicates }) =>
-    duplicates.length === 0 ? message : new Message(message.body, merge([message.attachments, ...duplicates])),
-  );
+  return entries.map(({ message, duplicates }) => (duplicates.length === 0 ? message : merge(message, duplicates)));
 }
 
 /**
@@ -176,20 +180,28 @@ function flatten(messages: Iterable<Message>): Message[] {
  * anchors correctly. A copy carrying no hint at all still learns one from a
  * copy that does, which is what an ACDC unwrapped from a grant needs.
  */
-function merge(copies: Attachments[]): AttachmentsInit {
-  return {
-    ControllerIdxSigs: unique(copies.flatMap((a) => a.ControllerIdxSigs)),
-    WitnessIdxSigs: unique(copies.flatMap((a) => a.WitnessIdxSigs)),
-    FirstSeenReplayCouples: unique(copies.flatMap((a) => a.FirstSeenReplayCouples)),
-    NonTransReceiptCouples: unique(copies.flatMap((a) => a.NonTransReceiptCouples)),
-    TransIdxSigGroups: unique(copies.flatMap((a) => a.TransIdxSigGroups)),
-    TransLastIdxSigGroups: unique(copies.flatMap((a) => a.TransLastIdxSigGroups)),
-    PathedMaterialCouples: unique(copies.flatMap((a) => a.PathedMaterialCouples)),
-    SealSourceTriples: firstPresent(copies, (a) => a.SealSourceTriples),
-    SealSourceCouples: firstPresent(copies, (a) => a.SealSourceCouples),
-  };
-}
+function merge(first: KeriMessage, duplicates: KeriMessage[]): KeriMessage {
+  const copies = [first, ...duplicates];
+  const seals = (): readonly SourceSeal[] =>
+    copies.flatMap((copy) => ("sourceSeals" in copy ? [copy.sourceSeals] : [])).find((found) => found.length > 0) ?? [];
 
-function firstPresent<T>(copies: Attachments[], select: (attachments: Attachments) => T[]): T[] {
-  return copies.map(select).find((entries) => entries.length > 0) ?? [];
+  switch (first.kind) {
+    case "key-event": {
+      const keyEvents = copies.filter((copy): copy is KeyEventMessage => copy.kind === "key-event");
+      return {
+        ...first,
+        signatures: unique(keyEvents.flatMap((copy) => copy.signatures)),
+        witnessSignatures: unique(keyEvents.flatMap((copy) => copy.witnessSignatures)),
+        sourceSeals: seals(),
+        ...(keyEvents.find((copy) => copy.firstSeen)?.firstSeen && {
+          firstSeen: keyEvents.find((copy) => copy.firstSeen)?.firstSeen,
+        }),
+      };
+    }
+    case "registry":
+    case "credential":
+      return { ...first, sourceSeals: seals() };
+    default:
+      return first;
+  }
 }
