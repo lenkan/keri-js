@@ -10,7 +10,8 @@ This codebase supports **both CESR v1 and v2**. KERI/ACDC events default to v1 (
 
 | Concern | File(s) |
 | --- | --- |
-| Code table constants (auto-generated) | `src/cesr/codes.ts` |
+| Code tables, types and groups (JSON, by hand) | `src/cesr/tables/` |
+| Code table constants (auto-generated, being replaced by the tables) | `src/cesr/codes.ts` |
 | Primitive (matter) encode/decode | `src/cesr/matter.ts` |
 | Indexed signature encode/decode | `src/cesr/indexer.ts` |
 | Count code framing (v1 + v2 registries) | `src/cesr/counter.ts`, `src/cesr/frame.ts` |
@@ -101,7 +102,7 @@ Signatures attach with an **index** identifying which key in `k` they signed for
 | `A`–`Z`,`a`–`z` | 1 | 0 | 2 | `$#&&` |
 | `0` | 1 | 1 | 4 | `0$##&&&&` |
 | `2` | 2 | 2 | 6 | `2$####&&&&` |
-| `3` | 3 | 3 | 6 | `3$######&&&&` |
+| `3` | 3 | 3 | 8 | `3$######&&&&` |
 
 Legend: `$` = type, `#` = index/ondex chars, `&` = value chars.
 
@@ -117,9 +118,33 @@ loop:
   // CBOR / MGPK paths similar but via tritet on raw bytes
 ```
 
-Group recursion is tritet-checked on each member, so groups can mix domains and serializations as long as composability holds.
+Tritets only apply at the top level, which is also the only place JSON, CBOR and MGPK may be interleaved. Inside a group everything is in the domain of its count code, and a non-native serialization must be wrapped as a CESR primitive.
 
-## 8. When to consult the upstream spec
+## 8. Our tables
+
+`src/cesr/tables/` describes CESR as data. The JSON files are the source, and can be used from other languages. `table.ts` documents the format.
+
+| File | Content | Source |
+| --- | --- | --- |
+| `primitives.json` | Code tables, and the types that say what a primitive means in a group | Spec (`7a6adca6`), type codes from KERIpy |
+| `aaa-1.json` | v1 groups | KERIpy 1.3.6. The spec has no v1 table |
+| `aaa-2.json` | v2 groups | Spec (`7a6adca6`) |
+
+v1 counts *items* in most groups, so their length is only known by reading them. v2 always counts quadlets.
+
+KERIpy releases disagree on two things that the tables list alternatives for:
+
+| KERIpy | Large groups | Genus code |
+| --- | --- | --- |
+| 1.1.x, 1.2.x up to 1.2.13, 1.3.x | `-0X` | `--AAA` |
+| 1.2.14 | `-0X` | `-_AAA` |
+| 2.x development releases, and the spec | `--X` | `-_AAA` |
+
+The v2 tables in KERIpy 1.x are incompatible with the spec, and are not supported.
+
+`drift.test.ts` lists every difference from the releases in `fixtures/codes/`. When following KERIpy, ignore `.dev` releases, and change v2 only when the spec changes.
+
+## 9. When to consult the upstream spec
 
 - Looking up a code not surfaced through `MatterTable` / `Counter` registries.
 - Implementing a new primitive (cipher, encrypter, salt, …) not yet in `matter.ts`.

@@ -56,6 +56,7 @@
     "precheck": "npm run build",
     "check": "tsc --noEmit",
     "clean": "node scripts/clean.ts",
+    "generate:tables": "node --no-warnings scripts/generate-tables.ts",
     "format": "biome format --write .",
     "knip": "knip",
     "update-deps": "ncu -i"

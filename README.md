@@ -281,19 +281,38 @@ change makes the library touch the network, the environment or the filesystem, t
 
 `src/cesr/codes.ts` is generated from KERIpy's code tables, `fixtures/cesr_test_vectors.json` from
 its primitives, `fixtures/events/` from its event constructors and `fixtures/credentials/` from its
-registry and ACDC constructors. All need a `.venv` with KERIpy from `requirements.txt`:
+registry and ACDC constructors. The last two need a `.venv` with KERIpy from `requirements.txt`:
 
 ```sh
 python -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python scripts/generate-codec.py > src/cesr/codes.ts
-.venv/bin/python scripts/generate-test-vector.py > fixtures/cesr_test_vectors.json
 .venv/bin/python scripts/generate-event-vectors.py fixtures/events
 .venv/bin/python scripts/generate-credential-vectors.py fixtures/credentials
 ```
 
-The last two write `keri-<version>/` under the directory named, one file per log. Each owns its
-directory and clears it first, so a renamed log leaves nothing stale behind. The tests read whatever
-directories are there, so a second KERIpy version is a directory to drop in.
+Do **not** regenerate `codes.ts` or `cesr_test_vectors.json` (`generate-codec.py` and
+`generate-test-vector.py`) with that KERIpy. Both came from a 2.x development release, whose tables
+differ, so 1.3.6 would replace them with older ones.
+
+The CESR tables in `src/cesr/tables/*.json` are written by hand: v1 from KERIpy 1.x, v2 from the CESR
+spec. After editing them, regenerate the TypeScript beside them:
+
+```sh
+npm run generate:tables
+```
+
+`fixtures/codes/` holds the codes of several KERIpy releases, and `drift.test.ts` lists every way they
+differ from our tables. To compare with another release, dump it and add it to that test. KERIpy 2.x
+needs Python 3.14:
+
+```sh
+uv run --no-project --python 3.13 --with keri==1.2.14 scripts/generate-code-dump.py > fixtures/codes/keri-1.2.14.json
+uv run --no-project --python 3.13 --with keri==1.3.6 scripts/generate-code-dump.py > fixtures/codes/keri-1.3.6.json
+uv run --no-project --python 3.14 --with keri==2.1.0.dev3 scripts/generate-code-dump.py > fixtures/codes/keri-2.1.0.dev3.json
+```
+
+The event and credential generators write `keri-<version>/` under the directory named, one file per
+log. Each owns its directory and clears it first, so a renamed log leaves nothing stale behind. The
+tests read whatever directories are there, so a second KERIpy version is a directory to drop in.
 
 `generate-credential-vectors.py` writes a `chained` log — GLEIF issues a QVI credential to the QVI,
 which issues a Legal Entity credential carrying an `e` edge back to it — and replays what it wrote
