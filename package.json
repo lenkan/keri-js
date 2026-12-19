@@ -56,7 +56,8 @@
     "precheck": "npm run build",
     "check": "tsc --noEmit",
     "clean": "node scripts/clean.ts",
-    "format": "biome format --write ."
+    "format": "biome format --write .",
+    "knip": "knip"
   },
   "dependencies": {
     "@noble/curves": "^2.0.0",
@@ -67,6 +68,7 @@
     "@types/debug": "^4.1.13",
     "@types/node": "^22.15.30",
     "debug": "^4.4.3",
+    "knip": "^6.56.2",
     "typescript": "^7.0.2"
   }
 }
