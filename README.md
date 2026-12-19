@@ -141,6 +141,9 @@ nowhere to carry it.
 backers itself, and the key state for anything after one. A rotation is receipted by the set it
 establishes, not the one it replaces.
 
+`append` takes the next event only: its sequence number, prior digest and identifier must follow from
+the log. A recovery rotation, which replaces earlier interactions, is rejected.
+
 `append` requires the backer threshold to be met. Pass `allowPartiallyWitnessed` for an event still
 collecting receipts.
 

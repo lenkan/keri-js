@@ -1,5 +1,6 @@
-import { type Attachments, Message, type ParseInput, parse } from "../cesr/main.ts";
-import { nextKeyDigest, verifySignaturesOrThrow, verifyThresholdOrThrow } from "../keys/main.ts";
+import { type Attachments, Matter, Message, type ParseInput, parse, v1 } from "../cesr/main.ts";
+import { verifyEventSaid } from "../events/main.ts";
+import { isTransferable, nextKeyDigest, verifySignaturesOrThrow, verifyThresholdOrThrow } from "../keys/main.ts";
 import type {
   DipEventBody,
   DrtEventBody,
@@ -180,6 +181,7 @@ export class KeyEventLog {
         if (!icp.k || !Array.isArray(icp.k) || icp.k.length === 0) {
           throw new Error("Inception event must have at least one key");
         }
+        verifyInception(icp);
 
         verifySigning(bodyRaw, {
           keys: icp.k,
@@ -212,6 +214,7 @@ export class KeyEventLog {
         }
 
         const state = this.#state;
+        verifyContinuation(body as InteractEventBody | RotateEventBody | DrtEventBody, state);
 
         if (isEstablishment(body.t)) {
           // Each newly exposed key must have been pre-committed as a digest in
@@ -255,6 +258,64 @@ export class KeyEventLog {
 
     const newState = reduceKeyState(this.#state, body);
     return new KeyEventLog([...this.#events, message], newState, delegator ?? null);
+  }
+}
+
+const KEY_CODES: ReadonlySet<string> = new Set(v1.types.key.codes);
+
+function verifySaid(body: KeyEventBody, labels: string[]): void {
+  const said = verifyEventSaid(body, { labels, subject: body.t });
+  if (!said.ok) {
+    throw new Error(said.error);
+  }
+}
+
+/** Binds the identifier to the event: either as its SAID, or as the one key that signs it. */
+function verifyInception(body: InceptEventBody | DipEventBody): void {
+  if (body.s !== "0") {
+    throw new Error(`Inception event must have sequence number 0, got ${body.s}`);
+  }
+
+  if (body.t === "dip" || !KEY_CODES.has(Matter.parse(body.i).code)) {
+    verifySaid(body, ["d", "i"]);
+    return;
+  }
+
+  verifySaid(body, ["d"]);
+
+  if (body.k.length !== 1 || body.k[0] !== body.i) {
+    throw new Error(`Identifier ${body.i} is a key, so it must be the only signing key`);
+  }
+
+  if (!isTransferable(body.i) && (body.n.length > 0 || body.b.length > 0 || body.a.length > 0)) {
+    throw new Error(`Non-transferable identifier ${body.i} cannot have next keys, backers or seals`);
+  }
+}
+
+function verifyContinuation(body: InteractEventBody | RotateEventBody | DrtEventBody, state: KeyState): void {
+  verifySaid(body, ["d"]);
+
+  if (body.i !== state.identifier) {
+    throw new Error(`Event belongs to ${body.i}, not ${state.identifier}`);
+  }
+
+  if (state.nextKeyDigests.length === 0) {
+    throw new Error(`Identifier ${state.identifier} has no next keys, so nothing can follow its last event`);
+  }
+
+  const expected = (parseInt(state.lastEvent.s, 16) + 1).toString(16);
+  if (body.s !== expected) {
+    throw new Error(`Expected sequence number ${expected}, got ${body.s}`);
+  }
+
+  if (body.p !== state.lastEvent.d) {
+    throw new Error(`Expected prior event ${state.lastEvent.d}, got ${body.p}`);
+  }
+
+  if (body.t !== "ixn" && (body.t === "drt") !== (state.delegator !== undefined)) {
+    throw new Error(
+      `Cannot apply ${body.t} to ${state.delegator === undefined ? "an undelegated" : "a delegated"} identifier`,
+    );
   }
 }
 

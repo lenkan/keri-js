@@ -10,6 +10,7 @@ import {
   type KeyEventBody,
   KeyEventLog,
   RoutedEvent,
+  signEvent,
   verifySignature,
 } from "../main.ts";
 import { MemoryStore } from "./memory-store.ts";
@@ -159,6 +160,42 @@ describe(basename(import.meta.url), () => {
       const stored = await Array.fromAsync(witness.getKeyEvents(msg.body.i));
       assert.strictEqual(stored.length, 1);
       assert.strictEqual(stored[0].body.t, "icp");
+    });
+
+    test("should answer a repeated request with the same receipt", async () => {
+      const witness = makeWitness();
+      const { message, state, signer } = makeController([witness.aid]);
+      const ixn = signEvent(KeyEvent.interact(state), { signers: [signer], state });
+
+      const first = await witness.receipt(message);
+      await witness.receipt(ixn);
+
+      assert.deepStrictEqual((await witness.receipt(message)).attachments, first.attachments);
+      assert.strictEqual((await Array.fromAsync(witness.getKeyEvents(message.body.i))).length, 2);
+
+      const unsigned = new Message(message.body, { ControllerIdxSigs: [signRaw(ixn.raw, signer.privateKey, 0)] });
+      await assert.rejects(() => witness.receipt(unsigned), WitnessError);
+    });
+
+    test("should reject a second event at a sequence number it has receipted", async () => {
+      const witness = makeWitness();
+      const { message, state, signer } = makeController([witness.aid]);
+      const signed = (data: Record<string, unknown>) =>
+        signEvent(KeyEvent.interact(state, { data }), { signers: [signer], state });
+
+      await witness.receipt(message);
+      await witness.receipt(signed({ first: true }));
+      await assert.rejects(() => witness.receipt(signed({ first: false })), /Expected sequence number 2, got 1/);
+    });
+
+    test("should reject an identifier that belongs to someone else", async () => {
+      const witness = makeWitness();
+      const victim = await backedBy(witness);
+      const stranger = makeController([witness.aid]);
+      const forged = new Message({ ...stranger.message.body, i: victim.aid });
+      forged.attachments.ControllerIdxSigs.push(signRaw(forged.raw, stranger.signer.privateKey, 0));
+
+      await assert.rejects(() => witness.receipt(forged), WitnessError);
     });
 
     test("should reject when icp controller signature is invalid", async () => {

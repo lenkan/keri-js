@@ -139,8 +139,8 @@ Seals appear in the `a` field of events and bind external data into the KEL.
 Replaying a KEL from `icp` forward yields deterministic state. Per-event flow lives in `KeyEventLog.append` (`src/key-events/log.ts`):
 
 1. Validate structure and event type (`icp`/`ixn`/`rot`/`dip`/`drt`).
-2. Verify SAID — recompute and compare `d`.
-3. For non-inception events, verify sequence continuity (`s == prev.s + 1`) and prior digest chaining (`p == prev.d`).
+2. Verify SAID — recompute and compare `d`. For an inception, `i` must be either that same SAID or the event's only signing key.
+3. For non-inception events, verify sequence continuity (`s == prev.s + 1`) and prior digest chaining (`p == prev.d`). Nothing may follow an event without next keys. Recovery rotations, which replace earlier `ixn` events, are not supported.
 4. Verify threshold of valid signatures (delegated to `verify.ts`).
 5. For rotations, verify each new key's digest appears in prior `n`.
 6. For `dip`/`drt` with a delegator KEL in scope, verify the delegator-anchor seal (see Delegation above).

@@ -147,6 +147,12 @@ export class Witness {
     let kel = await this.#loadKel(body.i);
 
     try {
+      // A controller that lost the response asks again, so verify against the log as it was then.
+      const held = kel.events.findIndex((event) => event.body.d === body.d);
+      if (held !== -1) {
+        kel = KeyEventLog.from(kel.events.slice(0, held), { allowPartiallyWitnessed: true });
+      }
+
       kel = kel.append(message, { allowPartiallyWitnessed: true });
     } catch (error) {
       if (error instanceof Error) {
