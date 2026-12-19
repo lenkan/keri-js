@@ -30,6 +30,7 @@ export interface VersionStringInit {
   kind?: string;
   legacy?: boolean;
   size?: number;
+  genus?: { major: number; minor: number };
 }
 
 export class VersionString {
@@ -39,6 +40,8 @@ export class VersionString {
   readonly kind: string;
   readonly legacy: boolean;
   readonly size: number;
+  /** Version of the CESR code tables. KERIpy 1.x leaves it out. */
+  readonly genus?: { readonly major: number; readonly minor: number };
 
   constructor(init: VersionStringInit) {
     if (!REGEX_VERSION_STRING_PROTOCOL.test(init.protocol)) {
@@ -65,6 +68,9 @@ export class VersionString {
     this.kind = kind;
     this.legacy = init.legacy ?? true;
     this.size = init.size ?? 0;
+    if (init.genus) {
+      this.genus = init.genus;
+    }
   }
 
   get text(): string {
@@ -76,7 +82,7 @@ export class VersionString {
    */
   static extract(input: Uint8Array | string): VersionString {
     if (typeof input !== "string") {
-      input = decodeUtf8(input.slice(0, 24));
+      input = decodeUtf8(input.slice(0, 26));
     }
 
     const match = input.match(REGEX_VERSION_JSON);
@@ -97,12 +103,16 @@ export class VersionString {
    * @returns The parsed {@link VersionString} object
    */
   static parse(input: string): VersionString {
-    if (input.endsWith(".") && input.length === 16) {
+    if (input.endsWith(".") && (input.length === 16 || input.length === 19)) {
       const protocol = input.slice(0, 4);
       const major = decodeBase64Int(input.slice(4, 5));
       const minor = decodeBase64Int(input.slice(5, 7));
-      const kind = input.slice(7, 11);
-      const size = decodeBase64Int(input.slice(12, 15));
+      const genus =
+        input.length === 19
+          ? { major: decodeBase64Int(input.slice(7, 8)), minor: decodeBase64Int(input.slice(8, 10)) }
+          : undefined;
+      const kind = input.slice(-9, -5);
+      const size = decodeBase64Int(input.slice(-5, -1));
 
       return new VersionString({
         protocol,
@@ -111,6 +121,7 @@ export class VersionString {
         legacy: false,
         kind,
         size,
+        genus,
       });
     }
 
@@ -132,7 +143,7 @@ export class VersionString {
     }
 
     throw new Error(
-      `Invalid version string format. Expected 17-char legacy format (ending with "_") or 16-char modern format (ending with "."), got "${input}"`,
+      `Invalid version string format. Expected 17-char legacy format (ending with "_") or 16- or 19-char modern format (ending with "."), got "${input}"`,
     );
   }
 
@@ -149,8 +160,9 @@ export class VersionString {
     }
 
     const version = `${encodeBase64Int(major, 1)}${encodeBase64Int(minor, 2)}`;
+    const genus = init.genus ? `${encodeBase64Int(init.genus.major, 1)}${encodeBase64Int(init.genus.minor, 2)}` : "";
     const size = encodeBase64Int(init.size ?? 0, 4);
-    return `${protocol}${version}${format}${size}.`;
+    return `${protocol}${version}${genus}${format}${size}.`;
   }
 
   static readonly KERI_LEGACY: string = new VersionString({

@@ -137,6 +137,21 @@ describe(basename(import.meta.url), () => {
       assert.strictEqual(result[0].body.v, "KERICAAJSONAAEq.");
     });
 
+    test("should keep the genus version of a version string", async () => {
+      const { raw } = new Message({ v: "KERICAACAAJSONAAAA.", t: "icp" });
+      const text = decodeUtf8(raw);
+      assert.ok(text.startsWith('{"v":"KERICAACAAJSON'));
+
+      for (let cut = 1; cut < raw.length; cut++) {
+        async function* split(): AsyncIterable<Uint8Array> {
+          yield raw.slice(0, cut);
+          yield raw.slice(cut);
+        }
+        const [message] = await collect(parse(split()));
+        assert.strictEqual(decodeUtf8(message.raw), text);
+      }
+    });
+
     test("should use version for attachment parsing", async () => {
       const input = await readFile(fixture("cesr_20.cesr"));
       const result = await collect(parse(input, { version: 2 }));

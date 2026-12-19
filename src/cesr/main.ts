@@ -12,6 +12,8 @@ export {
 } from "./attachments.ts";
 export { decodeBase64Int, decodeBase64Url, encodeBase64Int, encodeBase64Url } from "./base64.ts";
 export { Counter, type CounterInit } from "./counter.ts";
+export { type DecodeOptions, Decoder, type DecoderOptions } from "./decoder.ts";
+export { Encoder, type EncoderOptions } from "./encoder.ts";
 export {
   encodeBinary,
   encodeText,
@@ -21,8 +23,23 @@ export {
 } from "./frame.ts";
 export { Genus, type GenusInit } from "./genus.ts";
 export { Indexer, type IndexerInit } from "./indexer.ts";
+export type {
+  Body,
+  Domain,
+  GenusVersion,
+  Group,
+  GroupContent,
+  IndexedSignature,
+  Item,
+  Primitive,
+  PrimitiveOf,
+  TypeName,
+  UnknownGroup,
+} from "./items.ts";
 export { Matter, type MatterInit } from "./matter.ts";
 export { Message, type MessageBody } from "./message.ts";
 export { type ParseInput, type ParseOptions, parse } from "./parse.ts";
+export type { Table } from "./tables/table.ts";
+export { v1, v2 } from "./tables/tables.ts";
 export { decodeUtf8, encodeUtf8 } from "./utf8.ts";
 export { VersionString, type VersionStringInit } from "./version-string.ts";

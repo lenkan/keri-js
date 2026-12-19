@@ -39,6 +39,30 @@ describe(basename(import.meta.url), () => {
     });
   });
 
+  describe("genus version", () => {
+    test("should round-trip the format with a genus version", () => {
+      const version = VersionString.parse("KERICAACABJSONAAGA.");
+      assert.deepStrictEqual(
+        { ...version },
+        {
+          protocol: "KERI",
+          major: 2,
+          minor: 0,
+          genus: { major: 2, minor: 1 },
+          kind: "JSON",
+          legacy: false,
+          size: 384,
+        },
+      );
+      assert.strictEqual(version.text, "KERICAACABJSONAAGA.");
+    });
+
+    test("should read every character of the size", () => {
+      assert.strictEqual(VersionString.parse("KERICAAJSONBAAA.").size, 64 ** 3);
+      assert.strictEqual(VersionString.parse("KERICAACAAJSONBAAA.").size, 64 ** 3);
+    });
+  });
+
   describe("legacy encoding", () => {
     test("should create legacy KERI version string with defaults", () => {
       const version = new VersionString({
@@ -293,7 +317,7 @@ describe(basename(import.meta.url), () => {
 
       assert.throws(() => VersionString.extract(input), {
         message:
-          'Invalid version string format. Expected 17-char legacy format (ending with "_") or 16-char modern format (ending with "."), got "INVALID"',
+          'Invalid version string format. Expected 17-char legacy format (ending with "_") or 16- or 19-char modern format (ending with "."), got "INVALID"',
       });
     });
 
@@ -302,7 +326,7 @@ describe(basename(import.meta.url), () => {
 
       assert.throws(() => VersionString.extract(input), {
         message:
-          'Invalid version string format. Expected 17-char legacy format (ending with "_") or 16-char modern format (ending with "."), got "KERI10JSON000000."',
+          'Invalid version string format. Expected 17-char legacy format (ending with "_") or 16- or 19-char modern format (ending with "."), got "KERI10JSON000000."',
       });
     });
 
@@ -311,7 +335,7 @@ describe(basename(import.meta.url), () => {
 
       assert.throws(() => VersionString.extract(input), {
         message:
-          'Invalid version string format. Expected 17-char legacy format (ending with "_") or 16-char modern format (ending with "."), got "KERICAAJSONAAAA_"',
+          'Invalid version string format. Expected 17-char legacy format (ending with "_") or 16- or 19-char modern format (ending with "."), got "KERICAAJSONAAAA_"',
       });
     });
   });

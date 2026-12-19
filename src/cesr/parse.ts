@@ -85,7 +85,7 @@ export async function* parse(input: ParseInput, options?: ParseOptions): AsyncIt
           // is encoded using the new Version String format
           genus = new Genus({
             protocol: genus.protocol,
-            major: 2,
+            major: message.version.genus?.major ?? 2,
             minor: 0,
           });
         }

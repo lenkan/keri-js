@@ -294,7 +294,7 @@ describe(basename(import.meta.url), () => {
     test("should throw error for invalid protocol name (too long)", () => {
       assert.throws(() => {
         new Message({
-          v: VersionString.KERI.replace("KERI", "TOOLONG"),
+          v: VersionString.KERI.replace("KERI", "MUCHTOOLONG"),
         });
       }, /Invalid version string.*TOOLONGCAAJSONAAAA/);
     });

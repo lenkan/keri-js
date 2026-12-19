@@ -39,7 +39,7 @@ export interface Primitives {
 export type Field =
   { readonly name: string; readonly type: string } | { readonly name: string; readonly group: string };
 
-export type Group =
+export type GroupDefinition =
   | { readonly code: string; readonly count: "items"; readonly item: readonly Field[] }
   | { readonly code: string; readonly count: "quadlets"; readonly item?: readonly Field[] };
 
@@ -50,5 +50,5 @@ export interface Table extends Primitives {
   readonly genusPrefix: readonly string[];
   /** The first is written, all are read. Only groups that count quadlets have a large form. */
   readonly big: readonly string[];
-  readonly groups: Readonly<Record<string, Group>>;
+  readonly groups: Readonly<Record<string, GroupDefinition>>;
 }

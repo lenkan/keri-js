@@ -252,11 +252,11 @@ one, over Deno KV.
 
 Three.
 
-| Import         | Contents                                                                                                     |
-| -------------- | ------------------------------------------------------------------------------------------------------------ |
-| `keri`         | the four namespaces, `KeyEventLog`, signing and endorsement, keys, verification, `Message`                   |
-| `keri/cesr`    | the byte layer: `Matter`, `Indexer`, `Counter`, `Attachments`, `parse`, `VersionString`, base64url and UTF-8 |
-| `keri/witness` | `Witness`, the `Store` port and `MemoryStore`                                                                |
+| Import         | Contents                                                                                                                           |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `keri`         | the four namespaces, `KeyEventLog`, signing and endorsement, keys, verification, `Message`                                         |
+| `keri/cesr`    | the byte layer: `Encoder`, `Decoder`, `Matter`, `Indexer`, `Counter`, `Attachments`, `parse`, `VersionString`, base64url and UTF-8 |
+| `keri/witness` | `Witness`, the `Store` port and `MemoryStore`                                                                                      |
 
 `Message` is the one name in both of the first two, because every constructor returns one. There is
 no per-protocol subpath: `keri/key-events` would hand out `incept` with the namespace stripped off,

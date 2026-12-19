@@ -11,6 +11,7 @@ This codebase supports **both CESR v1 and v2**. KERI/ACDC events default to v1 (
 | Concern | File(s) |
 | --- | --- |
 | Code tables, types and groups (JSON, by hand) | `src/cesr/tables/` |
+| Table-driven `Encoder` and `Decoder` | `src/cesr/encoder.ts`, `src/cesr/decoder.ts`, `src/cesr/primitive.ts` |
 | Code table constants (auto-generated, being replaced by the tables) | `src/cesr/codes.ts` |
 | Primitive (matter) encode/decode | `src/cesr/matter.ts` |
 | Indexed signature encode/decode | `src/cesr/indexer.ts` |
@@ -137,8 +138,6 @@ The **genus** names a set of code tables, and its version is the version of thos
 | v1 | protocol, version, kind, size | `KERI10JSON000180_` |
 | v2, spec and KERIpy 2.x | protocol, version, **genus version**, kind, size | `KERICAACAAJSONAAGA.` |
 | v2, KERIpy 1.x | as above without the genus version | `KERICAAJSONAAGA.` |
-
-`VersionString` does not read the second one yet.
 
 v1 counts *items* in most groups, so their length is only known by reading them. v2 always counts quadlets.
 

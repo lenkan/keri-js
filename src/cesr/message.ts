@@ -30,6 +30,7 @@ function encode(init: MessageBody): Uint8Array {
     kind: tmpversion.kind,
     legacy: tmpversion.legacy,
     size: tmp.length,
+    genus: tmpversion.genus,
   });
 
   const raw = encodeUtf8(
@@ -52,11 +53,12 @@ function read(input: Uint8Array): MessageBody | null {
     throw new Error(`Expected JSON starting with '{' (0x7b), got: "${preview}"`);
   }
 
-  if (input.length < 25) {
+  const head = decodeUtf8(input.slice(0, 26));
+  if (input.length < 25 || (input.length < 26 && !head.slice(6).includes('"'))) {
     return null;
   }
 
-  const version = VersionString.extract(input.slice(0, 24));
+  const version = VersionString.extract(head);
   if (input.length < version.size) {
     return null;
   }
