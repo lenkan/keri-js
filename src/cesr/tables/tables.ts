@@ -245,7 +245,7 @@ export const v1 = {
   ...primitives,
   genus: "AAA",
   major: 1,
-  genusPrefix: ["-_", "--"],
+  genusPrefix: ["-_"],
   big: ["0", "-"],
   groups: {
     ControllerIdxSigs: { code: "A", count: "items", item: [{ name: "sig", type: "indexedSignature" }] },

@@ -1,7 +1,7 @@
 {
   "genus": "AAA",
   "major": 1,
-  "genusPrefix": ["-_", "--"],
+  "genusPrefix": ["-_"],
   "big": ["0", "-"],
   "groups": {
     "ControllerIdxSigs": {

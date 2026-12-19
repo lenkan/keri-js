@@ -100,11 +100,14 @@ interface Differences {
   master: string[];
   indexed: string[];
   types: string[];
+  /** The genus code of KERIpy, when it is not ours. 1.3 spells it like a large group of the 2.x tables. */
+  genus?: string;
 }
 
 /** `code: ours -> theirs`, with sizes as `hs/ss/xs/os/fs/ls` */
 const expected: Record<string, Differences> = {
   "1.3.6": {
+    genus: "--AAA",
     v1: [
       "J: - -> SadPathSigGroups",
       "K: - -> RootSadPathSigGroups",
@@ -277,7 +280,13 @@ describe(basename(import.meta.url), () => {
         const { counters } = await dump(version);
         for (const table of compared) {
           const code = counters[table.major === 1 ? "1" : "2"].KERIACDCGenusVersion;
-          assert.ok(table.genusPrefix.some((prefix) => code === `${prefix}${table.genus}`));
+          const ours = `${table.genusPrefix[0]}${table.genus}`;
+          if (differences.genus) {
+            assert.notEqual(code, ours);
+            assert.equal(code, differences.genus);
+          } else {
+            assert.equal(code, ours);
+          }
         }
       });
     });

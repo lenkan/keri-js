@@ -6,13 +6,18 @@ import sys
 
 from keri import help
 from keri.core import parsing
+try:
+    from keri.core import coring
+    coring.Vrsn_1_0
+except AttributeError:
+    from keri import kering as coring
 
 
 class Exchanger:
     def __init__(self):
         self.events = []
 
-    def processEvent(self, serder, tsgs=None, cigars=None, pathed=None, essrs=None):
+    def processEvent(self, serder, tsgs=None, cigars=None, pathed=None, **_):
         self.events.append(
             {
                 "said": serder.said,
@@ -37,6 +42,10 @@ logger.addHandler(Capture())
 
 exchanger = Exchanger()
 stream = bytearray(sys.stdin.buffer.read())
-parsing.Parser(exc=exchanger).parse(ims=stream)
+# KERIpy 2.x reads streams as CESR 2 unless told otherwise, and 1.x has no such argument.
+options = {}
+if len(sys.argv) > 1:
+    options["version"] = coring.Vrsn_1_0
+parsing.Parser(exc=exchanger, **options).parse(ims=stream)
 
 print(json.dumps({"events": exchanger.events, "left": len(stream), "errors": errors}))

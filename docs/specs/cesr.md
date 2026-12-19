@@ -141,14 +141,16 @@ The **genus** names a set of code tables, and its version is the version of thos
 
 v1 counts *items* in most groups, so their length is only known by reading them. v2 always counts quadlets.
 
-KERIpy releases disagree on two things that the tables list alternatives for:
+KERIpy releases disagree on two things:
 
 | KERIpy | Large groups | Genus code |
 | --- | --- | --- |
 | 1.3.x | `-0X` | `--AAA` |
 | 2.x development releases, and the spec | `--X` | `-_AAA` |
 
-KERIpy before 1.3 is not supported. The v2 tables in KERIpy 1.x are incompatible with the spec, and are not supported.
+- **Genus code:** only `-_AAA` is read. A stream without one is version 1, as in every 1.x stream. KERIpy 2.x reads CESR 2 unless told otherwise, so a 2.x peer has to be configured for version 1.
+- **Large groups:** only groups that count quadlets have a large form. In version 1 both `-0X` and `--X` are read, which is unambiguous now that `--` is not a genus code. Only `-0X` is written, because that is what a stable KERIpy reads. KERIpy 2.x reads `--X` and not `-0X`; `test_interop/test_embedded_attachments.ts` pins both.
+- **Unsupported:** the v2 tables of KERIpy 1.x are incompatible with the spec, and so is KERIpy before 1.3.
 
 `drift.test.ts` lists every difference from the releases in `fixtures/codes/`. When following KERIpy, ignore `.dev` releases, and change v2 only when the spec changes.
 

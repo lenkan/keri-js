@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
-import { incept, KeyEventLog, rotate } from "../key-events/main.ts";
 import { signKeyEvent } from "../key-events/internal.ts";
+import { incept, KeyEventLog, rotate } from "../key-events/main.ts";
 import { generateKeyPair, type KeyPair } from "../keys/main.ts";
 import { endorse } from "./endorse.ts";
 import { reply } from "./routed-event.ts";

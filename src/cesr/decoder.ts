@@ -94,20 +94,19 @@ function* readCountCode(context: Context): Reader<CountCode | GenusVersion> {
     return { type: "count", letter: text[1], count: decodeBase64Int(text.slice(2)) };
   }
 
-  const prefix = table.genusPrefix.find((prefix) => start.startsWith(prefix));
-  const isBig = table.big.includes(start[1]);
-  if (!prefix && !isBig) {
+  const isGenus = table.genusPrefix.some((prefix) => start.startsWith(prefix));
+  if (!isGenus && !table.big.includes(start[1])) {
     throw new Error(`Unsupported count code ${start}`);
   }
 
   const text = yield* takeText(context, 8);
-  const [genus, major, minor] = [text.slice(2, 5), decodeBase64Int(text[5]), decodeBase64Int(text.slice(6))];
-  if (prefix && (!isBig || genus === table.genus)) {
-    // KERIpy 1.x announces its own v2 table, which is not the one in the spec, with the old prefix.
-    if (prefix !== table.genusPrefix[0] && major !== table.major) {
-      throw new Error(`Unsupported genus code ${text}`);
-    }
-    return { type: "genus", genus, major, minor };
+  if (isGenus) {
+    return {
+      type: "genus",
+      genus: text.slice(2, 5),
+      major: decodeBase64Int(text[5]),
+      minor: decodeBase64Int(text.slice(6)),
+    };
   }
 
   return { type: "count", letter: text[2], count: decodeBase64Int(text.slice(3)) };

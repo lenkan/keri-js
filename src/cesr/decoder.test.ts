@@ -161,9 +161,9 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should follow genus codes", () => {
-      const items = decode(`-_AAACAA${V2_SIGS}-_AAABAA${V1_SIGS}--AAABAA${V1_SIGS}`);
+      const items = decode(`-_AAACAA${V2_SIGS}-_AAABAA${V1_SIGS}`);
       const [genus, sigs] = ["genus", "ControllerIdxSigs"];
-      assert.deepEqual(names(items), [genus, sigs, genus, sigs, genus, sigs]);
+      assert.deepEqual(names(items), [genus, sigs, genus, sigs]);
       assert.deepEqual(items[0], { type: "genus", genus: "AAA", major: 2, minor: 0 });
     });
 
@@ -181,7 +181,6 @@ describe(basename(import.meta.url), () => {
     test("should throw on versions without a table", () => {
       assert.throws(() => decode("-_AAADAA"), /No table for genus AAA version 3/);
       assert.throws(() => decode("-_ABCBAA"), /No table for genus ABC version 1/);
-      assert.throws(() => decode("--AAACAA"), /Unsupported genus code --AAACAA/);
       assert.throws(() => new Decoder({ tables: [v1] }).decode(SPEC_V2), /No table for genus AAA version 2/);
     });
 
