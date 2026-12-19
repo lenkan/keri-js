@@ -21,12 +21,12 @@
     "ControllerIdxSigs": {
       "code": "K",
       "count": "quadlets",
-      "item": [{ "name": "sig", "type": "indexedSig" }]
+      "item": [{ "name": "sig", "type": "indexedSignature" }]
     },
     "WitnessIdxSigs": {
       "code": "L",
       "count": "quadlets",
-      "item": [{ "name": "sig", "type": "indexedSig" }]
+      "item": [{ "name": "sig", "type": "indexedSignature" }]
     },
     "NonTransReceiptCouples": {
       "code": "M",

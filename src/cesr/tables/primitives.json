@@ -192,7 +192,7 @@
       "format": "text",
       "codes": ["4A", "5A", "6A", "7AAA", "8AAA", "9AAA", "4B", "5B", "6B", "7AAB", "8AAB", "9AAB"]
     },
-    "indexedSig": {
+    "indexedSignature": {
       "table": "indexed",
       "format": "bytes",
       "codes": ["A", "B", "C", "D", "E", "F", "0A", "0B", "2A", "2B", "2C", "2D", "2E", "2F", "3A", "3B"]

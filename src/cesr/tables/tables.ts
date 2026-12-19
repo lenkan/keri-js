@@ -233,7 +233,7 @@ const primitives = {
       format: "text",
       codes: ["4A", "5A", "6A", "7AAA", "8AAA", "9AAA", "4B", "5B", "6B", "7AAB", "8AAB", "9AAB"],
     },
-    indexedSig: {
+    indexedSignature: {
       table: "indexed",
       format: "bytes",
       codes: ["A", "B", "C", "D", "E", "F", "0A", "0B", "2A", "2B", "2C", "2D", "2E", "2F", "3A", "3B"],
@@ -248,8 +248,8 @@ export const v1 = {
   genusPrefix: ["-_", "--"],
   big: ["0", "-"],
   groups: {
-    ControllerIdxSigs: { code: "A", count: "items", item: [{ name: "sig", type: "indexedSig" }] },
-    WitnessIdxSigs: { code: "B", count: "items", item: [{ name: "sig", type: "indexedSig" }] },
+    ControllerIdxSigs: { code: "A", count: "items", item: [{ name: "sig", type: "indexedSignature" }] },
+    WitnessIdxSigs: { code: "B", count: "items", item: [{ name: "sig", type: "indexedSignature" }] },
     NonTransReceiptCouples: {
       code: "C",
       count: "items",
@@ -265,7 +265,7 @@ export const v1 = {
         { name: "prefix", type: "aid" },
         { name: "snu", type: "number" },
         { name: "digest", type: "digest" },
-        { name: "sig", type: "indexedSig" },
+        { name: "sig", type: "indexedSignature" },
       ],
     },
     FirstSeenReplayCouples: {
@@ -340,8 +340,8 @@ export const v2 = {
     NonNativeBodyGroup: { code: "H", count: "quadlets" },
     GenericMapGroup: { code: "I", count: "quadlets" },
     GenericListGroup: { code: "J", count: "quadlets" },
-    ControllerIdxSigs: { code: "K", count: "quadlets", item: [{ name: "sig", type: "indexedSig" }] },
-    WitnessIdxSigs: { code: "L", count: "quadlets", item: [{ name: "sig", type: "indexedSig" }] },
+    ControllerIdxSigs: { code: "K", count: "quadlets", item: [{ name: "sig", type: "indexedSignature" }] },
+    WitnessIdxSigs: { code: "L", count: "quadlets", item: [{ name: "sig", type: "indexedSignature" }] },
     NonTransReceiptCouples: {
       code: "M",
       count: "quadlets",
