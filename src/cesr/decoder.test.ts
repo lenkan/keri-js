@@ -21,16 +21,13 @@ function inceptionBody(version: VersionString): string {
 
 const LEGACY = inceptionBody(new VersionString({ protocol: "KERI" }));
 const SPEC_V2 = inceptionBody(
-  new VersionString({ protocol: "KERI", major: 2, legacy: false, genus: { major: 2, minor: 0 } }),
+  new VersionString({
+    protocol: "KERI",
+    major: 2,
+    legacy: false,
+    genus: { major: 2, minor: 0 },
+  }),
 );
-
-function decode(text: string) {
-  return new Decoder().decode(text);
-}
-
-function names(frames: readonly { type: string; name?: string }[]) {
-  return frames.map((frame) => frame.name ?? frame.type);
-}
 
 function nestedGroups(depth: number): string {
   const content = depth === 0 ? "" : nestedGroups(depth - 1);
@@ -39,12 +36,29 @@ function nestedGroups(depth: number): string {
 
 describe(basename(import.meta.url), () => {
   describe("input", () => {
-    test("should read one version only", () => {
+    test("should read v2 frames", () => {
       const decoder = new Decoder({ table: v2 });
-      assert.deepEqual(names(decoder.decode(`-_AAACAA${SPEC_V2}-KAW${SIG0}`)), ["genus", "body", "ControllerIdxSigs"]);
+
+      const frames = decoder.decode(`-_AAACAA${SPEC_V2}-KAW${SIG0}`);
+      assert.partialDeepStrictEqual(frames[0], { type: "genus", genus: "AAA", major: 2, minor: 0 });
+      assert.partialDeepStrictEqual(frames[1], { type: "body" });
+      assert.partialDeepStrictEqual(frames[2], { type: "group", name: "ControllerIdxSigs" });
+    });
+
+    test("should throw on a frame with a genus that the table does not have", () => {
+      const decoder = new Decoder({ table: v2 });
+
       assert.throws(() => decoder.decode("-_AAABAA"), /No table for genus AAA version 1/);
-      assert.throws(() => decode("-_AAACAA"), /No table for genus AAA version 2/);
-      assert.throws(() => decode(SPEC_V2), /No table for genus AAA version 2/);
+    });
+
+    test("should throw on a frame with a genus that the table does not have, even if the version is supported", () => {
+      const decoder = new Decoder();
+      assert.throws(() => decoder.decode("-_AAACAA"), /No table for genus AAA version 2/);
+    });
+
+    test("should throw if no genus is provided", () => {
+      const decoder = new Decoder();
+      assert.throws(() => decoder.decode(SPEC_V2), /No table for genus AAA version 2/);
     });
 
     test("should be usable after an error", () => {
@@ -54,30 +68,34 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should throw on an unfinished frame", () => {
-      assert.throws(() => decode(LEGACY.slice(0, 3)), /Unexpected end of input/);
-      assert.throws(() => decode(LEGACY.slice(0, -1)), /Unexpected end of input/);
-      assert.throws(() => decode("-"), /Unexpected end of input/);
-      assert.throws(() => decode("-AAB"), /Unexpected end of input/);
-      assert.throws(() => decode(`-AAB${SIG0.slice(0, -1)}`), /Unexpected end of input/);
-      assert.throws(() => decode("-VAB"), /Unexpected end of input/);
+      const decoder = new Decoder();
+      assert.throws(() => decoder.decode(LEGACY.slice(0, 3)), /Unexpected end of input/);
+      assert.throws(() => decoder.decode(LEGACY.slice(0, -1)), /Unexpected end of input/);
+      assert.throws(() => decoder.decode("-"), /Unexpected end of input/);
+      assert.throws(() => decoder.decode("-AAB"), /Unexpected end of input/);
+      assert.throws(() => decoder.decode(`-AAB${SIG0.slice(0, -1)}`), /Unexpected end of input/);
+      assert.throws(() => decoder.decode("-VAB"), /Unexpected end of input/);
     });
 
     test("should limit how deep groups are nested", () => {
-      assert.equal(decode(nestedGroups(32)).length, 1);
-      assert.throws(() => decode(nestedGroups(33)), /nested more than 32 deep/);
+      const decoder = new Decoder();
+      assert.equal(decoder.decode(nestedGroups(32)).length, 1);
+      assert.throws(() => decoder.decode(nestedGroups(33)), /nested more than 32 deep/);
     });
 
     test("should reject what is not supported", () => {
-      assert.throws(() => decode("_AAA"), /Op codes/);
-      assert.throws(() => decode("\n-AAA"), /Annotated/);
-      assert.throws(() => new Decoder().decode(Uint8Array.of(0xa1)), /CBOR/);
-      assert.throws(() => decode(LEGACY.replace("JSON", "CBOR")), /CBOR/);
+      const decoder = new Decoder();
+      assert.throws(() => decoder.decode("_AAA"), /Op codes/);
+      assert.throws(() => decoder.decode("\n-AAA"), /Annotated/);
+      assert.throws(() => decoder.decode(Uint8Array.of(0xa1)), /CBOR/);
+      assert.throws(() => decoder.decode(LEGACY.replace("JSON", "CBOR")), /CBOR/);
     });
   });
 
   describe("bodies", () => {
     test("should return the bytes it was given", () => {
-      const [frame] = decode(LEGACY);
+      const decoder = new Decoder();
+      const [frame] = decoder.decode(LEGACY);
       assert.ok(frame.type === "body");
       assert.deepEqual(frame.raw, encodeUtf8(LEGACY));
       assert.equal(frame.version.protocol, "KERI");
@@ -97,23 +115,27 @@ describe(basename(import.meta.url), () => {
 
       assert.equal(version.text, "KERICAACAAJSONAA_C.");
       assert.equal(text.length, size);
-      assert.deepEqual(names(new Decoder({ table: v2 }).decode(text)), ["body"]);
+
+      const frames = new Decoder({ table: v2 }).decode(text);
+      assert.partialDeepStrictEqual(frames[0], { type: "body", version });
     });
 
     test("should throw on a malformed version string", () => {
-      assert.throws(() => decode(LEGACY.replace('{"v"', '{"w"')), /ersion string/);
-      assert.throws(() => decode(LEGACY.replace(/JSON.{6}/, "JSON000000")), /ersion string/);
-      assert.throws(() => decode(LEGACY.replace(/JSON.{6}/, "JSONzzzzzz")), /ersion string/);
-      assert.throws(() => decode(`{"v":"${"x".repeat(40)}"}`), /ersion string/);
+      const decoder = new Decoder();
+      assert.throws(() => decoder.decode(LEGACY.replace('{"v"', '{"w"')), /ersion string/);
+      assert.throws(() => decoder.decode(LEGACY.replace(/JSON.{6}/, "JSON000000")), /ersion string/);
+      assert.throws(() => decoder.decode(LEGACY.replace(/JSON.{6}/, "JSONzzzzzz")), /ersion string/);
+      assert.throws(() => decoder.decode(`{"v":"${"x".repeat(40)}"}`), /ersion string/);
     });
   });
 
   describe("groups", () => {
     test("should read both forms of a large v1 group", () => {
+      const decoder = new Decoder();
       const sigs = `-A${encodeBase64Int(200, 2)}${SIG0.repeat(200)}`;
       const count = encodeBase64Int(sigs.length / 4, 5);
-      const [zero] = decode(`-0V${count}${sigs}`);
-      const [dash] = decode(`--V${count}${sigs}`);
+      const [zero] = decoder.decode(`-0V${count}${sigs}`);
+      const [dash] = decoder.decode(`--V${count}${sigs}`);
 
       assert.ok(zero.type === "group" && zero.name === "AttachmentGroup");
       assert.deepEqual(zero, dash);
@@ -132,13 +154,15 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should throw on a value of the wrong type", () => {
-      assert.throws(() => decode(`-GAB${DIGEST}${DIGEST}`), /Expected number, got EEXV/);
-      assert.throws(() => decode(`-AAB${DIGEST}`), /Unexpected end of input/);
-      assert.throws(() => decode(`-HAB${DIGEST}-BAB${SIG0}`), /Expected ControllerIdxSigs, got WitnessIdxSigs/);
+      const decoder = new Decoder();
+      assert.throws(() => decoder.decode(`-GAB${DIGEST}${DIGEST}`), /Expected number, got EEXV/);
+      assert.throws(() => decoder.decode(`-AAB${DIGEST}`), /Unexpected end of input/);
+      assert.throws(() => decoder.decode(`-HAB${DIGEST}-BAB${SIG0}`), /Expected ControllerIdxSigs, got WitnessIdxSigs/);
     });
 
     test("should throw when the count cuts through an item", () => {
-      assert.throws(() => new Decoder({ table: v2 }).decode(`-KAV${SIG0}`), /Unexpected end of input/);
+      const decoder = new Decoder({ table: v2 });
+      assert.throws(() => decoder.decode(`-KAV${SIG0}`), /Unexpected end of input/);
     });
   });
 
