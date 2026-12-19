@@ -69,6 +69,9 @@ signature.
 ## TypeScript & Code Style
 
 - Cryptography uses `@noble/*` libraries exclusively
+- Declare functions with `function name() {}`, not `const name = () => {}`. Arrows are for callbacks.
+- Tests are written out, one `test()` per case. Do not generate them in a loop, and do not pass
+  callbacks to build test data when a constructor already exists.
 - The package ships `dist` **and** `src`, and its `exports` carry a `deno` condition pointing at the
   TypeScript source:
 

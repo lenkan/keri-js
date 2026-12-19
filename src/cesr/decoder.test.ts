@@ -9,6 +9,7 @@ import { Encoder } from "./encoder.ts";
 import type { IndexedSignature, Item, Primitive } from "./items.ts";
 import { v1, v2 } from "./tables/tables.ts";
 import { encodeUtf8 } from "./utf8.ts";
+import { VersionString } from "./version-string.ts";
 
 const SIG0 = `AA${"B".repeat(86)}`;
 const SIG1 = `AB${"B".repeat(86)}`;
@@ -16,17 +17,40 @@ const DIGEST = "EEXV71avZSL6fKJnQky_oxHqRPlNYR3zNGD-OpJe0DJa";
 const NUMBER = `0A${"A".repeat(21)}B`;
 const SEAL = NUMBER + DIGEST;
 
-const body = (version: string, size: (length: number) => string) => {
-  const text = `{"v":"${version}","t":"icp"}`;
-  return text.replace(/#+/, size(text.length));
-};
-const LEGACY = body("KERI10JSON######_", (length) => length.toString(16).padStart(6, "0"));
-const KERIPY1_V2 = body("KERICAAJSON####.", (length) => encodeBase64Int(length, 4));
-const SPEC_V2 = body("KERICAACAAJSON####.", (length) => encodeBase64Int(length, 4));
-const SPEC_V2_GENUS_V1 = body("KERICAABAAJSON####.", (length) => encodeBase64Int(length, 4));
+/** A body whose size is the one its version string declares */
+function inceptionBody(version: VersionString): string {
+  const text = `{"v":"${version.text}","t":"icp"}`;
+  return text.replace(version.text, new VersionString({ ...version, size: text.length }).text);
+}
 
-const decode = (text: string) => new Decoder().decode(text);
-const names = (items: readonly { type: string; name?: string }[]) => items.map((item) => item.name ?? item.type);
+const LEGACY = inceptionBody(new VersionString({ protocol: "KERI" }));
+const KERIPY1_V2 = inceptionBody(new VersionString({ protocol: "KERI", major: 2, legacy: false }));
+const SPEC_V2 = inceptionBody(
+  new VersionString({ protocol: "KERI", major: 2, legacy: false, genus: { major: 2, minor: 0 } }),
+);
+const SPEC_V2_GENUS_V1 = inceptionBody(
+  new VersionString({ protocol: "KERI", major: 2, legacy: false, genus: { major: 1, minor: 0 } }),
+);
+
+function decode(text: string) {
+  return new Decoder().decode(text);
+}
+
+function names(items: readonly { type: string; name?: string }[]) {
+  return items.map((item) => item.name ?? item.type);
+}
+
+async function assertDecodesHoweverChunked(name: string, table: typeof v1 | typeof v2 = v1) {
+  const bytes = new Uint8Array(await readFile(new URL(`../../fixtures/${name}.cesr`, import.meta.url)));
+  const expected = new Decoder().decode(bytes);
+
+  assert.deepEqual(new Encoder({ table, genus: false }).encode(expected as Item<typeof table>[]), bytes);
+
+  for (const size of [1, 7, 100]) {
+    const cuts = Array.from({ length: Math.ceil(bytes.length / size) - 1 }, (_, i) => (i + 1) * size);
+    assert.deepEqual(decodeChunks(bytes, cuts), expected);
+  }
+}
 
 function decodeChunks(bytes: Uint8Array, cuts: number[]): Item<typeof v1 | typeof v2>[] {
   const decoder = new Decoder();
@@ -35,32 +59,48 @@ function decodeChunks(bytes: Uint8Array, cuts: number[]): Item<typeof v1 | typeo
   return [...items, ...decoder.decode()];
 }
 
+function nestedGroups(depth: number): string {
+  const content = depth === 0 ? "" : nestedGroups(depth - 1);
+  return `-V${encodeBase64Int(content.length / 4, 2)}${content}`;
+}
+
 describe(basename(import.meta.url), () => {
   describe("streams", () => {
-    for (const name of [
-      "alice",
-      "cesr_20",
-      "credential",
-      "delegated",
-      "geda",
-      "grant",
-      "mailbox",
-      "witness",
-      "credentials/keri-1.3.6/chained",
-    ]) {
-      test(`should decode ${name} however it is chunked`, async () => {
-        const bytes = new Uint8Array(await readFile(new URL(`../../fixtures/${name}.cesr`, import.meta.url)));
-        const expected = new Decoder().decode(bytes);
-        const table = name === "cesr_20" ? v2 : v1;
+    test("should decode alice however it is chunked", async () => {
+      await assertDecodesHoweverChunked("alice");
+    });
 
-        assert.deepEqual(new Encoder({ table, genus: false }).encode(expected as Item<typeof table>[]), bytes);
+    test("should decode cesr_20 however it is chunked", async () => {
+      await assertDecodesHoweverChunked("cesr_20", v2);
+    });
 
-        for (const size of [1, 7, 100]) {
-          const cuts = Array.from({ length: Math.ceil(bytes.length / size) - 1 }, (_, i) => (i + 1) * size);
-          assert.deepEqual(decodeChunks(bytes, cuts), expected);
-        }
-      });
-    }
+    test("should decode credential however it is chunked", async () => {
+      await assertDecodesHoweverChunked("credential");
+    });
+
+    test("should decode delegated however it is chunked", async () => {
+      await assertDecodesHoweverChunked("delegated");
+    });
+
+    test("should decode geda however it is chunked", async () => {
+      await assertDecodesHoweverChunked("geda");
+    });
+
+    test("should decode grant however it is chunked", async () => {
+      await assertDecodesHoweverChunked("grant");
+    });
+
+    test("should decode mailbox however it is chunked", async () => {
+      await assertDecodesHoweverChunked("mailbox");
+    });
+
+    test("should decode witness however it is chunked", async () => {
+      await assertDecodesHoweverChunked("witness");
+    });
+
+    test("should decode chained however it is chunked", async () => {
+      await assertDecodesHoweverChunked("credentials/keri-1.3.6/chained");
+    });
 
     test("should decode bare groups cut at any byte", () => {
       const bytes = encodeUtf8(`${LEGACY}-AAC${SIG0}${SIG1}-GAB${SEAL}${LEGACY}`);
@@ -83,9 +123,12 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should throw on an unfinished item", () => {
-      for (const text of [LEGACY.slice(0, 3), LEGACY.slice(0, -1), "-", "-AAB", `-AAB${SIG0.slice(0, -1)}`, "-VAB"]) {
-        assert.throws(() => decode(text), /Unexpected end of input/, text);
-      }
+      assert.throws(() => decode(LEGACY.slice(0, 3)), /Unexpected end of input/);
+      assert.throws(() => decode(LEGACY.slice(0, -1)), /Unexpected end of input/);
+      assert.throws(() => decode("-"), /Unexpected end of input/);
+      assert.throws(() => decode("-AAB"), /Unexpected end of input/);
+      assert.throws(() => decode(`-AAB${SIG0.slice(0, -1)}`), /Unexpected end of input/);
+      assert.throws(() => decode("-VAB"), /Unexpected end of input/);
     });
 
     test("should return what precedes a malformed item, then throw until it is restarted", () => {
@@ -107,12 +150,8 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should limit how deep groups are nested", () => {
-      const nest = (depth: number): string => {
-        const content = depth === 0 ? "" : nest(depth - 1);
-        return `-V${encodeBase64Int(content.length / 4, 2)}${content}`;
-      };
-      assert.equal(decode(nest(32)).length, 1);
-      assert.throws(() => decode(nest(33)), /nested more than 32 deep/);
+      assert.equal(decode(nestedGroups(32)).length, 1);
+      assert.throws(() => decode(nestedGroups(33)), /nested more than 32 deep/);
     });
 
     test("should reject what is not supported", () => {
@@ -133,21 +172,26 @@ describe(basename(import.meta.url), () => {
 
     test("should find the end of a version string whose size contains a terminator", () => {
       const size = 63 * 64 + 2;
-      const text = body("KERICAACAAJSON####.", () => encodeBase64Int(size, 4));
-      assert.ok(text.includes("JSONAA_C."));
-      const padded = `${text.slice(0, -1)},"x":"${"x".repeat(size - text.length - 7)}"}`;
-      assert.deepEqual(names(decode(padded)), ["body"]);
+      const version = new VersionString({
+        protocol: "KERI",
+        major: 2,
+        legacy: false,
+        genus: { major: 2, minor: 0 },
+        size,
+      });
+      const start = `{"v":"${version.text}","t":"icp","x":"`;
+      const text = `${start}${"x".repeat(size - start.length - 2)}"}`;
+
+      assert.equal(version.text, "KERICAACAAJSONAA_C.");
+      assert.equal(text.length, size);
+      assert.deepEqual(names(decode(text)), ["body"]);
     });
 
     test("should throw on a malformed version string", () => {
-      for (const text of [
-        LEGACY.replace('{"v"', '{"w"'),
-        LEGACY.replace(/JSON.{6}/, "JSON000000"),
-        LEGACY.replace(/JSON.{6}/, "JSONzzzzzz"),
-        `{"v":"${"x".repeat(40)}"}`,
-      ]) {
-        assert.throws(() => decode(text), /ersion string/, text);
-      }
+      assert.throws(() => decode(LEGACY.replace('{"v"', '{"w"')), /ersion string/);
+      assert.throws(() => decode(LEGACY.replace(/JSON.{6}/, "JSON000000")), /ersion string/);
+      assert.throws(() => decode(LEGACY.replace(/JSON.{6}/, "JSONzzzzzz")), /ersion string/);
+      assert.throws(() => decode(`{"v":"${"x".repeat(40)}"}`), /ersion string/);
     });
   });
 
@@ -162,8 +206,7 @@ describe(basename(import.meta.url), () => {
 
     test("should follow genus codes", () => {
       const items = decode(`-_AAACAA${V2_SIGS}-_AAABAA${V1_SIGS}`);
-      const [genus, sigs] = ["genus", "ControllerIdxSigs"];
-      assert.deepEqual(names(items), [genus, sigs, genus, sigs]);
+      assert.deepEqual(names(items), ["genus", "ControllerIdxSigs", "genus", "ControllerIdxSigs"]);
       assert.deepEqual(items[0], { type: "genus", genus: "AAA", major: 2, minor: 0 });
     });
 
@@ -248,10 +291,11 @@ describe(basename(import.meta.url), () => {
 
     test("should follow KERIpy on when a signature has an ondex", () => {
       const decoder = new Decoder({ type: "indexedSignature" });
-      const pick = (text: string) => {
+      function pick(text: string) {
         const [{ code, index, ondex }] = decoder.decode(text + "B".repeat(86));
         return [code, index, ondex];
-      };
+      }
+
       assert.deepEqual(pick("AD"), ["A", 3, 3]);
       assert.deepEqual(pick("BD"), ["B", 3, undefined]);
       assert.deepEqual(pick("2AADAE"), ["2A", 3, 4]);
