@@ -1,4 +1,4 @@
-import { Matter, v1 } from "../cesr/main.ts";
+import { keys, Matter } from "../cesr/main.ts";
 import {
   bodyOf,
   type KeyEventMessage,
@@ -260,8 +260,6 @@ export class KeyEventLog {
   }
 }
 
-const KEY_CODES: ReadonlySet<string> = new Set(v1.types.key.codes);
-
 function verifySaid(body: KeyEventBody, labels: string[]): void {
   const said = verifyEventSaid(body, { labels, subject: body.t });
   if (!said.ok) {
@@ -275,7 +273,7 @@ function verifyInception(body: InceptEventBody | DipEventBody): void {
     throw new Error(`Inception event must have sequence number 0, got ${body.s}`);
   }
 
-  if (body.t === "dip" || !KEY_CODES.has(Matter.parse(body.i).code)) {
+  if (body.t === "dip" || !Object.hasOwn(keys.codes, Matter.parse(body.i).code)) {
     verifySaid(body, ["d", "i"]);
     return;
   }

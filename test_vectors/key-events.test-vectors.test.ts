@@ -3,7 +3,7 @@ import { Buffer } from "node:buffer";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test, { describe } from "node:test";
-import { Decoder, decodeUtf8 } from "../src/cesr/main.ts";
+import { Decoder, decodeUtf8, indexedSignatures } from "../src/cesr/main.ts";
 import { parseAll } from "../src/events/main.ts";
 import {
   ed25519Signer,
@@ -99,7 +99,7 @@ function message(entry: Case): string {
   return entry.raw + entry.attachments;
 }
 
-const indexes = new Decoder({ type: "indexedSignature" });
+const indexes = new Decoder({ type: indexedSignatures });
 
 function indexOf(signature: string): number {
   return indexes.decode(signature)[0].index;

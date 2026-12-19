@@ -1,4 +1,4 @@
-import type { Code, CodeTable, SoftPart, Table } from "./table.ts";
+import type { CodeTable, SoftPart, Table } from "./table.ts";
 
 export interface ResolvedCode {
   hard: number;
@@ -23,12 +23,11 @@ export function readCode(table: CodeTable, text: string): string {
 
 export function resolveCode(table: CodeTable, code: string): ResolvedCode {
   const selector = table.selectors[/^[A-Za-z]/.test(code) ? "default" : code[0]];
-  const entry: Code | undefined = table.codes[code];
-
-  if (!selector || !entry) {
-    throw new Error(`Unknown code ${code}`);
+  if (!selector || !Object.hasOwn(table.codes, code)) {
+    throw new Error(`Unexpected code ${code}`);
   }
 
+  const entry = table.codes[code];
   return {
     hard: selector.hard,
     soft: entry.soft ?? selector.soft ?? [],

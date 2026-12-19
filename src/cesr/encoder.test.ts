@@ -5,28 +5,31 @@ import { readFixture } from "../../test_utils/fixture.ts";
 import { decodeBase64Url } from "./base64.ts";
 import { Decoder } from "./decoder.ts";
 import { Encoder } from "./encoder.ts";
-import type { AnyContent, AnyValue, GroupContent, Item } from "./items.ts";
-import type { Field, Table } from "./tables/table.ts";
-import { v1, v2 } from "./tables/tables.ts";
+import type { AnyContent, AnyValue, GroupContent, Item, PrimitiveOf } from "./items.ts";
+import { indexedSignatures } from "./tables/indexed-signatures.ts";
+import { v1 } from "./tables/keri-acdc-v1.ts";
+import { v2 } from "./tables/keri-acdc-v2.ts";
+import { dates, keys, numbers, paths, tags } from "./tables/primitives.ts";
+import type { CodeTable, Field, Table } from "./tables/table.ts";
 import { decodeUtf8, encodeUtf8 } from "./utf8.ts";
 import { VersionString } from "./version-string.ts";
 
 const sig = { code: "A", value: new Uint8Array(64).fill(1), index: 0, ondex: 0 };
-const digest = { code: "E", value: new Uint8Array(32).fill(2) };
+const digest = { code: "E", value: new Uint8Array(32).fill(2) } as const;
 const samples: Record<string, AnyValue> = {
-  aid: { code: "D", value: new Uint8Array(32).fill(3) },
+  prefix: { code: "D", value: new Uint8Array(32).fill(3) },
   key: { code: "B", value: new Uint8Array(32).fill(4) },
   digest,
   signature: { code: "0B", value: new Uint8Array(64).fill(5) },
   number: { code: "0A", value: 2n ** 100n },
   date: { code: "1AAG", value: "2021-06-27T21:26:21.233257+00:00" },
   path: { code: "5A", value: "-a-b-c" },
-  indexedSignature: sig,
+  "indexed signature": sig,
 };
 
 function sampleValue(table: Table, field: Field): AnyValue {
-  if ("type" in field) {
-    return samples[field.type];
+  if ("table" in field) {
+    return samples[field.table.name];
   }
   return field.group === "*"
     ? [sampleGroup(table, "ControllerIdxSigs"), sampleGroup(table, "SealSourceCouples")]
@@ -47,8 +50,8 @@ function encodeText(items: Item<typeof v1>[]): string {
   return decodeUtf8(new Encoder().encode(items));
 }
 
-function encodeValue(type: string, value: object): string {
-  return decodeUtf8(new Encoder({ type: type as "key" }).encode([value as { code: string; value: Uint8Array }]));
+function encodeValue(type: CodeTable, value: object): string {
+  return decodeUtf8(new Encoder({ type }).encode([value as PrimitiveOf<CodeTable>]));
 }
 
 function seals(length: number): GroupContent<typeof v1> {
@@ -206,53 +209,53 @@ describe(basename(import.meta.url), () => {
 
   describe("values", () => {
     test("should encode single values without a genus code", () => {
-      const encoder = new Encoder({ table: v2, type: "number" });
+      const encoder = new Encoder({ table: v2, type: numbers });
       assert.equal(decodeUtf8(encoder.encode([{ code: "M", value: 5n }])), "MAAF");
-      const binary = new Encoder({ type: "number", domain: "binary" });
+      const binary = new Encoder({ type: numbers, domain: "binary" });
       assert.deepEqual(binary.encode([{ code: "M", value: 5n }]), decodeBase64Url("MAAF"));
     });
 
     test("should pick the variable code that fits", () => {
-      assert.equal(encodeValue("path", { code: "4A", value: "-e-acdc" }), "4AACA-e-acdc");
-      assert.equal(encodeValue("path", { code: "4A", value: "-a-b" }), "4AAB-a-b");
-      assert.equal(encodeValue("path", { code: "4A", value: "-ab-c" }), "6AACAAA-ab-c");
-      assert.ok(encodeValue("path", { code: "4B", value: "é".repeat(8000) }).startsWith("9AAB"));
+      assert.equal(encodeValue(paths, { code: "4A", value: "-e-acdc" }), "4AACA-e-acdc");
+      assert.equal(encodeValue(paths, { code: "4A", value: "-a-b" }), "4AAB-a-b");
+      assert.equal(encodeValue(paths, { code: "4A", value: "-ab-c" }), "6AACAAA-ab-c");
+      assert.ok(encodeValue(paths, { code: "4B", value: "é".repeat(8000) }).startsWith("9AAB"));
     });
 
     test("should keep a large code for a small value", () => {
       const text = "7AAAAAAB-a-b";
-      assert.equal(encodeValue("path", new Decoder({ type: "path" }).decode(text)[0]), text);
+      assert.equal(encodeValue(paths, new Decoder({ type: paths }).decode(text)[0]), text);
     });
 
     test("should throw on values that do not fit", () => {
       const raw = new Uint8Array(64);
       assert.throws(
-        () => encodeValue("key", { code: "D", value: new Uint8Array(31) }),
+        () => encodeValue(keys, { code: "D", value: new Uint8Array(31) }),
         /Invalid key: Expected 32 bytes for code D, got 31/,
       );
       assert.throws(
-        () => encodeValue("key", { code: "E", value: new Uint8Array(32) }),
+        () => encodeValue(keys, { code: "E", value: new Uint8Array(32) }),
         /Invalid key: Unexpected code E/,
       );
-      assert.throws(() => encodeValue("key", { code: "D", value: "text" }), /Expected a value of format bytes/);
-      assert.throws(() => encodeValue("number", { code: "M", value: 65536n }), /at most 2 bytes/);
-      assert.throws(() => encodeValue("number", { code: "M", value: -1n }), /at most 2 bytes/);
+      assert.throws(() => encodeValue(keys, { code: "D", value: "text" }), /Expected a value of format bytes/);
+      assert.throws(() => encodeValue(numbers, { code: "M", value: 65536n }), /at most 2 bytes/);
+      assert.throws(() => encodeValue(numbers, { code: "M", value: -1n }), /at most 2 bytes/);
       assert.throws(
-        () => encodeValue("date", { code: "1AAG", value: "2021-06-27T21:26:21.233Z" }),
+        () => encodeValue(dates, { code: "1AAG", value: "2021-06-27T21:26:21.233Z" }),
         /Expected a date like/,
       );
-      assert.throws(() => encodeValue("tag", { code: "X", value: "ab" }), /Expected 3 characters/);
-      assert.throws(() => encodeValue("tag", { code: "X", value: "a b" }), /Expected base64 characters/);
-      assert.throws(() => encodeValue("path", { code: "4A", value: "Abcd" }), /leading A/);
-      assert.throws(() => encodeValue("indexedSignature", { code: "A", value: raw, index: 64 }), /too big/);
-      assert.throws(() => encodeValue("indexedSignature", { code: "A", value: raw, index: -1 }), /positive integer/);
+      assert.throws(() => encodeValue(tags, { code: "X", value: "ab" }), /Expected 3 characters/);
+      assert.throws(() => encodeValue(tags, { code: "X", value: "a b" }), /Expected base64 characters/);
+      assert.throws(() => encodeValue(paths, { code: "4A", value: "Abcd" }), /leading A/);
+      assert.throws(() => encodeValue(indexedSignatures, { code: "A", value: raw, index: 64 }), /too big/);
+      assert.throws(() => encodeValue(indexedSignatures, { code: "A", value: raw, index: -1 }), /positive integer/);
       assert.throws(
-        () => encodeValue("indexedSignature", { code: "A", value: raw, index: 1, ondex: 2 }),
+        () => encodeValue(indexedSignatures, { code: "A", value: raw, index: 1, ondex: 2 }),
         /Expected ondex 1/,
       );
-      assert.throws(() => encodeValue("indexedSignature", { code: "2A", value: raw, index: 1 }), /Expected an ondex/);
+      assert.throws(() => encodeValue(indexedSignatures, { code: "2A", value: raw, index: 1 }), /Expected an ondex/);
       assert.throws(
-        () => encodeValue("indexedSignature", { code: "2B", value: raw, index: 1, ondex: 1 }),
+        () => encodeValue(indexedSignatures, { code: "2B", value: raw, index: 1, ondex: 1 }),
         /Expected no ondex/,
       );
     });

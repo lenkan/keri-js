@@ -1,13 +1,48 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
+import { indexedSignatures } from "./indexed-signatures.ts";
+import { v1 } from "./keri-acdc-v1.ts";
+import { v2 } from "./keri-acdc-v2.ts";
+import {
+  dates,
+  digests,
+  keys,
+  numbers,
+  others,
+  paths,
+  prefixes,
+  salts,
+  seeds,
+  signatures,
+  tags,
+} from "./primitives.ts";
 import { resolveCode, sumChars } from "./resolve.ts";
-import type { Code, Table } from "./table.ts";
-import { v1, v2 } from "./tables.ts";
+import type { Code, CodeTable, Table } from "./table.ts";
 
-async function readJson(url: string) {
-  return JSON.parse(await readFile(new URL(url, import.meta.url), "utf8"));
+const PRIMITIVES: CodeTable[] = [
+  keys,
+  digests,
+  prefixes,
+  signatures,
+  seeds,
+  salts,
+  numbers,
+  dates,
+  tags,
+  paths,
+  others,
+];
+
+/** The tables of each code, for codes that are in several */
+function findShared(tables: CodeTable[]): Record<string, string[]> {
+  const names: Record<string, string[]> = {};
+  for (const table of tables) {
+    for (const code of Object.keys(table.codes)) {
+      names[code] = [...(names[code] ?? []), table.name];
+    }
+  }
+  return Object.fromEntries(Object.entries(names).filter(([, tables]) => tables.length > 1));
 }
 
 /** The path from `name` back to a group that is already on it */
@@ -27,18 +62,10 @@ function findCycle(table: Table, name: string, parents: string[] = []): string[]
 }
 
 describe(basename(import.meta.url), () => {
-  test("should match the JSON files", async () => {
-    const primitives = await readJson("./primitives.json");
-    assert.deepEqual(v1, { ...primitives, ...(await readJson("./keri-acdc-v1.json")) });
-    assert.deepEqual(v2, { ...primitives, ...(await readJson("./keri-acdc-v2.json")) });
-  });
-
-  describe("primitives, which both versions share", () => {
-    const { tables, types }: Table = v1;
-
-    test("should give every code the length its selector says", () => {
-      for (const table of Object.values(tables)) {
-        for (const [code, entry] of Object.entries(table.codes)) {
+  describe("codes", () => {
+    test("should have the length their selector says", () => {
+      for (const table of [...PRIMITIVES, indexedSignatures]) {
+        for (const [code, entry] of Object.entries<Code>(table.codes)) {
           const { hard, soft } = resolveCode(table, code);
           assert.equal(code.length, hard, code);
           assert.notEqual(entry.size === undefined, !soft.some((part) => part.name === "size"), code);
@@ -48,24 +75,27 @@ describe(basename(import.meta.url), () => {
       }
     });
 
-    test("should name every code once", () => {
-      const master = Object.values(tables.master.codes).map((code) => code.name);
-      const indexed = Object.values(tables.indexed.codes).map((code) => code.name);
-
-      assert.equal(new Set(master).size, master.length);
-      assert.equal(new Set(indexed).size, indexed.length);
-    });
-
-    test("should only give types codes that can hold their format", () => {
-      for (const [type, { table, format, codes }] of Object.entries(types)) {
-        assert.ok(codes.length > 0, type);
-        for (const code of codes) {
-          const entry: Code | undefined = tables[table]?.codes[code];
-          assert.ok(entry, `${type} ${code}`);
+    test("should say how they hold text only in tables of text", () => {
+      for (const table of PRIMITIVES) {
+        for (const [code, entry] of Object.entries<Code>(table.codes)) {
           const isText = entry.text !== undefined || entry.soft?.some((part) => part.name === "text") === true;
-          assert.equal(isText, format === "text", `${type} ${code}`);
+          assert.equal(isText, table.format === "text", `${table.name} ${code}`);
         }
       }
+    });
+
+    test("should say what their ondex is only in indexed signatures", () => {
+      assert.ok(Object.values<Code>(indexedSignatures.codes).every((code) => code.ondex !== undefined));
+      assert.ok(PRIMITIVES.every((table) => Object.values(table.codes).every((code) => code.ondex === undefined)));
+    });
+
+    test("should be in one table, apart from 0A", () => {
+      const tables = PRIMITIVES.filter((table) => table !== prefixes);
+      assert.deepEqual(findShared(tables), { "0A": ["salt", "number"] });
+    });
+
+    test("should be prefixes when they are keys or digests", () => {
+      assert.deepEqual(prefixes.codes, { ...keys.codes, ...digests.codes });
     });
   });
 
@@ -80,13 +110,14 @@ describe(basename(import.meta.url), () => {
       assert.match(letters2.join(""), /^[A-Za-z]+$/);
     });
 
-    test("should only refer to types and groups that exist", () => {
+    test("should only refer to groups that exist", () => {
       for (const table of [v1, v2] as Table[]) {
         for (const [name, group] of Object.entries(table.groups)) {
           for (const [index, field] of (group.item ?? []).entries()) {
-            if ("type" in field) {
-              assert.ok(field.type in table.types, `${name}.${field.name}`);
-            } else if (field.group === "*") {
+            if ("table" in field) {
+              continue;
+            }
+            if (field.group === "*") {
               assert.equal(group.count, "quadlets", `${name}.${field.name}`);
               assert.equal(index, (group.item?.length ?? 0) - 1, `${name}.${field.name}`);
             } else {

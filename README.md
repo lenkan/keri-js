@@ -296,12 +296,7 @@ Do **not** regenerate `codes.ts` or `cesr_test_vectors.json` (`generate-codec.py
 `generate-test-vector.py`) with that KERIpy. Both came from a 2.x development release, whose tables
 differ, so 1.3.6 would replace them with older ones.
 
-The CESR tables in `src/cesr/tables/*.json` are written by hand: v1 from KERIpy 1.x, v2 from the CESR
-spec. After editing them, regenerate the TypeScript beside them:
-
-```sh
-npm run generate:tables
-```
+The CESR tables in `src/cesr/tables/` are written by hand: v1 from KERIpy 1.x, v2 from the CESR spec.
 
 `fixtures/codes/` holds the codes of several KERIpy releases, and `drift.test.ts` lists every way they
 differ from our tables. To compare with another release, dump it and add it to that test. KERIpy 2.x

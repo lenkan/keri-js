@@ -33,13 +33,26 @@ export type {
   Item,
   Primitive,
   PrimitiveOf,
-  TypeName,
   UnknownGroup,
 } from "./items.ts";
 export { Matter, type MatterInit } from "./matter.ts";
 export { Message, type MessageBody } from "./message.ts";
 export { type ParseInput, type ParseOptions, parse } from "./parse.ts";
-export type { Table } from "./tables/table.ts";
-export { v1, v2 } from "./tables/tables.ts";
+export { indexedSignatures } from "./tables/indexed-signatures.ts";
+export { v1 } from "./tables/keri-acdc-v1.ts";
+export { v2 } from "./tables/keri-acdc-v2.ts";
+export {
+  dates,
+  digests,
+  keys,
+  numbers,
+  paths,
+  prefixes,
+  salts,
+  seeds,
+  signatures,
+  tags,
+} from "./tables/primitives.ts";
+export type { CodeTable, Table } from "./tables/table.ts";
 export { decodeUtf8, encodeUtf8 } from "./utf8.ts";
 export { VersionString, type VersionStringInit } from "./version-string.ts";

@@ -7,7 +7,10 @@ import { concat } from "./array-utils.ts";
 import { decodeBase64Url, encodeBase64Int } from "./base64.ts";
 import { Decoder } from "./decoder.ts";
 import type { IndexedSignature, Primitive } from "./items.ts";
-import { v1, v2 } from "./tables/tables.ts";
+import { indexedSignatures } from "./tables/indexed-signatures.ts";
+import { v1 } from "./tables/keri-acdc-v1.ts";
+import { v2 } from "./tables/keri-acdc-v2.ts";
+import { dates, digests, keys, numbers, paths, tags } from "./tables/primitives.ts";
 import { encodeUtf8 } from "./utf8.ts";
 import { VersionString } from "./version-string.ts";
 
@@ -298,7 +301,7 @@ describe(basename(import.meta.url), () => {
 
     test("should throw on a value of the wrong type", () => {
       assert.throws(() => decode(`-GAB${DIGEST}${DIGEST}`), /Expected number, got code E/);
-      assert.throws(() => decode(`-AAB${DIGEST}`), /Expected indexedSignature|Malformed|Unexpected/);
+      assert.throws(() => decode(`-AAB${DIGEST}`), /Unexpected end of input/);
       assert.throws(() => decode(`-HAB${DIGEST}-BAB${SIG0}`), /Expected ControllerIdxSigs, got WitnessIdxSigs/);
     });
 
@@ -309,20 +312,20 @@ describe(basename(import.meta.url), () => {
 
   describe("single values", () => {
     test("should decode every format", () => {
-      assert.deepEqual(new Decoder({ type: "number" }).decode(NUMBER), [{ code: "0A", value: 1n }]);
-      assert.deepEqual(new Decoder({ type: "date" }).decode("1AAG2021-06-27T21c26c21d233257p00c00"), [
+      assert.deepEqual(new Decoder({ type: numbers }).decode(NUMBER), [{ code: "0A", value: 1n }]);
+      assert.deepEqual(new Decoder({ type: dates }).decode("1AAG2021-06-27T21c26c21d233257p00c00"), [
         { code: "1AAG", value: "2021-06-27T21:26:21.233257+00:00" },
       ]);
-      assert.deepEqual(new Decoder({ type: "tag" }).decode("Xicp0J_a"), [
+      assert.deepEqual(new Decoder({ type: tags }).decode("Xicp0J_a"), [
         { code: "X", value: "icp" },
         { code: "0J", value: "a" },
       ]);
-      assert.deepEqual(new Decoder({ type: "path" }).decode("4AACA-e-acdc"), [{ code: "4A", value: "-e-acdc" }]);
-      assert.equal(new Decoder({ type: "key" }).decode(`D${"A".repeat(43)}`)[0].value.length, 32);
+      assert.deepEqual(new Decoder({ type: paths }).decode("4AACA-e-acdc"), [{ code: "4A", value: "-e-acdc" }]);
+      assert.equal(new Decoder({ type: keys }).decode(`D${"A".repeat(43)}`)[0].value.length, 32);
     });
 
     test("should follow KERIpy on when a signature has an ondex", () => {
-      const decoder = new Decoder({ type: "indexedSignature" });
+      const decoder = new Decoder({ type: indexedSignatures });
       function pick(text: string) {
         const [{ code, index, ondex }] = decoder.decode(text + "B".repeat(86));
         return [code, index, ondex];
@@ -336,21 +339,21 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should decode binary values when told to", () => {
-      const decoder = new Decoder({ type: "digest", domain: "binary" });
-      assert.deepEqual(decoder.decode(decodeBase64Url(DIGEST)), new Decoder({ type: "digest" }).decode(DIGEST));
+      const decoder = new Decoder({ type: digests, domain: "binary" });
+      assert.deepEqual(decoder.decode(decodeBase64Url(DIGEST)), new Decoder({ type: digests }).decode(DIGEST));
       assert.throws(() => decoder.decode(DIGEST), /Expected bytes/);
     });
 
     test("should be usable after an error", () => {
-      const decoder = new Decoder({ type: "digest" });
+      const decoder = new Decoder({ type: digests });
       assert.throws(() => decoder.decode(DIGEST.slice(0, -1)), /Unexpected end of input/);
       assert.throws(() => decoder.decode(`${DIGEST}!!!!`));
       assert.equal(decoder.decode(DIGEST).length, 1);
     });
 
     test("should throw on bits that would be lost", () => {
-      assert.throws(() => new Decoder({ type: "key" }).decode(`D${"_".repeat(43)}`), /Malformed value for code D/);
-      assert.throws(() => new Decoder({ type: "tag" }).decode("0JAa"), /Malformed value for code 0J/);
+      assert.throws(() => new Decoder({ type: keys }).decode(`D${"_".repeat(43)}`), /Malformed value for code D/);
+      assert.throws(() => new Decoder({ type: tags }).decode("0JAa"), /Malformed value for code 0J/);
     });
   });
 

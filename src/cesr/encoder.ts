@@ -10,12 +10,11 @@ import type {
   Item,
   Primitive,
   PrimitiveOf,
-  TypeName,
 } from "./items.ts";
 import { encodePrimitive } from "./primitive.ts";
+import { v1 } from "./tables/keri-acdc-v1.ts";
 import { countsOnlyQuadlets } from "./tables/resolve.ts";
-import type { Field, Table } from "./tables/table.ts";
-import { v1 } from "./tables/tables.ts";
+import type { CodeTable, Field, Table } from "./tables/table.ts";
 import { encodeUtf8 } from "./utf8.ts";
 
 const SMALL_COUNT = 64 ** 2;
@@ -27,12 +26,11 @@ function writeGenus(table: Table, { genus, major, minor }: Omit<GenusVersion, "t
   return `${table.genusPrefix[0]}${genus}${encodeBase64Int(major, 1)}${encodeBase64Int(minor, 2)}`;
 }
 
-function writePrimitive(table: Table, name: string, primitive: Primitive): string {
-  const type = table.types[name];
+function writePrimitive(table: CodeTable, primitive: Primitive): string {
   try {
-    return encodePrimitive(table.tables[type.table], type, primitive);
+    return encodePrimitive(table, primitive);
   } catch (error) {
-    throw new Error(`Invalid ${name}: ${error instanceof Error ? error.message : error}`, { cause: error });
+    throw new Error(`Invalid ${table.name}: ${error instanceof Error ? error.message : error}`, { cause: error });
   }
 }
 
@@ -57,8 +55,8 @@ function writeField(table: Table, field: Field, value: AnyValue | undefined, isF
   if (value === undefined) {
     throw new Error(`Missing field ${field.name}`);
   }
-  if ("type" in field) {
-    return writePrimitive(table, field.type, value as Primitive);
+  if ("table" in field) {
+    return writePrimitive(field.table, value as Primitive);
   }
   if (field.group === "*") {
     return (value as AnyContent[])
@@ -137,26 +135,26 @@ function concat(chunks: Uint8Array[]): Uint8Array {
 export interface EncoderOptions<T extends Table, K> {
   /** Defaults to v1. */
   table?: T;
-  /** Encode single values of this type, instead of a stream. */
+  /** Encode single values of this table, like `keys`, instead of a stream. */
   type?: K;
   domain?: Domain;
   /** Start the stream with a genus code, unless it already does. Defaults to true except for v1. */
   genus?: boolean;
 }
 
-type Encodable<T extends Table, K> = K extends string ? PrimitiveOf<T, K> : Item<T>;
+type Encodable<T extends Table, K> = K extends CodeTable ? PrimitiveOf<K> : Item<T>;
 
 /**
  * @example
  *
  * ```ts
- * const encoder = new Encoder({ type: "key" });
+ * const encoder = new Encoder({ type: keys });
  * const bytes = encoder.encode([{ code: "D", value: publicKey }]);
  * ```
  */
-export class Encoder<const T extends Table = typeof v1, K extends TypeName<T> | undefined = undefined> {
+export class Encoder<const T extends Table = typeof v1, K extends CodeTable | undefined = undefined> {
   readonly #table: Table;
-  readonly #type: string | undefined;
+  readonly #type: CodeTable | undefined;
   readonly #domain: Domain;
   #needsGenus: boolean;
 
@@ -171,7 +169,7 @@ export class Encoder<const T extends Table = typeof v1, K extends TypeName<T> | 
     if (this.#type) {
       const type = this.#type;
       const primitives = values as readonly Primitive[];
-      return this.#toBytes(primitives.map((value) => writePrimitive(this.#table, type, value)).join(""));
+      return this.#toBytes(primitives.map((value) => writePrimitive(type, value)).join(""));
     }
 
     const items = values as readonly (Body | AnyContent)[];

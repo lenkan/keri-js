@@ -3,9 +3,41 @@ import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { CountCode_10, CountCode_20, IndexCode, IndexTableInit, MatterCode, MatterTableInit } from "../codes.ts";
+import { indexedSignatures } from "./indexed-signatures.ts";
+import { v1 } from "./keri-acdc-v1.ts";
+import { v2 } from "./keri-acdc-v2.ts";
+import {
+  dates,
+  digests,
+  keys,
+  numbers,
+  others,
+  paths,
+  prefixes,
+  salts,
+  seeds,
+  signatures,
+  tags,
+} from "./primitives.ts";
 import { resolveCode, sumChars } from "./resolve.ts";
-import type { CodeTable, Table } from "./table.ts";
-import { v1, v2 } from "./tables.ts";
+import type { Code, CodeTable, Table } from "./table.ts";
+
+/** KERIpy has all primitives in one table, where `0A` has its name as a salt. */
+const ALL: CodeTable = {
+  ...others,
+  codes: {
+    ...keys.codes,
+    ...digests.codes,
+    ...signatures.codes,
+    ...seeds.codes,
+    ...numbers.codes,
+    ...salts.codes,
+    ...dates.codes,
+    ...tags.codes,
+    ...paths.codes,
+    ...others.codes,
+  },
+};
 
 interface Size {
   hs: number;
@@ -73,7 +105,7 @@ function diffGroups(table: Table, dump: Dump): string[] {
 function diffCodes(table: CodeTable, dump: CodeDump): string[] {
   return diff(
     new Map(
-      Object.entries(table.codes).map(([code, { name }]) => [code, describeCode(name, resolveSize(table, code))]),
+      Object.entries<Code>(table.codes).map(([code, { name }]) => [code, describeCode(name, resolveSize(table, code))]),
     ),
     new Map(
       Object.entries(dump.codes)
@@ -83,9 +115,17 @@ function diffCodes(table: CodeTable, dump: CodeDump): string[] {
   );
 }
 
-function diffTypes(table: Table, dump: Dump): string[] {
+function diffTypes(dump: Dump): string[] {
+  const types: Record<string, CodeTable> = {
+    aid: prefixes,
+    key: keys,
+    digest: digests,
+    number: numbers,
+    tag: tags,
+    path: paths,
+  };
   return Object.entries(dump.types).flatMap(([type, codes]) => {
-    const ours = new Map(table.types[type].codes.map((code) => [code, type]));
+    const ours = new Map(Object.keys(types[type].codes).map((code) => [code, type]));
     return diff(ours, new Map(codes.map((code) => [code, type])));
   });
 }
@@ -124,8 +164,8 @@ function letters(table: Table): Record<string, string> {
 /** Differences are listed as `code: ours -> theirs`, with sizes as `hs/ss/xs/os/fs/ls` */
 describe(basename(import.meta.url), () => {
   test("should hold the same codes as codes.ts", () => {
-    assert.deepEqual(diffCodes(v1.tables.master, { codes: MatterCode, sizes: MatterTableInit }), []);
-    assert.deepEqual(diffCodes(v1.tables.indexed, { codes: IndexCode, sizes: IndexTableInit }), []);
+    assert.deepEqual(diffCodes(ALL, { codes: MatterCode, sizes: MatterTableInit }), []);
+    assert.deepEqual(diffCodes(indexedSignatures, { codes: IndexCode, sizes: IndexTableInit }), []);
     assert.deepEqual(letters(v2), CountCode_20);
     assert.partialDeepStrictEqual(CountCode_10, letters(v1));
   });
@@ -144,7 +184,7 @@ describe(basename(import.meta.url), () => {
 
     test("should have the known differences in primitives", async () => {
       const { master } = await dump("1.3.6");
-      assert.deepEqual(diffCodes(v1.tables.master, master), [
+      assert.deepEqual(diffCodes(ALL, master), [
         "1AAO: Escape 4/0/0/0/4/0 -> -",
         "1AAP: Empty 4/0/0/0/4/0 -> -",
         "4G: - -> HPKEAuth_Cipher_L0 2/2/0/0/0/0",
@@ -166,17 +206,17 @@ describe(basename(import.meta.url), () => {
 
     test("should have the known differences in indexed signatures", async () => {
       const { indexed } = await dump("1.3.6");
-      assert.deepEqual(diffCodes(v1.tables.indexed, indexed), []);
+      assert.deepEqual(diffCodes(indexedSignatures, indexed), []);
     });
 
     test("should have the known differences in types", async () => {
-      assert.deepEqual(diffTypes(v1, await dump("1.3.6")), ["1AAE: - -> aid", "Z: tag -> -", ...BYTES_PATHS]);
+      assert.deepEqual(diffTypes(await dump("1.3.6")), ["1AAE: - -> aid", "Z: tag -> -", ...BYTES_PATHS]);
     });
 
     test("should agree on which signatures have no ondex", async () => {
       const { currentOnly } = (await dump("1.3.6")).indexed;
-      const shared = currentOnly.filter((code) => code in v1.tables.indexed.codes);
-      assert.deepEqual(codesWithoutOndex(v1.tables.indexed).sort(), shared.sort());
+      const shared = currentOnly.filter((code) => code in indexedSignatures.codes);
+      assert.deepEqual(codesWithoutOndex(indexedSignatures).sort(), shared.sort());
     });
 
     test("should only have a large form of groups that count quadlets", async () => {
@@ -211,7 +251,7 @@ describe(basename(import.meta.url), () => {
 
     test("should have the known differences in primitives", async () => {
       const { master } = await dump("2.1.0.dev3");
-      assert.deepEqual(diffCodes(v1.tables.master, master), [
+      assert.deepEqual(diffCodes(ALL, master), [
         "0P: GramHeadNeck 2/22/0/0/32/0 -> ECDSA_384r1N 2/0/0/0/68/0",
         "0Q: GramHead 2/22/0/0/28/0 -> ECDSA_384r1 2/0/0/0/68/0",
         "0R: GramHeadAIDNeck 2/22/0/0/76/0 -> ECDSA_521r1N 2/0/0/0/92/0",
@@ -241,7 +281,7 @@ describe(basename(import.meta.url), () => {
 
     test("should have the known differences in indexed signatures", async () => {
       const { indexed } = await dump("2.1.0.dev3");
-      assert.deepEqual(diffCodes(v1.tables.indexed, indexed), [
+      assert.deepEqual(diffCodes(indexedSignatures, indexed), [
         "0C: - -> ECDSA_384r1_Sig 2/2/0/1/132/0",
         "0D: - -> ECDSA_384r1_Crt_Sig 2/2/0/1/132/0",
         "0E: - -> ECDSA_521r1_Sig 2/2/0/1/180/0",
@@ -266,7 +306,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should have the known differences in types", async () => {
-      assert.deepEqual(diffTypes(v1, await dump("2.1.0.dev3")), [
+      assert.deepEqual(diffTypes(await dump("2.1.0.dev3")), [
         "0P: - -> aid",
         "0Q: - -> aid",
         "0R: - -> aid",
@@ -293,8 +333,8 @@ describe(basename(import.meta.url), () => {
 
     test("should agree on which signatures have no ondex", async () => {
       const { currentOnly } = (await dump("2.1.0.dev3")).indexed;
-      const shared = currentOnly.filter((code) => code in v1.tables.indexed.codes);
-      assert.deepEqual(codesWithoutOndex(v1.tables.indexed).sort(), shared.sort());
+      const shared = currentOnly.filter((code) => code in indexedSignatures.codes);
+      assert.deepEqual(codesWithoutOndex(indexedSignatures).sort(), shared.sort());
     });
 
     test("should only have a large form of groups that count quadlets", async () => {

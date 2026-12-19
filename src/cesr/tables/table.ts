@@ -19,31 +19,31 @@ export interface Code {
   readonly ondex?: "same" | "own" | "none";
 }
 
-export interface CodeTable {
+/** The type of the values. `indexed` is bytes with an index. */
+export type Format = "bytes" | "integer" | "datetime" | "text" | "indexed";
+
+/** The codes of one kind of primitive */
+export interface CodeTable<F extends Format = Format, C extends string = string> {
+  readonly name: string;
+  readonly format: F;
   readonly selectors: Readonly<Record<string, Selector>>;
-  readonly codes: Readonly<Record<string, Code>>;
+  readonly codes: Readonly<Record<C, Code>>;
 }
 
-export interface PrimitiveType {
-  readonly table: string;
-  readonly format: "bytes" | "integer" | "datetime" | "text";
-  readonly codes: readonly string[];
-}
-
-export interface Primitives {
-  readonly tables: Readonly<Record<string, CodeTable>>;
-  readonly types: Readonly<Record<string, PrimitiveType>>;
+/** Keeps the format and the codes in the type, but not the sizes, since each use repeats them in the `.d.ts` files. */
+export function codeTable<F extends Format, C extends string>(table: CodeTable<F, C>): CodeTable<F, C> {
+  return table;
 }
 
 /** The group `*` is any groups up to the end of the parent. */
 export type Field =
-  { readonly name: string; readonly type: string } | { readonly name: string; readonly group: string };
+  { readonly name: string; readonly table: CodeTable } | { readonly name: string; readonly group: string };
 
 export type GroupDefinition =
   | { readonly code: string; readonly count: "items"; readonly item: readonly Field[] }
   | { readonly code: string; readonly count: "quadlets"; readonly item?: readonly Field[] };
 
-export interface Table extends Primitives {
+export interface Table {
   readonly genus: string;
   readonly major: number;
   /** The first is written, all are read. */

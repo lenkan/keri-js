@@ -123,13 +123,16 @@ Tritets only apply at the top level, which is also the only place JSON, CBOR and
 
 ## 8. Our tables
 
-`src/cesr/tables/` describes CESR as data. The JSON files are the source, and can be used from other languages. `table.ts` documents the format.
+`src/cesr/tables/` describes CESR as data. `table.ts` documents the format.
 
 | File | Content | Source |
 | --- | --- | --- |
-| `primitives.json` | Code tables, and the types that say what a primitive means in a group | Spec (`7a6adca6`), type codes from KERIpy |
-| `keri-acdc-v1.json` | v1 groups | KERIpy 1.3.6. The spec has no v1 table |
-| `keri-acdc-v2.json` | v2 groups | Spec (`7a6adca6`) |
+| `primitives.ts` | A table for each kind of primitive: `keys`, `digests`, `numbers`, … | Spec (`7a6adca6`), split as in KERIpy |
+| `indexed-signatures.ts` | Indexed signatures, whose codes are separate from those of primitives | Spec (`7a6adca6`) |
+| `keri-acdc-v1.ts` | v1 groups | KERIpy 1.3.6. The spec has no v1 table |
+| `keri-acdc-v2.ts` | v2 groups | Spec (`7a6adca6`) |
+
+The field of a group refers to the table with the codes it accepts, and the table says what type the values have. Both versions share the tables of primitives. A code is in one table, with two exceptions: `prefixes` is `keys` and `digests` together, and `0A` is both a salt and a number.
 
 The **genus** names a set of code tables, and its version is the version of those tables. `AAA` is the spec's code for the KERI/ACDC protocol stack, which shares one set. The **protocol** and version in a version string (`KERI`, `ACDC`) say how to interpret a message body instead. One stream can hold messages of both protocols under the same genus.
 

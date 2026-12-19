@@ -10,13 +10,13 @@ import type {
   Item,
   Primitive,
   PrimitiveOf,
-  TypeName,
 } from "./items.ts";
 import { decodePrimitive } from "./primitive.ts";
 import { Source } from "./source.ts";
+import { v1 } from "./tables/keri-acdc-v1.ts";
+import { v2 } from "./tables/keri-acdc-v2.ts";
 import { countsOnlyQuadlets, readCode, resolveCode, sumChars } from "./tables/resolve.ts";
-import type { Field, Table } from "./tables/table.ts";
-import { v1, v2 } from "./tables/tables.ts";
+import type { CodeTable, Field, Table } from "./tables/table.ts";
 import { decodeUtf8, encodeUtf8 } from "./utf8.ts";
 import { VersionString } from "./version-string.ts";
 
@@ -67,13 +67,11 @@ function findTable(tables: readonly Table[], genus: string, major: number): Tabl
   return table;
 }
 
-function* readPrimitive(context: Context, name: string): Reader<Primitive | IndexedSignature> {
-  const type = context.table.types[name];
-  const table = context.table.tables[type.table];
+function* readPrimitive(context: Context, table: CodeTable): Reader<Primitive | IndexedSignature> {
   const code = readCode(table, yield* peekText(context, 4));
 
-  if (!type.codes.includes(code)) {
-    throw new Error(`Expected ${name}, got code ${code}`);
+  if (!Object.hasOwn(table.codes, code)) {
+    throw new Error(`Expected ${table.name}, got code ${code}`);
   }
 
   let size = table.codes[code].size;
@@ -83,7 +81,7 @@ function* readPrimitive(context: Context, name: string): Reader<Primitive | Inde
     size = chars + decodeBase64Int((yield* peekText(context, chars)).slice(hard)) * 4;
   }
 
-  return decodePrimitive(table, type, yield* takeText(context, size));
+  return decodePrimitive(table, yield* takeText(context, size));
 }
 
 function* readCountCode(context: Context): Reader<CountCode | GenusVersion> {
@@ -118,8 +116,8 @@ function* readCountCode(context: Context): Reader<CountCode | GenusVersion> {
 }
 
 function* readField(context: Context, field: Field, isFirst: boolean): Reader<AnyValue> {
-  if ("type" in field) {
-    return yield* readPrimitive(context, field.type);
+  if ("table" in field) {
+    return yield* readPrimitive(context, field.table);
   }
 
   if (field.group === "*") {
@@ -228,7 +226,7 @@ function* readBody(source: Source): Reader<Body> {
 export interface DecoderOptions<T extends readonly Table[], K> {
   /** The first is used until the stream selects another. */
   tables?: T;
-  /** Decode single values of this type, instead of a stream. */
+  /** Decode single values of this table, like `keys`, instead of a stream. */
   type?: K;
   /** Only with `type`, since a stream tells its own domain. */
   domain?: Domain;
@@ -241,7 +239,7 @@ export interface DecodeOptions {
   stream?: boolean;
 }
 
-type Decoded<T extends readonly [Table, ...Table[]], K> = K extends string ? PrimitiveOf<T[0], K> : Item<T[number]>;
+type Decoded<T extends readonly [Table, ...Table[]], K> = K extends CodeTable ? PrimitiveOf<K> : Item<T[number]>;
 
 /**
  * @example
@@ -260,10 +258,10 @@ type Decoded<T extends readonly [Table, ...Table[]], K> = K extends string ? Pri
  */
 export class Decoder<
   const T extends readonly [Table, ...Table[]] = readonly [typeof v1, typeof v2],
-  K extends TypeName<T[0]> | undefined = undefined,
+  K extends CodeTable | undefined = undefined,
 > {
   readonly #tables: readonly [Table, ...Table[]];
-  readonly #type: string | undefined;
+  readonly #type: CodeTable | undefined;
   readonly #domain: Domain;
   readonly #maxBuffer: number;
 

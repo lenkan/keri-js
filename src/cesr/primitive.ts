@@ -2,7 +2,7 @@ import { prepad } from "./array-utils.ts";
 import { decodeBase64Int, decodeBase64Url, encodeBase64Int, encodeBase64Url } from "./base64.ts";
 import type { IndexedSignature, Primitive } from "./items.ts";
 import { type ResolvedCode, readCode, resolveCode, sumChars } from "./tables/resolve.ts";
-import type { Code, CodeTable, PrimitiveType, SoftPart } from "./tables/table.ts";
+import type { Code, CodeTable, Format, SoftPart } from "./tables/table.ts";
 import { decodeUtf8, encodeUtf8 } from "./utf8.ts";
 
 const BASE64 = /^[A-Za-z0-9\-_]*$/;
@@ -82,20 +82,20 @@ function rawLength(size: number, { hard, soft, lead }: ResolvedCode): number {
   return ((size - chars + pad) / 4) * 3 - pad - lead;
 }
 
-function encodeRaw(type: PrimitiveType, entry: Code, value: Primitive["value"], length: number): Uint8Array {
-  if (type.format === "bytes" && value instanceof Uint8Array) {
+function encodeRaw(format: Format, entry: Code, value: Primitive["value"], length: number): Uint8Array {
+  if ((format === "bytes" || format === "indexed") && value instanceof Uint8Array) {
     return value;
   }
-  if (type.format === "integer" && typeof value === "bigint") {
+  if (format === "integer" && typeof value === "bigint") {
     return encodeInteger(value, length);
   }
-  if (type.format === "datetime" && typeof value === "string") {
+  if (format === "datetime" && typeof value === "string") {
     return encodeDatetime(value);
   }
-  if (type.format === "text" && typeof value === "string") {
+  if (format === "text" && typeof value === "string") {
     return entry.text === "utf8" ? encodeUtf8(value) : encodeBase64Text(value);
   }
-  throw new Error(`Expected a value of format ${type.format}`);
+  throw new Error(`Expected a value of format ${format}`);
 }
 
 function resolveOndex(code: string, entry: Code, { index, ondex }: IndexedSignature): number {
@@ -125,25 +125,21 @@ function encodeInt(value: number, chars: number): string {
   return encodeBase64Int(value, chars);
 }
 
-export function encodePrimitive(table: CodeTable, type: PrimitiveType, primitive: Primitive): string {
-  const isSoftText = table.codes[primitive.code]?.soft?.some((part) => part.name === "text") ?? false;
+export function encodePrimitive(table: CodeTable, primitive: Primitive): string {
+  const given = resolveCode(table, primitive.code);
+  const entry = table.codes[primitive.code];
+  const isSoftText = given.soft.some((part) => part.name === "text");
   const { value } = primitive;
 
   if (isSoftText && (typeof value !== "string" || !BASE64.test(value))) {
     throw new Error(`Expected base64 characters for code ${primitive.code}`);
   }
 
-  const entry = table.codes[primitive.code];
-  const given = resolveCode(table, primitive.code);
   const raw = isSoftText
     ? new Uint8Array(0)
-    : encodeRaw(type, entry, value, entry.size === undefined ? 0 : rawLength(entry.size, given));
+    : encodeRaw(table.format, entry, value, entry.size === undefined ? 0 : rawLength(entry.size, given));
 
   const code = fitCode(table, primitive.code, raw.length);
-  if (!type.codes.includes(code)) {
-    throw new Error(`Unexpected code ${code}`);
-  }
-
   const resolved = resolveCode(table, code);
   if (entry.size !== undefined && raw.length !== rawLength(entry.size, resolved)) {
     throw new Error(`Expected ${rawLength(entry.size, resolved)} bytes for code ${code}, got ${raw.length}`);
@@ -178,7 +174,7 @@ export function encodePrimitive(table: CodeTable, type: PrimitiveType, primitive
   return prefix + encodeBase64Url(prepad(raw, pad + resolved.lead)).slice(pad);
 }
 
-export function decodePrimitive(table: CodeTable, type: PrimitiveType, text: string): Primitive | IndexedSignature {
+export function decodePrimitive(table: CodeTable, text: string): Primitive | IndexedSignature {
   const code = readCode(table, text);
   const { hard, soft, lead } = resolveCode(table, code);
   const entry = table.codes[code];
@@ -194,8 +190,9 @@ export function decodePrimitive(table: CodeTable, type: PrimitiveType, text: str
   const raw = decodeBase64Url("A".repeat(pad) + text.slice(offset)).slice(pad + lead);
 
   function decodeValue(): Primitive["value"] {
-    switch (type.format) {
+    switch (table.format) {
       case "bytes":
+      case "indexed":
         return raw;
       case "integer":
         return decodeInteger(raw);
@@ -214,7 +211,7 @@ export function decodePrimitive(table: CodeTable, type: PrimitiveType, text: str
   }
 
   // Pad and lead bits that are not zero would be lost, and give one value several encodings.
-  if (encodePrimitive(table, type, primitive) !== text) {
+  if (encodePrimitive(table, primitive) !== text) {
     throw new Error(`Malformed value for code ${code}`);
   }
 

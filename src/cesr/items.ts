@@ -1,24 +1,27 @@
-import type { Field, Table } from "./tables/table.ts";
+import type { CodeTable, Field, Table } from "./tables/table.ts";
 import type { VersionString } from "./version-string.ts";
 
 export type Domain = "text" | "binary";
 
-interface Formats {
-  bytes: Uint8Array;
-  integer: bigint;
-  datetime: string;
-  text: string;
-}
-
-export interface Primitive<V = Uint8Array | bigint | string> {
-  readonly code: string;
+export interface Primitive<V = Uint8Array | bigint | string, C extends string = string> {
+  readonly code: C;
   readonly value: V;
 }
 
-export interface IndexedSignature extends Primitive<Uint8Array> {
+export interface IndexedSignature<C extends string = string> extends Primitive<Uint8Array, C> {
   readonly index: number;
   readonly ondex?: number;
 }
+
+interface Formats<C extends string> {
+  bytes: Primitive<Uint8Array, C>;
+  integer: Primitive<bigint, C>;
+  datetime: Primitive<string, C>;
+  text: Primitive<string, C>;
+  indexed: IndexedSignature<C>;
+}
+
+export type PrimitiveOf<T> = T extends CodeTable<infer F, infer C> ? Formats<C>[F] : never;
 
 export interface Body {
   readonly type: "body";
@@ -40,18 +43,10 @@ export interface UnknownGroup {
   readonly raw: Uint8Array;
 }
 
-export type TypeName<T extends Table> = keyof T["types"] & string;
 type GroupName<T extends Table> = keyof T["groups"] & string;
 
-export type PrimitiveOf<T extends Table, K> =
-  K extends TypeName<T>
-    ? T["types"][K]["table"] extends "indexed"
-      ? IndexedSignature
-      : Primitive<Formats[T["types"][K]["format"]]>
-    : never;
-
-type FieldValue<T extends Table, F> = F extends { readonly type: infer K }
-  ? PrimitiveOf<T, K>
+type FieldValue<T extends Table, F> = F extends { readonly table: infer K }
+  ? PrimitiveOf<K>
   : F extends { readonly group: "*" }
     ? readonly GroupContent<T>[]
     : F extends { readonly group: infer N extends GroupName<T> }

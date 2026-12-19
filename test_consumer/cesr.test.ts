@@ -1,7 +1,7 @@
 import assert from "node:assert";
 import { readFile } from "node:fs/promises";
 import { describe, test } from "node:test";
-import { Decoder, decodeBase64Url, Encoder, encodeBase64Url, v1, v2 } from "keri/cesr";
+import { Decoder, decodeBase64Url, digests, Encoder, encodeBase64Url, numbers, v1, v2 } from "keri/cesr";
 
 describe("cesr", () => {
   test("reads the body and the groups of a stream", async () => {
@@ -13,15 +13,15 @@ describe("cesr", () => {
   });
 
   test("round-trips a value through Encoder and Decoder", () => {
-    const encoder = new Encoder({ table: v2, type: "number", domain: "binary" });
-    const decoder = new Decoder({ type: "number", domain: "binary" });
+    const encoder = new Encoder({ table: v2, type: numbers, domain: "binary" });
+    const decoder = new Decoder({ type: numbers, domain: "binary" });
     assert.deepEqual(decoder.decode(encoder.encode([{ code: "M", value: 5n }])), [{ code: "M", value: 5n }]);
   });
 
   test("round-trips a digest as text", () => {
-    const encoder = new Encoder({ table: v1, type: "digest" });
-    const decoder = new Decoder({ tables: [v1], type: "digest" });
-    const digest = { code: "E", value: new Uint8Array(32) };
+    const encoder = new Encoder({ table: v1, type: digests });
+    const decoder = new Decoder({ tables: [v1], type: digests });
+    const digest = { code: "E", value: new Uint8Array(32) } as const;
     const text = encoder.encode([digest]);
 
     assert.equal(text.length, 44);
