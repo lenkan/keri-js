@@ -34,7 +34,6 @@ async function dump(version: string): Promise<Dump> {
   return JSON.parse(await readFile(url, "utf8"));
 }
 
-/** Our entry for a code, in the terms KERIpy and `codes.ts` use. */
 function resolveSize(table: CodeTable, code: string): Size {
   const { hard, soft, lead } = resolveCode(table, code);
   const chars = (name: string) => sumChars(soft.filter((part) => part.name === name));
@@ -50,7 +49,6 @@ function resolveSize(table: CodeTable, code: string): Size {
 
 const describeSize = (size: Size) => `${size.hs}/${size.ss}/${size.xs}/${size.os}/${size.fs}/${size.ls}`;
 
-/** Lists what differs as `code: ours -> theirs`, where `-` is a code that side does not have. */
 function diff(ours: Map<string, string>, theirs: Map<string, string>): string[] {
   return [...new Set([...ours.keys(), ...theirs.keys()])]
     .filter((code) => ours.get(code) !== theirs.get(code))
@@ -104,10 +102,7 @@ interface Differences {
   types: string[];
 }
 
-/**
- * Every known difference from KERIpy, so that a new one fails. Primitives are written as their name
- * and `hs/ss/xs/os/fs/ls`.
- */
+/** `code: ours -> theirs`, with sizes as `hs/ss/xs/os/fs/ls` */
 const expected: Record<string, Differences> = {
   "1.2.14": {
     v1: [

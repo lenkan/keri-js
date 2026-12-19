@@ -154,9 +154,6 @@ export function decodeText(input: string | Uint8Array, entry: FrameSize): Frame 
   return result.frame;
 }
 
-/**
- * Decodes a frame that must span the whole input
- */
 export function decodeExactText(input: string | Uint8Array, entry: FrameSize): Frame {
   const bytes = typeof input === "string" ? encodeUtf8(input) : input;
   const frame = decodeText(bytes, entry);

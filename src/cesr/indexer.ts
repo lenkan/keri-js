@@ -19,10 +19,8 @@ export interface IndexerInit {
 
 type IndexCodeTableEntry = FrameSize & { os: number };
 
-/** The largest index that fits in the single character of a small code. */
 const MAX_SMALL_INDEX = 63;
 
-/** Codes for a signature that counts towards the current keys only, and so has no ondex. */
 const CurrentOnly = new Set<string>(
   Object.entries(IndexCode)
     .filter(([name]) => name.endsWith("_Crt_Sig"))

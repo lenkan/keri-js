@@ -206,9 +206,6 @@ export class AttachmentsReader {
     };
   }
 
-  /**
-   * @param attachments Collects what is read. Pass the result of an earlier read to continue it.
-   */
   readAttachments(attachments = new Attachments()): Attachments | null {
     if (this.#buffer.length === 0) {
       return null;

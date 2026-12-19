@@ -10,7 +10,6 @@ export function sumChars(parts: readonly SoftPart[]): number {
   return parts.reduce((total, part) => total + part.chars, 0);
 }
 
-/** Combines a code with the defaults of its selector */
 export function resolveCode(table: CodeTable, code: string): ResolvedCode {
   const selector = table.selectors[/[A-Za-z]/.test(code[0]) ? "default" : code[0]];
   const entry: Code | undefined = table.codes[code];
