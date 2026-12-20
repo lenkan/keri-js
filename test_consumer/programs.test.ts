@@ -1,5 +1,4 @@
-// Programs 1-4 of docs/plan/keri-api, in both versions. Loading is done with `propose` until there is a
-// `verify` that returns logs.
+// Programs 1-4 of docs/plan/keri-api, in both versions.
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -17,6 +16,7 @@ import {
   parse,
   propose,
   type ReceiptMessage,
+  verify,
 } from "keri";
 
 const contract = new TextEncoder().encode("contract");
@@ -24,12 +24,6 @@ const contract = new TextEncoder().encode("contract");
 async function keyEvents(stream: Uint8Array): Promise<KeyEventMessage[]> {
   const messages = await Array.fromAsync(parse(stream));
   return messages.filter((message) => message.kind === "key-event");
-}
-
-/** Every event in the stream, proposed in order */
-async function load(stream: Uint8Array): Promise<PendingEvent> {
-  const [first, ...rest] = await keyEvents(stream);
-  return rest.reduce((log, message) => propose(message, log), propose(first));
 }
 
 /** What a witness sends back for the last event */
@@ -51,7 +45,9 @@ describe("programs", () => {
       const rotation = alice.rotate({ keys: [second.publicKey], next: [third.publicKeyDigest] });
       alice = rotation.addSignature(second.sign(rotation.raw)).commit();
 
-      const loaded = (await load(encode(alice.messages))).commit();
+      const { logs } = await verify([encode([alice])]);
+      const loaded = logs.get(alice.identifier);
+      assert.ok(loaded);
       assert.deepEqual(loaded.state, alice.state);
       assert.deepEqual(alice.state, {
         identifier: inception.identifier,
@@ -79,7 +75,9 @@ describe("programs", () => {
       const rotation = alice.rotate({ keys: [second.publicKey], next: [third.publicKeyDigest] });
       alice = rotation.addSignature(second.sign(rotation.raw)).commit();
 
-      const loaded = (await load(encode(alice.messages))).commit();
+      const { logs } = await verify([encode([alice])]);
+      const loaded = logs.get(alice.identifier);
+      assert.ok(loaded);
       assert.deepEqual(loaded.state, alice.state);
       assert.equal(alice.state.version, 2);
       assert.equal(alice.state.sequence, 2);
@@ -116,7 +114,9 @@ describe("programs", () => {
       });
       rotation = rotation.addSignature(second.sign(rotation.raw));
 
-      const loaded = await load(encode(rotation.messages));
+      const { pending } = await verify([encode([rotation])]);
+      const loaded = pending.get(rotation.identifier);
+      assert.ok(loaded);
       assert.deepEqual(loaded.missing.receipts, [w2.publicKey, w3.publicKey, w4.publicKey]);
 
       alice = loaded.addReceipt(receiptFrom(w2, loaded), receiptFrom(w3, loaded), receiptFrom(w4, loaded)).commit();
@@ -149,7 +149,9 @@ describe("programs", () => {
       });
       rotation = rotation.addSignature(second.sign(rotation.raw));
 
-      const loaded = await load(encode(rotation.messages));
+      const { pending } = await verify([encode([rotation])]);
+      const loaded = pending.get(rotation.identifier);
+      assert.ok(loaded);
       alice = loaded.addReceipt(receiptFrom(w2, loaded), receiptFrom(w3, loaded), receiptFrom(w4, loaded)).commit();
       assert.equal(alice.state.version, 2);
       assert.deepEqual(alice.state.witnesses, [w2.publicKey, w3.publicKey, w4.publicKey]);
@@ -293,9 +295,8 @@ describe("programs", () => {
       company = approve(company, rotation);
       team = rotation.addAnchor(company).commit();
 
-      const [dip, drt] = await keyEvents(encode(team.messages));
-      const reloaded = propose(drt, propose(dip).addAnchor(company)).commit();
-      assert.deepEqual(reloaded.state, team.state);
+      const { logs } = await verify([encode([company, team])]);
+      assert.deepEqual(logs.get(team.identifier)?.state, team.state);
       assert.equal(team.state.version, 2);
     });
   });

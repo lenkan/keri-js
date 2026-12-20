@@ -23,7 +23,8 @@ Requires Node.js 22 or later. Runs unchanged in Deno and in the browser.
 You hold verified logs, propose events, and add the evidence they need: signatures, receipts and
 anchors. An event that is still missing something is a `PendingEvent`, and a `KeyEventLog` only has
 complete ones, so nothing that is not verified looks verified. Messages are what goes in and out, and
-are read and written with `parse` and `encode`.
+are read and written with `parse` and `encode`. What you receive goes through `verify`, which gives
+logs back.
 
 ### Create an identifier
 
@@ -128,26 +129,26 @@ The log knows that it is delegated, so its rotations need an anchor too.
 ```ts
 const reply = log.reply({ route: "/end/role/add", data: { cid: log.identifier, role: "mailbox", eid } });
 const signed = reply.addSignature(key.sign(reply.raw)).commit();
-send(encode(signed.messages));
+send(encode([signed]));
 
 const received = verifyMessage(message, senderLog); // throws unless the current keys of the sender signed it
 received.route;
 received.data;
 ```
 
+`verify` does the same for every routed message in a stream, with the logs it knows.
+
 ### Read and write messages
 
 ```ts
 import { encode, encodeAttachments, parse } from "keri";
 
-for await (const message of parse(response.body)) {
-  if (message.kind === "key-event") {
-    log = propose(message, log).commit();
-  }
-}
-
-const stream = encode(log.messages); // bytes
+const stream = encode([log]); // bytes, from messages and anything that has them
 const header = encodeAttachments(log.messages[0]); // the CESR-ATTACHMENT header of KERIpy's HTTP requests
+
+for await (const message of parse(stream)) {
+  message.kind; // "key-event"
+}
 ```
 
 `parse` takes a stream, bytes or a string, and gives each message with what is attached to it. It
@@ -190,7 +191,7 @@ const issuance = issuing.addAnchor(issuer).commit();
 // Send it to the holder in an IPEX grant, together with the logs that prove it
 const message = issuer.exchange(grant({ issuance, recipient: holder }));
 const signed = message.addSignature(key.sign(message.raw)).commit();
-send(encode([...issuer.messages, ...registry.messages, ...signed.messages]));
+send(encode([issuer, registry, signed]));
 ```
 
 `sign` is not in the library. For one key in memory it is:
@@ -201,36 +202,49 @@ function sign(event, signer) {
 }
 ```
 
-To revoke it later, anchor the revocation the same way:
+To revoke it later, load what was stored, and anchor the revocation the same way:
 
 ```ts
-const revoking = issuance.revoke();
+const { logs, issuances } = await verify([encode([issuer, registry, issuance])]);
+issuer = logs.get(issuer.identifier);
+
+const revoking = issuances.get(credential.said).revoke();
 issuer = sign(issuer.interact({ anchors: [revoking.seal] }), key);
 const revoked = revoking.addAnchor(issuer).commit(); // revoked.status is "revoked"
 ```
 
 ### Verify
 
-`verify` checks every key event log, registry and credential in its input against each other,
-including the ones in an exchange.
+Everything you receive goes through `verify`, and only what is verified comes out of it: logs,
+registries, issuances and routed messages.
 
 ```ts
 import { verify } from "keri";
+import { readGrant } from "keri/ipex";
 
-const report = await verify(stream);
+let known = await verify([stored]);
 
-report.identifiers; // the key state of each identifier
-report.registries; // the issuer of each registry
-report.credentials; // the status of each credential, and every check made
-report.problems; // everything that failed, as text
+const result = await verify([known, received]);
+result.logs; // key event logs, by identifier
+result.pending; // events that are valid and still lack something, such as a receipt
+result.registries;
+result.issuances; // by the SAID of the credential, with its status
+result.messages; // routed messages that are new, signed by a sender in `logs`
+result.referenced; // every identifier, registry and credential that the input mentions
+result.problems; // what did not verify, as text
+
+const grant = result.messages.map(readGrant).find((grant) => grant !== null);
+result.issuances.get(grant.credential)?.status; // "issued"
+known = result;
 ```
 
-It does not throw on what it cannot verify: that is in the report, with `ok: false`. To verify what
-arrives together with what you already hold, pass a list: `verify([stored, stream])`. It takes
-streams and messages, in any order.
+Where two inputs disagree, the first one wins, so put what you know before what you receive. That is
+also why a holder cannot hide a revocation that you already know of. Logs and earlier results are
+verified already, and a log that did not change is the same object in the result, so you can tell
+what to store. `verify` throws only on input that is not a stream, a message or something from keri.
 
-It does not validate a credential against its JSON schema, and does not check who sent an exchange.
-For that, use `verifyMessage` with the log of the sender.
+It does not validate a credential against its JSON schema. An edge of a credential is in
+`credential.edges`, and the credential it points at is in `issuances` when it was in the input.
 
 ### CESR
 

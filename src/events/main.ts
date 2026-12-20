@@ -62,4 +62,4 @@ export {
 } from "./message.ts";
 export { parse } from "./read.ts";
 export { type SaidArgs, saidify } from "./said.ts";
-export { encode, encodeAttachments } from "./write.ts";
+export { type Encodable, encode, encodeAttachments } from "./write.ts";

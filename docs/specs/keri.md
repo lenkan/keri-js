@@ -24,7 +24,7 @@ The public API makes **KERI v1** messages, and reads and verifies v1 and v2 mess
 | `sign`, for key events and routed messages | `src/signing/main.ts`, `src/key-events/sign.ts`, `src/routed-events/endorse.ts` |
 | Keys and signers | `src/keys/keys.ts`, `src/keys/signer.ts` |
 | Signatures and thresholds | `src/keys/verify.ts`, `src/keys/threshold.ts` |
-| Cross-protocol verification | `src/verification/` |
+| Cross-protocol verification | `src/logs/verify.ts` |
 
 **Not supported:**
 

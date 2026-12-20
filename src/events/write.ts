@@ -174,6 +174,10 @@ export function encodeAttachments(message: KeriMessage): string {
   return decodeUtf8(encoders[major].encode(wrap(groupsOf(message, major), major) as never));
 }
 
-export function encode(messages: readonly KeriMessage[]): Uint8Array {
+/** A message, or anything that has messages, such as a log */
+export type Encodable = KeriMessage | { readonly messages: readonly KeriMessage[] };
+
+export function encode(items: readonly Encodable[]): Uint8Array {
+  const messages = items.flatMap((item) => ("messages" in item ? item.messages : [item]));
   return concat(messages.flatMap((message) => [message.raw, encodeUtf8(encodeAttachments(message))]));
 }

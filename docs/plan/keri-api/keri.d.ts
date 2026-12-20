@@ -162,6 +162,8 @@ export interface Registry {
 export interface Issuance {
   readonly credential: Credential;
   readonly status: "issued" | "revoked";
+  /** The event of the issuer that anchors the issuance, which a grant embeds */
+  readonly anchor: KeyEventMessage;
   /** The credential, and its issuance and revocation */
   readonly messages: readonly KeriMessage[];
   revoke(args?: { timestamp?: Date }): PendingTransaction<Issuance>;
@@ -189,6 +191,8 @@ export interface Credential {
   readonly issuer: string;
   readonly issuee: string | null;
   readonly claims: Record<string, unknown>;
+  /** The SAIDs of the credentials it points at, by the label of the edge */
+  readonly edges: Readonly<Record<string, string>>;
   readonly messages: readonly KeriMessage[];
 }
 
@@ -311,6 +315,6 @@ export interface Verification {
  * Where two items disagree, the first one wins, so put what is known before what is received.
  *
  * Logs and earlier results are verified already, so they are not verified again. A log that did not change
- * is the same object in the result.
+ * is the same object in the result. A stream that cannot be read is a problem, not an error.
  */
 export function verify(input: readonly (Bytes | Encodable | Verification)[]): Promise<Verification>;

@@ -4,25 +4,28 @@ Written 2026-12-20 at `3ee76d0`. Replaces `cesr-group-tables.md`.
 
 ## Status, 2026-12-20
 
-Steps 1-4 are done, and the controller sketch is agreed on. Part of step 6 is done too: the old API is
-off the package surface.
+Steps 1-5 are done. Part of step 6 is done too: the old API is off the package surface.
 
-- `src/logs/` is the package surface: key event logs and pending events (step 3), `exchange`, `reply`
-  and `query` on a log with `verifyMessage`, and registries and issuances as pending transactions
-  (step 4).
-- `keri/ipex` has `grant`. `admit` and `readGrant` come with program 6.
-- `Issuance.anchor` is new: the issuer's event that anchors the issuance, which a grant embeds and
-  KERIpy reads. It is not in `keri.d.ts`.
-- The old constructors, the old `KeyEventLog`, `KeyState` and `sign` are still used inside: by `verify`,
-  the vector tests and the unit tests of the witness. They are removed after step 5.
-- `Signer.sign` gives `{ publicKey, signature }`. `digest` replaces `nextKeyDigest`.
-- The witness uses only `keri`. It keeps its identifier in v1.
-- `test_consumer/` holds programs 1-5, programs 1-4 in both versions, and the witness. Until `verify`
-  returns logs (step 5), they load a stream with `propose`, and program 5 revokes without reloading.
-- `createReceipt` gives a couple, not a signature indexed by the witnesses, since that is what KERIpy
-  sends and expects back.
+- `src/logs/` is the package surface: key event logs and pending events, routed messages, registries
+  and issuances, and `verify`. The old `src/verification/` is gone.
+- `verify` takes a list of streams, messages, logs and earlier results, and gives what `keri.d.ts`
+  says. Decided while building it:
+  - Edges are not checked. `Credential.edges` names the credentials by label, and the caller looks
+    them up in `issuances`. Whether an edge to a revoked credential matters is the caller's policy.
+  - A revocation that the issuer has not anchored is a problem, and the credential stays issued.
+  - Something pending is not a problem. `pending` says what it lacks.
+  - A stream that cannot be read is a problem. Input that is not a list, or a result that `verify`
+    did not make, throws.
+  - A message is verified with the committed log of its sender, not with an event that is pending.
+- `Issuance.anchor` and `Credential.edges` are added to `keri.d.ts`.
+- `keri/ipex` has `grant`, `admit` and `readGrant`. `admit` names the grant and not its sender, as
+  KERIpy does.
+- `encode` takes messages and anything that has them, so `encode([log, registry, signed])`.
+- The old constructors, the old `KeyEventLog`, `KeyState` and `sign` are still used inside: by the vector
+  tests and the unit tests of the witness. Removing them is step 6.
+- `test_consumer/` holds programs 1-6, programs 1-4 in both versions, and the witness.
 
-Next is step 5.
+Next is step 6.
 
 `test:interop` needs a `.venv` with `requirements.txt`, see the README.
 

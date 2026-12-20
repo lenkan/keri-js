@@ -38,12 +38,9 @@ describe("keri", () => {
     assert.deepEqual(propose(read).commit().state, log.state);
     assert.ok(encodeAttachments(read).startsWith("-V"));
 
-    const report = await verify(stream);
-    assert.deepEqual(report.problems, []);
-    assert.deepEqual(
-      report.identifiers.map(({ aid, ok }) => ({ aid, ok })),
-      [{ aid: log.identifier, ok: true }],
-    );
+    const result = await verify([stream]);
+    assert.deepEqual(result.problems, []);
+    assert.deepEqual([...result.logs.keys()], [log.identifier]);
   });
 
   // Anything added here ships to consumers forever. Infrastructure — witness, mailbox, controller,
@@ -73,7 +70,7 @@ describe("keri", () => {
   });
 
   test("makes the arguments of an IPEX exchange in keri/ipex", async () => {
-    assert.deepEqual(Object.keys(await import("keri/ipex")).sort(), ["grant"]);
+    assert.deepEqual(Object.keys(await import("keri/ipex")).sort(), ["admit", "grant", "readGrant"]);
   });
 
   // No per-protocol subpath: it would hand out `incept` with the namespace stripped off, the one

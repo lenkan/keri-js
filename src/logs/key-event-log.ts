@@ -237,6 +237,25 @@ export function propose(message: KeyEventMessage, log?: KeyEventLog | PendingEve
   return new Pending(delegator ? tryAnchor(followed, delegator) : followed);
 }
 
+export function isLog(value: object): value is KeyEventLog {
+  return value instanceof Log;
+}
+
+export function isPending(value: object): value is PendingEvent {
+  return value instanceof Pending;
+}
+
+/** The part of `event` that is complete as a log, and what is still pending after it */
+export function settle(event: PendingEvent): { log: KeyEventLog | null; pending: PendingEvent | null } {
+  const entries = entriesOf(event);
+  const incomplete = entries.findIndex((entry) => !isComplete(entry));
+
+  if (incomplete === -1) {
+    return { log: new Log(entries), pending: null };
+  }
+  return { log: incomplete === 0 ? null : new Log(entries.slice(0, incomplete)), pending: event };
+}
+
 /** A receipt of an event, for a witness to send back */
 export function createReceipt(event: PendingEvent, signature: AddedSignature): ReceiptMessage {
   const entry = lastOf(entriesOf(event));

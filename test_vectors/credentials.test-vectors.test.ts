@@ -324,29 +324,21 @@ describe(path.parse(import.meta.url).base, () => {
             }
           });
 
-          // The claim the whole fixture exists to make: KERIpy's own bytes, read end to end, produce
-          // a verified chain — every check passing and the edge resolving to the credential it names.
+          // The claim the whole fixture exists to make: KERIpy's own bytes, read end to end, give issued
+          // credentials, and the edge of one names the other.
           test("verifies the chain KERIpy issued", async () => {
-            const report = await verify(stream);
+            const result = await verify([stream]);
 
-            assert.deepStrictEqual(report.problems, []);
-            assert.strictEqual(report.credentials.length, 2);
+            assert.deepStrictEqual(result.problems, []);
+            assert.strictEqual(result.issuances.size, 2);
 
-            for (const credential of report.credentials) {
-              assert.ok(credential.ok, `${credential.said} did not verify`);
-              assert.strictEqual(credential.status, "issued");
+            for (const issuance of result.issuances.values()) {
+              assert.strictEqual(issuance.status, "issued");
             }
 
-            const chained = report.credentials.find((candidate) => candidate.edges.length > 0);
+            const chained = [...result.issuances.values()].find(({ credential }) => "qvi" in credential.edges);
             assert.ok(chained, "no credential in the fixture carries an edge");
-
-            const [edge] = chained.edges;
-            assert.strictEqual(edge.label, "qvi");
-            assert.ok(edge.ok, `edge ${edge.label} -> ${edge.said} did not resolve`);
-            assert.ok(
-              report.credentials.some((candidate) => candidate.said === edge.said),
-              `${edge.said} is not one of the credentials in the stream`,
-            );
+            assert.strictEqual(result.issuances.get(chained.credential.edges.qvi)?.status, "issued");
           });
         });
       }

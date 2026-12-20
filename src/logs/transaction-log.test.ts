@@ -3,7 +3,6 @@ import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { encode } from "../events/main.ts";
 import { generateKeyPair } from "../keys/main.ts";
-import { verify } from "../verification/main.ts";
 import {
   createCredential,
   createRegistry,
@@ -13,6 +12,7 @@ import {
   type PendingEvent,
   type Registry,
   type Seal,
+  verify,
 } from "./main.ts";
 
 const SCHEMA = "EBfdlu8R27Fbx-ehrqwImnK-8Cm79sqbAQ4MmvEAYqao";
@@ -110,18 +110,18 @@ describe(basename(import.meta.url), () => {
       assert.equal(issuance.status, "issued");
       assert.equal(issuance.anchor, issuer.messages[2]);
 
-      const issued = await verify(encode([...issuer.messages, ...registry.messages, ...issuance.messages]));
+      const issued = await verify([encode([issuer, registry, issuance])]);
       assert.deepEqual(issued.problems, []);
-      assert.equal(issued.credentials[0].status, "issued");
+      assert.equal(issued.issuances.get(credential.said)?.status, "issued");
 
       const revoking = issuance.revoke();
       issuer = anchor(issuer, revoking.seal);
       const revoked = revoking.addAnchor(issuer).commit();
 
       assert.equal(revoked.status, "revoked");
-      const report = await verify(encode([...issuer.messages, ...registry.messages, ...revoked.messages]));
+      const report = await verify([encode([issuer, registry, revoked])]);
       assert.deepEqual(report.problems, []);
-      assert.equal(report.credentials[0].status, "revoked");
+      assert.equal(report.issuances.get(credential.said)?.status, "revoked");
     });
 
     test("should be anchored by an issuer in version 2", async () => {
@@ -130,13 +130,14 @@ describe(basename(import.meta.url), () => {
       issuer = anchor(issuer, creating.seal);
       const registry = creating.addAnchor(issuer).commit();
 
-      const issuing = issue(createCredential({ registry, schema: SCHEMA, claims: { LEI: "1" } }));
+      const credential = createCredential({ registry, schema: SCHEMA, claims: { LEI: "1" } });
+      const issuing = issue(credential);
       issuer = anchor(issuer, issuing.seal);
       const issuance = issuing.addAnchor(issuer).commit();
 
-      const report = await verify(encode([...issuer.messages, ...registry.messages, ...issuance.messages]));
+      const report = await verify([encode([issuer, registry, issuance])]);
       assert.deepEqual(report.problems, []);
-      assert.equal(report.credentials[0].status, "issued");
+      assert.equal(report.issuances.get(credential.said)?.status, "issued");
     });
 
     test("should throw on a revocation of a credential that is revoked", () => {

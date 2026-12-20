@@ -9,12 +9,10 @@ import {
   issue,
   type KeyEventLog,
   type PendingEvent,
-  parse,
   type Signer,
   verify,
-  verifyMessage,
 } from "keri";
-import { grant } from "keri/ipex";
+import { grant, readGrant } from "keri/ipex";
 
 const SCHEMA = "EBfdlu8R27Fbx-ehrqwImnK-8Cm79sqbAQ4MmvEAYqao";
 const HOLDER = "EK6sRsUxUa4baTVYf_e2ketpucvddhhKHStYA7ho4foC";
@@ -25,7 +23,7 @@ function sign(event: PendingEvent, signer: Signer): KeyEventLog {
 }
 
 // Program 5 of docs/plan/keri-api, and the credential example of the README. Keep the two the same.
-test("issues, grants, verifies and revokes a credential", async () => {
+test("issues, grants, stores, loads and revokes a credential", async () => {
   const key = generateKeyPair();
   const next = generateKeyPair();
 
@@ -50,31 +48,25 @@ test("issues, grants, verifies and revokes a credential", async () => {
   // Send it to the holder, with everything that proves it
   const message = issuer.exchange(grant({ issuance, recipient: HOLDER }));
   const signed = message.addSignature(key.sign(message.raw)).commit();
-  const stream = encode([...issuer.messages, ...registry.messages, ...signed.messages]);
+  const received = await verify([encode([issuer, registry, signed])]);
 
-  // The holder
-  const report = await verify(stream);
-  assert.deepEqual(report.problems, []);
-  assert.equal(report.credentials.length, 1);
+  assert.deepEqual(received.problems, []);
+  assert.equal(received.issuances.get(credential.said)?.credential.issuee, HOLDER);
+  assert.equal(readGrant(received.messages[0])?.credential, credential.said);
 
-  const [verification] = report.credentials;
-  assert.equal(verification.ok, true);
-  assert.equal(verification.status, "issued");
-  assert.equal(verification.issuee, HOLDER);
-  assert.equal(verification.credential.body.d, credential.said);
+  // Revoke it, a year later and in another process
+  const stored = encode([issuer, registry, issuance]);
+  const { logs, issuances } = await verify([stored]);
+  const loadedIssuer = logs.get(issuer.identifier);
+  const loadedIssuance = issuances.get(credential.said);
+  assert.ok(loadedIssuer && loadedIssuance);
 
-  // The grant itself is signed by the issuer
-  const received = (await Array.fromAsync(parse(stream))).find((message) => message.kind === "routed");
-  assert.ok(received);
-  assert.equal(verifyMessage(received, issuer).route, "/ipex/grant");
-
-  // Revoke it
-  const revoking = issuance.revoke();
-  issuer = sign(issuer.interact({ anchors: [revoking.seal] }), key);
-  const revoked = revoking.addAnchor(issuer).commit();
+  const revoking = loadedIssuance.revoke();
+  const laterIssuer = sign(loadedIssuer.interact({ anchors: [revoking.seal] }), key);
+  const revoked = revoking.addAnchor(laterIssuer).commit();
   assert.equal(revoked.status, "revoked");
 
-  const later = await verify(encode([...issuer.messages, ...registry.messages, ...revoked.messages]));
+  const later = await verify([received, encode([laterIssuer, revoked])]);
   assert.deepEqual(later.problems, []);
-  assert.equal(later.credentials[0].status, "revoked");
+  assert.equal(later.issuances.get(credential.said)?.status, "revoked");
 });

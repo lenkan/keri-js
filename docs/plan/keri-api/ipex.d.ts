@@ -3,6 +3,7 @@
 import type { ExchangeArgs, Issuance, SignedMessage } from "keri";
 
 export function grant(args: { issuance: Issuance; recipient: string; message?: string }): ExchangeArgs;
+/** Like KERIpy, it names the grant and not its sender. */
 export function admit(args: { grant: SignedMessage; message?: string }): ExchangeArgs;
 
 export interface Grant {

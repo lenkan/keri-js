@@ -17,7 +17,7 @@ Builds on [`./cesr.md`](./cesr.md) (encoding) and [`./keri.md`](./keri.md) (KELs
 | TEL registry events (`vcp`) | `src/registries/registry-event.ts` |
 | Routed `exn` envelopes (IPEX carriers) | `src/routed-events/routed-event.ts` |
 | SAID computation | `src/events/said.ts` |
-| Credential verification | `src/verification/credential-verification.ts` |
+| Credential verification | `src/logs/transaction-log.ts`, `src/logs/verify.ts` |
 | KERI seals | see [`./keri.md`](./keri.md) §5 |
 
 ## 2. What an ACDC is

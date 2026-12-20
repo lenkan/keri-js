@@ -1,3 +1,4 @@
+import { type CredentialBody, credentialIssuee, verifyCredentialSaid } from "../credentials/internal.ts";
 import * as Credentials from "../credentials/main.ts";
 import {
   bodyOf,
@@ -8,6 +9,7 @@ import {
   type RegistryMessage,
 } from "../events/main.ts";
 import { attachSourceSeal } from "../key-events/internal.ts";
+import { type RegistryEventBody, verifyRegistryEventSaid } from "../registries/internal.ts";
 import * as Registries from "../registries/main.ts";
 import { type EventSeal, findAnchoring, type KeyEventLog } from "./key-event-log.ts";
 
@@ -35,6 +37,8 @@ export interface Credential {
   readonly issuer: string;
   readonly issuee: string | null;
   readonly claims: Record<string, unknown>;
+  /** The SAIDs of the credentials it points at, by the label of the edge */
+  readonly edges: Readonly<Record<string, string>>;
   readonly messages: readonly KeriMessage[];
 }
 
@@ -98,18 +102,138 @@ export function createCredential(args: CredentialArgs): Credential {
     r: args.rules,
   });
 
+  return credentialOf(message);
+}
+
+function credentialOf(message: CredentialMessage): Credential {
+  const body = bodyOf(message);
   const credential: Credential = {
-    said: message.body.d,
-    schema: args.schema,
-    registry: args.registry.identifier,
-    issuer: args.registry.issuer,
-    issuee: args.issuee ?? null,
-    claims: Object.fromEntries(Credentials.disclosedAttributes(message.body)),
+    said: body.d,
+    schema: body.s,
+    registry: body.ri,
+    issuer: body.i,
+    issuee: credentialIssuee(body),
+    claims: Object.fromEntries(Credentials.disclosedAttributes(body)),
+    edges: edgesOf(body),
     messages: [message],
   };
 
   credentials.set(credential, message);
   return credential;
+}
+
+export function edgesOf(body: CredentialBody): Record<string, string> {
+  const section: unknown = body.e;
+  if (typeof section !== "object" || section === null) {
+    return {};
+  }
+
+  const edges: Record<string, string> = {};
+  for (const [label, edge] of Object.entries(section)) {
+    if (typeof edge === "object" && edge !== null && typeof edge.n === "string") {
+      edges[label] = edge.n;
+    }
+  }
+  return edges;
+}
+
+/** A registry, from its inception and the log of its issuer. Throws when the issuer has not anchored it. */
+export function loadRegistry(event: RegistryMessage, issuer: KeyEventLog): Registry {
+  const body = bodyOf(event);
+  if (body.t !== "vcp") {
+    throw new Error(`A ${body.t} is not a registry inception`);
+  }
+
+  verifySaid(body);
+  if (body.ii !== issuer.identifier) {
+    throw new Error(`The issuer is ${body.ii}, not ${issuer.identifier}`);
+  }
+
+  const registry: Registry = { identifier: body.i, issuer: body.ii, messages: [anchored(event, issuer)] };
+  registries.add(registry);
+  return registry;
+}
+
+/** The issuance of a credential, from its events and the log of the issuer. Throws when it is not anchored. */
+export function loadIssuance(
+  credential: CredentialMessage,
+  issuance: RegistryMessage,
+  registry: Registry,
+  issuer: KeyEventLog,
+): Issuance {
+  if (!registries.has(registry)) {
+    throw new Error("Not a registry made by keri");
+  }
+
+  const body = bodyOf(credential);
+  const said = verifyCredentialSaid(body);
+  for (const result of [said.body, said.sections]) {
+    if (result && !result.ok) {
+      throw new Error(result.error);
+    }
+  }
+
+  if (body.ri !== registry.identifier || body.i !== registry.issuer) {
+    throw new Error(`It is not issued in registry ${registry.identifier} by ${registry.issuer}`);
+  }
+
+  const event = bodyOf(issuance);
+  if (event.t !== "iss" || event.i !== body.d || event.ri !== registry.identifier) {
+    throw new Error(`Event ${event.d} is not the issuance of ${body.d}`);
+  }
+  verifySaid(event);
+
+  const iss = anchored(issuance, issuer);
+  const anchoring = anchorOf(issuer, event);
+  const document = attachSourceSeal({ ...credential, sourceSeals: [] }, iss as RegistryMessage<IssueEventBody>);
+  return new IssuanceLog(credentialOf(document), "issued", anchoring, [document, iss]);
+}
+
+/** Throws when it is not the revocation of `issuance`, anchored by the issuer. */
+export function loadRevocation(issuance: Issuance, revocation: RegistryMessage, issuer: KeyEventLog): Issuance {
+  if (!(issuance instanceof IssuanceLog)) {
+    throw new Error("Not an issuance made by keri");
+  }
+  if (issuance.status === "revoked") {
+    throw new Error(`${issuance.credential.said} is revoked already`);
+  }
+
+  const [, iss] = issuance.messages as [CredentialMessage, RegistryMessage];
+  const event = bodyOf(revocation);
+  if (event.t !== "rev" || event.i !== issuance.credential.said || !("p" in event) || event.p !== bodyOf(iss).d) {
+    throw new Error(`Event ${event.d} is not the revocation of ${bodyOf(iss).d}`);
+  }
+  verifySaid(event);
+
+  const { credential, anchor, messages } = issuance;
+  return new IssuanceLog(credential, "revoked", anchor, [...messages, anchored(revocation, issuer)]);
+}
+
+export function isRegistry(value: object): value is Registry {
+  return registries.has(value as Registry);
+}
+
+export function isIssuance(value: object): value is Issuance {
+  return value instanceof IssuanceLog;
+}
+
+function verifySaid(body: RegistryEventBody): void {
+  const result = verifyRegistryEventSaid(body);
+  if (!result.ok) {
+    throw new Error(result.error);
+  }
+}
+
+function anchorOf(issuer: KeyEventLog, event: RegistryEventBody): KeyEventMessage {
+  const anchoring = findAnchoring(issuer, event);
+  if (!anchoring) {
+    throw new Error(`${issuer.identifier} has not anchored ${event.d}`);
+  }
+  return anchoring;
+}
+
+function anchored(event: RegistryMessage, issuer: KeyEventLog): RegistryMessage {
+  return attachSourceSeal({ ...event, sourceSeals: [] }, anchorOf(issuer, bodyOf(event)));
 }
 
 export function issue(credential: Credential, args: { timestamp?: Date } = {}): PendingTransaction<Issuance> {
@@ -200,11 +324,7 @@ class Pending<Log> implements PendingTransaction<Log> {
       throw new Error(`The issuer is ${this.#issuer}, not ${issuer.identifier}`);
     }
 
-    const anchoring = findAnchoring(issuer, bodyOf(this.#event));
-    if (!anchoring) {
-      throw new Error(`${issuer.identifier} has not anchored ${this.seal.digest}`);
-    }
-
+    const anchoring = anchorOf(issuer, bodyOf(this.#event));
     return new Pending(this.#issuer, this.#event, this.#before, this.#finish, anchoring);
   }
 

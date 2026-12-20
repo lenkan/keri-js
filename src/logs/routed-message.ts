@@ -110,6 +110,13 @@ export function verifyMessage(message: RoutedMessage, sender: KeyEventLog | Pend
     throw new Error(`The message is from ${body.i}, not ${speaker.identifier}`);
   }
 
+  const signed = ("e" in body ? body.e : {}) as Record<string, unknown>;
+  for (const [label, embed] of Object.entries(message.embeds)) {
+    if (JSON.stringify(bodyOf(embed)) !== JSON.stringify(signed[label])) {
+      throw new Error(`The embedded ${label} is not the one that is signed`);
+    }
+  }
+
   const pending = new Pending(speaker, { ...message, endorsements: [], couples: [] }).merge(message);
   if (pending.missing.signatures.length > 0) {
     throw new Error(`The message is not signed by enough keys of ${speaker.identifier}`);

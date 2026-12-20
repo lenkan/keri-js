@@ -10,7 +10,8 @@
  *
  * Messages are what goes in and out, and are read and written with `parse` and `encode`, so none of
  * this needs `keri/cesr`. A registry and the issuance of a credential are logs too, anchored by the
- * issuer instead of signed.
+ * issuer instead of signed. What is received goes through `verify`, which gives logs and nothing that is
+ * not verified.
  */
 
 export type {
@@ -21,6 +22,7 @@ export type {
   CredentialSubject,
   DipEventBody,
   DrtEventBody,
+  Encodable,
   ExchangeEventBody,
   ExchangeInceptEventBody,
   InceptEventBody,
@@ -75,6 +77,8 @@ export type {
   Seal,
   SignedMessage,
   Threshold,
+  Verification,
+  VerifyInput,
 } from "./logs/main.ts";
 export {
   createCredential,
@@ -83,17 +87,6 @@ export {
   incept,
   issue,
   propose,
+  verify,
   verifyMessage,
 } from "./logs/main.ts";
-export type {
-  CheckStatus,
-  CredentialCheck,
-  CredentialCheckId,
-  CredentialEdge,
-  CredentialVerification,
-  IdentifierVerification,
-  RegistryVerification,
-  VerifyInput,
-  VerifyReport,
-} from "./verification/main.ts";
-export { verify } from "./verification/main.ts";

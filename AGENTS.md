@@ -16,13 +16,13 @@ Controller, verifier and mailbox-service implementations and the apps that compo
 
 `src/` is laid out as a strict DAG: `cesr` is bytes, `keys` and `events` are the KERI primitives
 above it, the four protocol submodules (`key-events`, `registries`, `credentials`, `routed-events`)
-own their own messages, `verification` is the only one allowed to see all four at once, `logs` holds
-verified logs and what is pending on them, built on all four, and `witness` and `ipex` sit above the
-lot, reaching them through `../main.ts` the way a consumer would.
+own their own messages, `logs` holds verified logs, what is pending on them and `verify`, and is the
+only one built on all four, and `witness` and `ipex` sit above the lot, reaching them through
+`../main.ts` the way a consumer would.
 
-The plan in `docs/plan/keri-api.md` is moving the public API to `logs`. The old message constructors,
-the old `KeyEventLog` class and `sign` are no longer on the package surface, but are still used inside
-it until `verify` has moved too.
+The public API is `logs`, as planned in `docs/plan/keri-api.md`. The old message constructors, the old
+`KeyEventLog` class and `sign` are no longer on the package surface, but are still used inside it until
+step 6 of the plan removes them.
 
 Each submodule has a `main.ts` that defines what it shows consumers. Some also have an `internal.ts`
 — what they show their siblings — so the four namespaces stay the size of their public list and an

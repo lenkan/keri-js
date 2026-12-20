@@ -1,0 +1,356 @@
+import assert from "node:assert/strict";
+import { basename } from "node:path";
+import { describe, test } from "node:test";
+import { decodePrimitive, encodePrimitive, indexedSignatures } from "../cesr/main.ts";
+import { encode, type KeyEventMessage, parse } from "../events/main.ts";
+import { generateKeyPair } from "../keys/main.ts";
+import {
+  createCredential,
+  createReceipt,
+  createRegistry,
+  incept,
+  issue,
+  type KeyEventLog,
+  type PendingEvent,
+  type Seal,
+  type Verification,
+  verify,
+} from "./main.ts";
+
+const SCHEMA = "EBfdlu8R27Fbx-ehrqwImnK-8Cm79sqbAQ4MmvEAYqao";
+const [first, second, third] = [generateKeyPair(), generateKeyPair(), generateKeyPair()];
+const [w1, w2] = [generateKeyPair({ nonTransferable: true }), generateKeyPair({ nonTransferable: true })];
+
+function sign(event: PendingEvent): KeyEventLog {
+  return event.addSignature(first.sign(event.raw)).commit();
+}
+
+function createLog(version: 1 | 2 = 1): KeyEventLog {
+  return sign(incept({ version, keys: [first.publicKey], next: [second.publicKeyDigest] }));
+}
+
+function anchor(log: KeyEventLog, seal: Seal): KeyEventLog {
+  return sign(log.interact({ anchors: [seal] }));
+}
+
+function witnessed(): PendingEvent {
+  const inception = incept({
+    keys: [first.publicKey],
+    next: [second.publicKeyDigest],
+    witnesses: [w1.publicKey, w2.publicKey],
+    witnessThreshold: 2,
+  });
+  return inception.addSignature(first.sign(inception.raw));
+}
+
+function receipted(event: PendingEvent): PendingEvent {
+  return event.addReceipt(createReceipt(event, w1.sign(event.raw)), createReceipt(event, w2.sign(event.raw)));
+}
+
+function forged(message: KeyEventMessage): KeyEventMessage {
+  const [signature] = message.signatures;
+  const { code, value, index } = decodePrimitive(indexedSignatures, signature);
+  const flipped = value.map((byte, position) => (position === 0 ? byte ^ 1 : byte));
+  return { ...message, signatures: [encodePrimitive(indexedSignatures, { code, value: flipped, index })] };
+}
+
+function issued() {
+  let issuer = createLog();
+  const creating = createRegistry({ issuer: issuer.identifier });
+  issuer = anchor(issuer, creating.seal);
+  const registry = creating.addAnchor(issuer).commit();
+
+  const credential = createCredential({ registry, schema: SCHEMA, claims: { LEI: "1" } });
+  const issuing = issue(credential);
+  issuer = anchor(issuer, issuing.seal);
+  return { issuer, registry, credential, issuance: issuing.addAnchor(issuer).commit() };
+}
+
+describe(basename(import.meta.url), () => {
+  describe("key event logs", () => {
+    test("should give the log in a stream", async () => {
+      const log = createLog();
+
+      const result = await verify([encode([log])]);
+
+      assert.deepEqual(result.problems, []);
+      assert.deepEqual(result.logs.get(log.identifier)?.state, log.state);
+    });
+
+    test("should give logs in version 2", async () => {
+      const log = createLog(2);
+
+      const result = await verify([encode([log])]);
+
+      assert.equal(result.logs.get(log.identifier)?.state.version, 2);
+    });
+
+    test("should take messages, and anything that has them, as a stream", async () => {
+      const log = createLog();
+
+      const result = await verify([{ messages: log.messages }]);
+
+      assert.deepEqual(result.logs.get(log.identifier)?.state, log.state);
+    });
+
+    test("should put the events of a log in order", async () => {
+      const log = anchor(createLog(), { digest: SCHEMA });
+
+      const result = await verify([encode(log.messages.toReversed())]);
+
+      assert.equal(result.logs.get(log.identifier)?.state.sequence, 1);
+    });
+
+    test("should give back a log that did not change", async () => {
+      const log = createLog();
+
+      const result = await verify([log, encode([log])]);
+
+      assert.equal(result.logs.get(log.identifier), log);
+    });
+
+    test("should continue a log from an earlier result", async () => {
+      const log = createLog();
+      const earlier = await verify([encode([log])]);
+      const next = anchor(log, { digest: SCHEMA });
+
+      const result = await verify([earlier, encode([next.messages[1]])]);
+
+      assert.deepEqual(result.problems, []);
+      assert.equal(result.logs.get(log.identifier)?.state.sequence, 1);
+    });
+
+    test("should keep the first of two events with the same sequence number", async () => {
+      const log = createLog();
+      const one = anchor(log, { digest: SCHEMA });
+      const other = anchor(log, { digest: one.messages[1].body.d });
+
+      const result = await verify([one, encode([other.messages[1]])]);
+
+      assert.match(result.problems[0], /disagrees with/);
+      assert.equal(result.logs.get(log.identifier), one);
+    });
+
+    test("should report a forged signature, and give no log", async () => {
+      const [inception] = createLog().messages;
+
+      const result = await verify([encode([forged(inception)])]);
+
+      assert.match(result.problems[0], /Invalid signature/);
+      assert.equal(result.logs.size, 0);
+    });
+
+    test("should give an event that lacks a receipt as pending, and the log before it", async () => {
+      const log = receipted(witnessed()).commit();
+      const interaction = log.interact({ anchors: [] });
+      const signed = interaction.addSignature(first.sign(interaction.raw));
+
+      const result = await verify([encode([signed])]);
+
+      assert.deepEqual(result.problems, []);
+      assert.equal(result.logs.get(log.identifier)?.state.sequence, 0);
+      assert.deepEqual(result.pending.get(log.identifier)?.missing.receipts, [w1.publicKey, w2.publicKey]);
+    });
+
+    test("should commit a pending event when its receipts arrive", async () => {
+      const inception = witnessed();
+      const earlier = await verify([encode([inception])]);
+      const receipts = [
+        createReceipt(inception, w1.sign(inception.raw)),
+        createReceipt(inception, w2.sign(inception.raw)),
+      ];
+
+      const result = await verify([earlier, encode(receipts)]);
+
+      assert.deepEqual(result.problems, []);
+      assert.equal(result.pending.size, 0);
+      assert.equal(result.logs.get(inception.identifier)?.state.sequence, 0);
+    });
+
+    test("should give a delegated log that its delegator has anchored", async () => {
+      const dip = incept({
+        keys: [second.publicKey],
+        next: [third.publicKeyDigest],
+        delegator: createLog().identifier,
+      });
+      const delegate = dip.addSignature(second.sign(dip.raw));
+      const delegator = anchor(createLog(), delegate.seal);
+
+      const result = await verify([encode([delegate, delegator])]);
+
+      assert.deepEqual(result.problems, []);
+      assert.equal(result.logs.get(delegate.identifier)?.delegator, result.logs.get(delegator.identifier));
+    });
+
+    test("should anchor a delegated inception that has events after it", async () => {
+      const dip = incept({
+        keys: [second.publicKey],
+        next: [third.publicKeyDigest],
+        delegator: createLog().identifier,
+      });
+      const inception = dip.addSignature(second.sign(dip.raw));
+      const delegator = anchor(createLog(), inception.seal);
+      const interaction = inception.addAnchor(delegator).commit().interact({ anchors: [] });
+      const delegate = interaction.addSignature(second.sign(interaction.raw)).commit();
+
+      const result = await verify([encode([delegate, delegator])]);
+
+      assert.deepEqual(result.problems, []);
+      assert.equal(result.logs.get(delegate.identifier)?.state.sequence, 1);
+    });
+
+    test("should give a delegated log as pending until its delegator has anchored it", async () => {
+      const delegator = createLog();
+      const dip = incept({ keys: [second.publicKey], next: [third.publicKeyDigest], delegator: delegator.identifier });
+      const delegate = dip.addSignature(second.sign(dip.raw));
+
+      const result = await verify([encode([delegator, delegate])]);
+
+      assert.deepEqual(result.problems, []);
+      assert.equal(result.pending.get(delegate.identifier)?.missing.anchor, delegator.identifier);
+    });
+  });
+
+  describe("registries and issuances", () => {
+    test("should give the issuance of a credential", async () => {
+      const { issuer, registry, credential, issuance } = issued();
+
+      const result = await verify([encode([issuer, registry, issuance])]);
+
+      assert.deepEqual(result.problems, []);
+      assert.equal(result.registries.get(registry.identifier)?.issuer, issuer.identifier);
+      assert.deepEqual(result.issuances.get(credential.said)?.credential.claims, { LEI: "1" });
+      assert.equal(result.issuances.get(credential.said)?.status, "issued");
+    });
+
+    test("should revoke an issuance from an earlier result", async () => {
+      const { issuer, registry, credential, issuance } = issued();
+      const earlier = await verify([encode([issuer, registry, issuance])]);
+      const revoking = issuance.revoke();
+      const revoked = revoking.addAnchor(anchor(issuer, revoking.seal)).commit();
+
+      const result = await verify([earlier, encode([anchor(issuer, revoking.seal), revoked])]);
+
+      assert.deepEqual(result.problems, []);
+      assert.equal(result.issuances.get(credential.said)?.status, "revoked");
+    });
+
+    test("should report an issuance that the issuer has not anchored", async () => {
+      const { registry, credential, issuance } = issued();
+      const issuer = createLog();
+
+      const result = await verify([encode([issuer, registry, issuance])]);
+
+      assert.equal(result.issuances.size, 0);
+      assert.ok(result.problems.some((problem) => problem.startsWith(`Credential ${credential.said}`)));
+    });
+
+    test("should report a revocation that the issuer has not anchored, and keep it issued", async () => {
+      const { issuer, registry, credential, issuance } = issued();
+      const revoking = issuance.revoke();
+      const revoked = revoking.addAnchor(anchor(issuer, revoking.seal)).commit();
+
+      const result = await verify([encode([issuer, registry, revoked])]);
+
+      assert.match(result.problems[0], /has not anchored/);
+      assert.equal(result.issuances.get(credential.said)?.status, "issued");
+    });
+
+    test("should report a credential with a changed claim", async () => {
+      const { issuer, registry, credential, issuance } = issued();
+      const stream = new TextDecoder().decode(encode([issuer, registry, issuance])).replace('"LEI":"1"', '"LEI":"2"');
+
+      const result = await verify([stream]);
+
+      assert.equal(result.issuances.size, 0);
+      assert.ok(result.problems.some((problem) => problem.startsWith(`Credential ${credential.said}`)));
+    });
+
+    test("should refer to the issuer of a registry that it does not know", async () => {
+      const { issuer, registry } = issued();
+
+      const result = await verify([encode([registry])]);
+
+      assert.equal(result.registries.size, 0);
+      assert.ok(result.referenced.includes(issuer.identifier));
+    });
+  });
+
+  describe("routed messages", () => {
+    test("should give a message signed by a log that it knows", async () => {
+      const log = createLog();
+      const reply = log.reply({ route: "/end/role/add", data: { role: "mailbox" } });
+      const signed = reply.addSignature(first.sign(reply.raw)).commit();
+
+      const result = await verify([log, encode([signed])]);
+
+      assert.deepEqual(result.problems, []);
+      assert.equal(result.messages[0].sender, log.identifier);
+    });
+
+    test("should report a message from a sender that it does not know, and refer to it", async () => {
+      const log = createLog();
+      const reply = log.reply({ route: "/end/role/add", data: { role: "mailbox" } });
+      const signed = reply.addSignature(first.sign(reply.raw)).commit();
+
+      const result = await verify([encode([signed])]);
+
+      assert.equal(result.messages.length, 0);
+      assert.match(result.problems[0], /is not known/);
+      assert.ok(result.referenced.includes(log.identifier));
+    });
+
+    test("should report a message with a signature by another key", async () => {
+      const log = createLog();
+      const reply = log.reply({ route: "/end/role/add", data: { role: "mailbox" } });
+      const [message] = await Array.fromAsync(parse(encode([reply.message])));
+      const other = createLog();
+
+      const result = await verify([other, encode([message])]);
+
+      assert.equal(result.messages.length, 0);
+      assert.equal(result.problems.length, 1);
+    });
+
+    test("should give only the messages that are new", async () => {
+      const log = createLog();
+      const reply = log.reply({ route: "/end/role/add", data: { role: "mailbox" } });
+      const earlier = await verify([log, encode([reply.addSignature(first.sign(reply.raw)).commit()])]);
+
+      const result = await verify([earlier]);
+
+      assert.equal(result.messages.length, 0);
+    });
+  });
+
+  describe("input", () => {
+    test("should throw on a result that verify did not make", async () => {
+      const result: Verification = {
+        logs: new Map(),
+        pending: new Map(),
+        registries: new Map(),
+        issuances: new Map(),
+        messages: [],
+        referenced: [],
+        problems: [],
+      };
+
+      await assert.rejects(verify([result]), /Not a result of verify/);
+    });
+
+    test("should report a key event that is not well formed", async () => {
+      const [inception] = createLog().messages;
+      const stream = new TextDecoder().decode(encode([inception])).replace('"kt":"1"', '"kt":"x"');
+
+      const result = await verify([stream]);
+
+      assert.match(result.problems[0], /^Malformed message/);
+    });
+
+    test("should report a stream that cannot be read", async () => {
+      const result = await verify(['{"v":"KERI10JSON0000ff_"']);
+
+      assert.match(result.problems[0], /cannot be read/);
+    });
+  });
+});
