@@ -1,7 +1,10 @@
 import {
   ACDC_VERSION_STRING,
   type CredentialBody,
+  type CredentialEdges,
   type CredentialMessage,
+  type CredentialRules,
+  type CredentialSubject,
   credentialMessage,
   DUMMY_SAID,
   encodeEvent,
@@ -120,10 +123,16 @@ export function createCredential(data: CredentialArgs): CredentialMessage {
     i: data.i,
     ri: data.ri,
     s: data.s,
-    a: saidify({ d: DUMMY_SAID, ...claims }, ["d"]),
-    ...(data.e && { e: saidify({ d: DUMMY_SAID, ...data.e }, ["d"]) }),
-    r: saidify({ d: DUMMY_SAID, ...data.r }, ["d"]),
+    a: section<CredentialSubject>(claims),
+    ...(data.e && { e: section<CredentialEdges>(data.e) }),
+    r: section<CredentialRules>(data.r ?? {}),
   });
 
   return credentialMessage(body);
+}
+
+/** A SAID given in `fields` is replaced, since it is computed over the placeholder */
+function section<T extends { d: string }>(fields: Record<string, unknown>): T {
+  const { d: _, ...rest } = fields;
+  return saidify({ d: DUMMY_SAID, ...rest }, ["d"]) as T;
 }

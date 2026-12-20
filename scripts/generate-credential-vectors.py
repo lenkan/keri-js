@@ -31,7 +31,8 @@ LE_SCHEMA = "ENPXp1vQzRF6JwIuS-mp2U8Uf1MoADoP_GqQ62VsDZWY"
 
 # Every timestamp is fixed. keripy would otherwise stamp `now`, and the fixture would churn on
 # every regeneration.
-DT = "2025-04-17T21:53:17.019676+00:00"
+# A `Date` has milliseconds, and KERI writes microseconds.
+DT = "2025-04-17T21:53:17.019000+00:00"
 
 RULES = {
     "d": "",

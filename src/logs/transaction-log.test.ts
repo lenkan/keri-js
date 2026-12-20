@@ -77,6 +77,27 @@ describe(basename(import.meta.url), () => {
       assert.equal(credential.registry, registry.identifier);
     });
 
+    test("should make the same rules and edges whatever SAID they are given with", () => {
+      const issuer = createIssuer();
+      const creating = createRegistry({ issuer: issuer.identifier });
+      const registry = creating.addAnchor(anchor(issuer, creating.seal)).commit();
+      const timestamp = new Date("2026-01-01T00:00:00.000Z");
+      const rules = { usageDisclaimer: { l: "None" } };
+      const edges = { qvi: { n: SCHEMA, s: SCHEMA } };
+
+      const plain = createCredential({ registry, schema: SCHEMA, claims: {}, rules, edges, timestamp });
+      const given = createCredential({
+        registry,
+        schema: SCHEMA,
+        claims: {},
+        rules: { d: SCHEMA, ...rules },
+        edges: { d: SCHEMA, ...edges },
+        timestamp,
+      });
+
+      assert.equal(given.said, plain.said);
+    });
+
     test("should throw on a claim with the name of a field of the attribute section", () => {
       const issuer = createIssuer();
       const creating = createRegistry({ issuer: issuer.identifier });

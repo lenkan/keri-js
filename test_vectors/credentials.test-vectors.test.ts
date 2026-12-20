@@ -5,15 +5,19 @@ import path from "node:path";
 import test, { describe } from "node:test";
 import { decodePrimitive, decodeUtf8, indexedSignatures } from "../src/cesr/main.ts";
 import {
+  createCredential,
   createRegistry,
   type EventSeal,
   ed25519Signer,
   encodeAttachments,
+  type Issuance,
   incept,
+  issue,
   type KeriMessage,
   type KeyEventLog,
   type PendingEvent,
   parse,
+  type Registry,
   type Signer,
   verify,
 } from "../src/main.ts";
@@ -113,12 +117,33 @@ interface Rebuilt {
   error?: unknown;
 }
 
-const MICROSECONDS = "KERIpy writes the time in microseconds, and a Date has milliseconds";
+/** The credential that KERIpy issued, made with the API */
+function issueOf(log: Log, iss: Case, registry: Registry, issuer: KeyEventLog): Issuance {
+  const acdc = log.events.find((entry) => isCredential(entry) && entry.sad.d === iss.sad.i);
+  assert.ok(acdc, `${iss.name} issues ${String(iss.sad.i)}, which the log does not carry`);
 
-/** The key events and registries with the API. An issuance and a credential are KERIpy's own. */
+  const { d, i, dt, ...claims } = acdc.sad.a as Record<string, unknown>;
+  const credential = createCredential({
+    registry,
+    schema: acdc.sad.s as string,
+    issuee: i as string | undefined,
+    claims,
+    edges: acdc.sad.e as Record<string, unknown> | undefined,
+    rules: acdc.sad.r as Record<string, unknown> | undefined,
+    timestamp: new Date(dt as string),
+  });
+
+  return issue(credential, { timestamp: new Date(iss.sad.dt as string) })
+    .addAnchor(issuer)
+    .commit();
+}
+
+/** Every event and credential, with the API */
 function rebuild(log: Log): Rebuilt[] {
   const available = new Map(log.controllers.map((key) => [key.public, signerFor(key)]));
   const logs = new Map<string, KeyEventLog>();
+  const registries = new Map<string, Registry>();
+  const issuances = new Map<string, Issuance>();
 
   return log.events.map((entry) => {
     const sad = entry.sad;
@@ -154,11 +179,26 @@ function rebuild(log: Log): Rebuilt[] {
         case "vcp": {
           const issuer = logs.get(sad.ii as string);
           assert.ok(issuer, `${entry.name} is anchored in ${String(sad.ii)}, which has no KEL yet`);
-          const registry = createRegistry({ issuer: issuer.identifier, nonce: sad.n as string });
-          return { entry, message: registry.addAnchor(issuer).commit().messages[0] };
+          const registry = createRegistry({ issuer: issuer.identifier, nonce: sad.n as string })
+            .addAnchor(issuer)
+            .commit();
+          registries.set(registry.identifier, registry);
+          return { entry, message: registry.messages[0] };
         }
-        default:
-          return { entry, message: received.get(entry), unwritable: MICROSECONDS };
+        case "iss": {
+          const registry = registries.get(sad.ri as string);
+          assert.ok(registry, `${entry.name} is in ${String(sad.ri)}, which has no inception yet`);
+          const issuer = logs.get(registry.issuer);
+          assert.ok(issuer, `${entry.name} is anchored in ${registry.issuer}, which has no KEL yet`);
+          const issuance = issueOf(log, entry, registry, issuer);
+          issuances.set(issuance.credential.said, issuance);
+          return { entry, message: issuance.messages[1] };
+        }
+        default: {
+          const issuance = issuances.get(sad.d as string);
+          assert.ok(issuance, `${entry.name} has no issuance before it`);
+          return { entry, message: issuance.messages[0] };
+        }
       }
     } catch (error) {
       return { entry, error };

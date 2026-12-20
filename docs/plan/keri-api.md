@@ -9,9 +9,13 @@ Steps 1-6 are done. Next is the review below, then step 7.
 - The old API is gone: `KeyEvent`, `KeyEventLog.append`, `sign`, `RoutedEvent.verify`, the old
   registry log and `src/signing/`. The protocol submodules only make messages, and `src/logs/` is the
   only thing that decides what they mean.
-- The vector tests rebuild KERIpy's logs with the public API. 11 cases are skipped because the API
-  cannot write them on purpose; the reason is in each skip, and gaps 2-4 below list them.
+- The vector tests rebuild KERIpy's logs and credentials with the public API. 7 cases are skipped
+  because the API cannot write them on purpose; the reason is in each skip, and gaps 2, 3 and the
+  upgrade below list them.
 - A v1 log can move to v2 in a rotation, as KERIpy's logs do. It is read, not written.
+- The credential vectors are stamped on a whole millisecond, so the issuances and credentials are
+  rebuilt with `createCredential` and `issue`. That found a bug, now fixed: rules or edges given with
+  a `d` got a SAID computed over that `d`.
 - The routed-event vectors are signed by a sender made from a seed, and rebuilt with `log.query`,
   `log.reply` and `log.exchange`, signatures included. That found two differences from KERIpy, now
   fixed: a query names no establishment event, and a v1 exchange has no attachment group.
@@ -36,10 +40,9 @@ keys, receipts and anchor an event needs, received data goes through `verify` or
 2. An `ixn` that anchors data that is not a seal.
 3. A receipt with indexed witness signatures, or with more than one couple. `createReceipt` makes one
    couple; a witness only ever needs that.
-4. A timestamp in microseconds. A `Date` has milliseconds, so KERIpy's `iss` and ACDC bytes cannot be
-   rebuilt. Only matters for tests.
+4. ~~A timestamp in microseconds.~~ The fixtures are stamped on a whole millisecond instead.
 
-Leave 2-4.
+Leave 2 and 3.
 
 **Where the code and `keri.d.ts` disagree.** One of them changes before the release.
 
