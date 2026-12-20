@@ -30,6 +30,11 @@
       "types": "./dist/cesr/main.d.ts",
       "default": "./dist/cesr/main.js"
     },
+    "./ipex": {
+      "deno": "./src/ipex/main.ts",
+      "types": "./dist/ipex/main.d.ts",
+      "default": "./dist/ipex/main.js"
+    },
     "./witness": {
       "deno": "./src/witness/main.ts",
       "types": "./dist/witness/main.d.ts",

@@ -25,8 +25,6 @@ anchors. An event that is still missing something is a `PendingEvent`, and a `Ke
 complete ones, so nothing that is not verified looks verified. Messages are what goes in and out, and
 are read and written with `parse` and `encode`.
 
-Registries and credentials are still made as messages, by the `Registry` and `Credential` namespaces.
-
 ### Create an identifier
 
 ```ts
@@ -168,57 +166,47 @@ checks the form of a message, not its signatures or its SAID.
 
 ### Issue a credential
 
-A registry and its events are not signed. They count because the issuer anchors them in its key event
-log, which is.
+A registry is a log of its own, and so is the issuance of a credential. They are not signed: they count
+because the issuer anchors their seal in its key event log, which is.
 
 ```ts
-import { Credential, encode, Registry } from "keri";
+import { createCredential, createRegistry, encode, issue } from "keri";
+import { grant } from "keri/ipex";
 
-function anchor(log, message) {
-  const interaction = log.interact({ anchors: [Registry.seal(message)] });
-  return interaction.addSignature(key.sign(interaction.raw)).commit();
+const creating = createRegistry({ issuer: issuer.identifier });
+issuer = sign(issuer.interact({ anchors: [creating.seal] }), key);
+const registry = creating.addAnchor(issuer).commit();
+
+const credential = createCredential({
+  registry,
+  schema: schemaSaid,
+  issuee: holder,
+  claims: { LEI: "5493001KJTIIGC8Y1R17" },
+});
+const issuing = issue(credential);
+issuer = sign(issuer.interact({ anchors: [issuing.seal] }), key);
+const issuance = issuing.addAnchor(issuer).commit();
+
+// Send it to the holder in an IPEX grant, together with the logs that prove it
+const message = issuer.exchange(grant({ issuance, recipient: holder }));
+const signed = message.addSignature(key.sign(message.raw)).commit();
+send(encode([...issuer.messages, ...registry.messages, ...signed.messages]));
+```
+
+`sign` is not in the library. For one key in memory it is:
+
+```ts
+function sign(event, signer) {
+  return event.addSignature(signer.sign(event.raw)).commit();
 }
-
-// A registry, anchored in the issuer's key event log
-const vcp = Registry.incept({ ii: issuer.identifier });
-issuer = anchor(issuer, vcp);
-const registry = Registry.attachSourceSeal(vcp, issuer.messages.at(-1));
-
-// The credential, and its issuance, anchored the same way
-const acdc = Credential.create({
-  i: issuer.identifier,
-  ri: vcp.body.i,
-  s: schemaSaid,
-  a: { i: holder, dt: new Date(), LEI: "5493001KJTIIGC8Y1R17" },
-});
-const iss = Registry.issue({ i: acdc.body.d, ri: vcp.body.i });
-issuer = anchor(issuer, iss);
-const issAnchor = issuer.messages.at(-1);
-const issuance = Registry.attachSourceSeal(iss, issAnchor);
-const credential = Registry.attachSourceSeal(acdc, iss);
 ```
 
-`attachSourceSeal` tells a verifier where to look: a registry event points at the key event that
-anchors it, and a credential at its issuance.
-
-Send it to the holder in an IPEX grant, together with the logs that prove it:
+To revoke it later, anchor the revocation the same way:
 
 ```ts
-const pending = issuer.exchange({
-  route: "/ipex/grant",
-  recipient: holder,
-  data: { m: "", i: holder },
-  embeds: { acdc: credential, iss: issuance, anc: issAnchor },
-});
-const grant = pending.addSignature(key.sign(pending.raw)).commit();
-
-const stream = encode([...issuer.messages, registry, ...grant.messages]);
-```
-
-To revoke it later, anchor the revocation like the other two:
-
-```ts
-const rev = Registry.revoke({ i: acdc.body.d, ri: vcp.body.i, p: iss.body.d });
+const revoking = issuance.revoke();
+issuer = sign(issuer.interact({ anchors: [revoking.seal] }), key);
+const revoked = revoking.addAnchor(issuer).commit(); // revoked.status is "revoked"
 ```
 
 ### Verify
@@ -268,8 +256,8 @@ A `Frame` is a message body, a group or a genus code. `parse` reads a stream of 
 ## Protocol versions
 
 `incept` makes a log in KERI v1, or in v2 with `version: 2`. The events, replies, exchanges and queries
-of a log follow its version, and a receipt follows the event it receipts. Registries and credentials
-are made in v1. Messages of v2 are read, verified and written back with the groups of their own
+of a log follow its version, and a receipt follows the event it receipts. Registries, issuances and
+credentials are made in v1, also when the issuer's log is in v2. Messages of v2 are read, verified and written back with the groups of their own
 version, as long as their body is JSON. SAIDs are computed with the version string the body declares.
 
 A message has to have exactly the fields of its version, in order. Otherwise `parse` gives it the kind
@@ -308,6 +296,7 @@ mailbox deposits from claiming the same slot.
 | -------------- | ---------------------------------------------------------------------------------------------------- |
 | `keri`         | making, signing, reading, writing and verifying messages                                             |
 | `keri/cesr`    | the byte layer: `parse`, `Decoder`, `Encoder`, the code tables, `VersionString`, base64url and UTF-8 |
+| `keri/ipex`    | the arguments of IPEX exchanges: `grant`                                                             |
 | `keri/witness` | `Witness`, the `Store` port and `MemoryStore`                                                        |
 
 `parse` is in the first two: `keri` gives messages with their attachments, `keri/cesr` the frames they

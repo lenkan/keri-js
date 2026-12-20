@@ -4,23 +4,25 @@ Written 2026-12-20 at `3ee76d0`. Replaces `cesr-group-tables.md`.
 
 ## Status, 2026-12-20
 
-Steps 1 and 2 are done, and the controller sketch is agreed on. Step 3 is done, and part of step 6 with
-it:
+Steps 1-4 are done, and the controller sketch is agreed on. Part of step 6 is done too: the old API is
+off the package surface.
 
-- `src/logs/` has `incept`, `propose`, `createReceipt`, `PendingEvent`, `KeyEventLog`, and `exchange`,
-  `reply` and `query` on a log with `verifyMessage`. It is the package surface for key events.
-- `KeyEvent`, `RoutedEvent`, the old `KeyEventLog`, `KeyState`, `sign` and `nextKeyDigest` are off the
-  surface. They are still used inside: by `verify`, registries, the vector tests and the unit tests of
-  the witness. They are removed when steps 4 and 5 no longer need them.
+- `src/logs/` is the package surface: key event logs and pending events (step 3), `exchange`, `reply`
+  and `query` on a log with `verifyMessage`, and registries and issuances as pending transactions
+  (step 4).
+- `keri/ipex` has `grant`. `admit` and `readGrant` come with program 6.
+- `Issuance.anchor` is new: the issuer's event that anchors the issuance, which a grant embeds and
+  KERIpy reads. It is not in `keri.d.ts`.
+- The old constructors, the old `KeyEventLog`, `KeyState` and `sign` are still used inside: by `verify`,
+  the vector tests and the unit tests of the witness. They are removed after step 5.
 - `Signer.sign` gives `{ publicKey, signature }`. `digest` replaces `nextKeyDigest`.
-- `Registry.seal` and `Registry.attachSourceSeal` anchor registries and credentials until step 4.
-- The witness uses only `keri`, and no longer needs `indexSignatures`. It keeps its identifier in v1.
-- `test_consumer/` holds programs 1-4 in both versions, and the credential and witness examples.
-  Until `verify` returns logs (step 5), they load a stream with `propose`, one event at a time.
+- The witness uses only `keri`. It keeps its identifier in v1.
+- `test_consumer/` holds programs 1-5, programs 1-4 in both versions, and the witness. Until `verify`
+  returns logs (step 5), they load a stream with `propose`, and program 5 revokes without reloading.
 - `createReceipt` gives a couple, not a signature indexed by the witnesses, since that is what KERIpy
   sends and expects back.
 
-Next is step 4.
+Next is step 5.
 
 `test:interop` needs a `.venv` with `requirements.txt`, see the README.
 

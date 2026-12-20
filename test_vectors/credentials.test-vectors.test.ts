@@ -4,20 +4,20 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test, { describe } from "node:test";
 import { decodePrimitive, decodeUtf8, indexedSignatures } from "../src/cesr/main.ts";
+import type { CredentialArgs } from "../src/credentials/main.ts";
+import * as Credential from "../src/credentials/main.ts";
 import * as KeyEvent from "../src/key-events/main.ts";
 import { KeyEventLog } from "../src/key-events/main.ts";
 import {
-  Credential,
-  type CredentialArgs,
   ed25519Signer,
   encodeAttachments,
   type KeriMessage,
   type KeyEventMessage,
   parse,
-  Registry,
   type Signer,
   verify,
 } from "../src/main.ts";
+import * as Registry from "../src/registries/main.ts";
 import { sign } from "../src/signing/main.ts";
 import { streamDifference } from "../test_utils/stream-difference.ts";
 

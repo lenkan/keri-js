@@ -1,0 +1,166 @@
+import assert from "node:assert/strict";
+import { basename } from "node:path";
+import { describe, test } from "node:test";
+import { encode } from "../events/main.ts";
+import { generateKeyPair } from "../keys/main.ts";
+import { verify } from "../verification/main.ts";
+import {
+  createCredential,
+  createRegistry,
+  incept,
+  issue,
+  type KeyEventLog,
+  type PendingEvent,
+  type Registry,
+  type Seal,
+} from "./main.ts";
+
+const SCHEMA = "EBfdlu8R27Fbx-ehrqwImnK-8Cm79sqbAQ4MmvEAYqao";
+const HOLDER = "EK6sRsUxUa4baTVYf_e2ketpucvddhhKHStYA7ho4foC";
+const key = generateKeyPair();
+const next = generateKeyPair();
+
+function sign(event: PendingEvent): KeyEventLog {
+  return event.addSignature(key.sign(event.raw)).commit();
+}
+
+function createIssuer(version: 1 | 2 = 1): KeyEventLog {
+  return sign(incept({ version, keys: [key.publicKey], next: [next.publicKeyDigest] }));
+}
+
+function anchor(issuer: KeyEventLog, seal: Seal): KeyEventLog {
+  return sign(issuer.interact({ anchors: [seal] }));
+}
+
+describe(basename(import.meta.url), () => {
+  describe("createRegistry", () => {
+    test("should be committed when the issuer has anchored it", () => {
+      const creating = createRegistry({ issuer: createIssuer().identifier });
+      const issuer = anchor(createIssuer(), creating.seal);
+
+      const registry = creating.addAnchor(issuer).commit();
+
+      assert.equal(registry.identifier, creating.seal.identifier);
+      assert.equal(registry.issuer, issuer.identifier);
+    });
+
+    test("should throw on a commit before it is anchored", () => {
+      const creating = createRegistry({ issuer: createIssuer().identifier });
+
+      assert.throws(() => creating.commit(), /needs an anchor from/);
+    });
+
+    test("should throw on a log that has not anchored it", () => {
+      const creating = createRegistry({ issuer: createIssuer().identifier });
+
+      assert.throws(() => creating.addAnchor(createIssuer()), /has not anchored/);
+    });
+
+    test("should throw on the log of someone else than the issuer", () => {
+      const creating = createRegistry({ issuer: HOLDER });
+
+      assert.throws(() => creating.addAnchor(anchor(createIssuer(), creating.seal)), /The issuer is/);
+    });
+  });
+
+  describe("createCredential", () => {
+    test("should read back the claims, without the fields of the attribute section", () => {
+      const issuer = createIssuer();
+      const creating = createRegistry({ issuer: issuer.identifier });
+      const registry = creating.addAnchor(anchor(issuer, creating.seal)).commit();
+
+      const credential = createCredential({ registry, schema: SCHEMA, issuee: HOLDER, claims: { LEI: "1" } });
+
+      assert.deepEqual(credential.claims, { LEI: "1" });
+      assert.equal(credential.issuee, HOLDER);
+      assert.equal(credential.issuer, issuer.identifier);
+      assert.equal(credential.registry, registry.identifier);
+    });
+
+    test("should throw on a claim with the name of a field of the attribute section", () => {
+      const issuer = createIssuer();
+      const creating = createRegistry({ issuer: issuer.identifier });
+      const registry = creating.addAnchor(anchor(issuer, creating.seal)).commit();
+
+      assert.throws(
+        () => createCredential({ registry, schema: SCHEMA, claims: { dt: "2026-01-01" } }),
+        /"dt" is not a claim/,
+      );
+    });
+
+    test("should throw on a registry that keri did not make", () => {
+      const registry: Registry = { identifier: SCHEMA, issuer: HOLDER, messages: [] };
+
+      assert.throws(() => createCredential({ registry, schema: SCHEMA, claims: {} }), /Not a registry made by keri/);
+    });
+  });
+
+  describe("issue", () => {
+    test("should issue and revoke, in messages that verify", async () => {
+      let issuer = createIssuer();
+      const creating = createRegistry({ issuer: issuer.identifier });
+      issuer = anchor(issuer, creating.seal);
+      const registry = creating.addAnchor(issuer).commit();
+
+      const credential = createCredential({ registry, schema: SCHEMA, issuee: HOLDER, claims: { LEI: "1" } });
+      const issuing = issue(credential);
+      issuer = anchor(issuer, issuing.seal);
+      const issuance = issuing.addAnchor(issuer).commit();
+
+      assert.equal(issuance.status, "issued");
+      assert.equal(issuance.anchor, issuer.messages[2]);
+
+      const issued = await verify(encode([...issuer.messages, ...registry.messages, ...issuance.messages]));
+      assert.deepEqual(issued.problems, []);
+      assert.equal(issued.credentials[0].status, "issued");
+
+      const revoking = issuance.revoke();
+      issuer = anchor(issuer, revoking.seal);
+      const revoked = revoking.addAnchor(issuer).commit();
+
+      assert.equal(revoked.status, "revoked");
+      const report = await verify(encode([...issuer.messages, ...registry.messages, ...revoked.messages]));
+      assert.deepEqual(report.problems, []);
+      assert.equal(report.credentials[0].status, "revoked");
+    });
+
+    test("should be anchored by an issuer in version 2", async () => {
+      let issuer = createIssuer(2);
+      const creating = createRegistry({ issuer: issuer.identifier });
+      issuer = anchor(issuer, creating.seal);
+      const registry = creating.addAnchor(issuer).commit();
+
+      const issuing = issue(createCredential({ registry, schema: SCHEMA, claims: { LEI: "1" } }));
+      issuer = anchor(issuer, issuing.seal);
+      const issuance = issuing.addAnchor(issuer).commit();
+
+      const report = await verify(encode([...issuer.messages, ...registry.messages, ...issuance.messages]));
+      assert.deepEqual(report.problems, []);
+      assert.equal(report.credentials[0].status, "issued");
+    });
+
+    test("should throw on a revocation of a credential that is revoked", () => {
+      let issuer = createIssuer();
+      const creating = createRegistry({ issuer: issuer.identifier });
+      issuer = anchor(issuer, creating.seal);
+      const registry = creating.addAnchor(issuer).commit();
+      const issuing = issue(createCredential({ registry, schema: SCHEMA, claims: {} }));
+      issuer = anchor(issuer, issuing.seal);
+      const revoking = issuing.addAnchor(issuer).commit().revoke();
+      issuer = anchor(issuer, revoking.seal);
+
+      const revoked = revoking.addAnchor(issuer).commit();
+
+      assert.throws(() => revoked.revoke(), /is revoked already/);
+    });
+
+    test("should throw on a credential that keri did not make", () => {
+      const issuer = createIssuer();
+      const creating = createRegistry({ issuer: issuer.identifier });
+      const registry = creating.addAnchor(anchor(issuer, creating.seal)).commit();
+      const credential = { ...createCredential({ registry, schema: SCHEMA, claims: {} }) };
+
+      assert.throws(() => issue(credential), /Not a credential made by keri/);
+    });
+  });
+});

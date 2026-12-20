@@ -18,3 +18,5 @@ export type {
 export { createReceipt, incept, propose } from "./key-event-log.ts";
 export type { ExchangeArgs, PendingMessage, QueryArgs, ReplyArgs, SignedMessage } from "./routed-message.ts";
 export { verifyMessage } from "./routed-message.ts";
+export type { Credential, CredentialArgs, Issuance, PendingTransaction, Registry } from "./transaction-log.ts";
+export { createCredential, createRegistry, issue } from "./transaction-log.ts";

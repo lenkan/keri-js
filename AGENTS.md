@@ -17,12 +17,12 @@ Controller, verifier and mailbox-service implementations and the apps that compo
 `src/` is laid out as a strict DAG: `cesr` is bytes, `keys` and `events` are the KERI primitives
 above it, the four protocol submodules (`key-events`, `registries`, `credentials`, `routed-events`)
 own their own messages, `verification` is the only one allowed to see all four at once, `logs` holds
-verified key event logs and the events pending on them, built on `key-events` and `routed-events`, and
-`witness` sits above the lot, reaching them through `../main.ts` the way a consumer would.
+verified logs and what is pending on them, built on all four, and `witness` and `ipex` sit above the
+lot, reaching them through `../main.ts` the way a consumer would.
 
-The plan in `docs/plan/keri-api.md` is moving the public API to `logs`. The `KeyEvent` and
-`RoutedEvent` namespaces, the old `KeyEventLog` class and `sign` are no longer on the package surface,
-but are still used inside it until registries, credentials and `verify` have moved too.
+The plan in `docs/plan/keri-api.md` is moving the public API to `logs`. The old message constructors,
+the old `KeyEventLog` class and `sign` are no longer on the package surface, but are still used inside
+it until `verify` has moved too.
 
 Each submodule has a `main.ts` that defines what it shows consumers. Some also have an `internal.ts`
 — what they show their siblings — so the four namespaces stay the size of their public list and an
@@ -36,11 +36,11 @@ package name (`keri`, `keri/cesr`) the way a dependent would, which is what make
 published surface. Unit tests under `src/` may also reach `test_utils/`, which never ships. All of
 this is enforced by `scripts/check-imports.ts`, run as part of `npm run lint`.
 
-The package has three entry points: `keri`, `keri/cesr` and `keri/witness`. There are no
-per-protocol subpaths: `import { incept } from "keri/key-events"` would hand out `incept` with the
-namespace stripped off, which is the one thing the grouping exists to prevent. `keri/witness` is not
-one of those — it publishes names that appear nowhere in `keri`, and keeping it out of the root is
-what stops a router, an SSE encoder and a storage layout landing in every consumer's bundle.
+The package has four entry points: `keri`, `keri/cesr`, `keri/ipex` and `keri/witness`. There are no
+per-protocol subpaths. `keri/ipex` and `keri/witness` publish names that appear nowhere in `keri`, and
+are built on it the way a consumer would be: IPEX is one protocol of exchanges that most consumers do
+not need, and the witness brings a router, an SSE encoder and a storage layout that do not belong in
+every consumer's bundle.
 
 `node:` builtins may not be imported from `src/` at all; `*.test.ts` files are exempt. This keeps
 the package runnable on Deno and in the browser, and is enforced by the same script.

@@ -9,20 +9,16 @@
  *     const log = inception.addSignature(key.sign(inception.raw)).commit();
  *
  * Messages are what goes in and out, and are read and written with `parse` and `encode`, so none of
- * this needs `keri/cesr`. Registries and credentials are still made as messages, in the `Registry` and
- * `Credential` namespaces.
+ * this needs `keri/cesr`. A registry and the issuance of a credential are logs too, anchored by the
+ * issuer instead of signed.
  */
 
 export type {
-  CredentialArgs,
   CredentialBody,
   CredentialEdges,
+  CredentialMessage,
   CredentialRules,
   CredentialSubject,
-} from "./credentials/main.ts";
-export * as Credential from "./credentials/main.ts";
-export type {
-  CredentialMessage,
   DipEventBody,
   DrtEventBody,
   ExchangeEventBody,
@@ -61,28 +57,34 @@ export type {
 export { digest, ed25519Signer, generateKeyPair, verifySignature } from "./keys/main.ts";
 export type {
   AddedSignature,
+  Credential,
+  CredentialArgs,
   EventSeal,
   ExchangeArgs,
   InceptArgs,
+  Issuance,
   KeyEventLog,
   KeyState,
   PendingEvent,
   PendingMessage,
+  PendingTransaction,
   QueryArgs,
+  Registry,
   ReplyArgs,
   RotateArgs,
   Seal,
   SignedMessage,
   Threshold,
 } from "./logs/main.ts";
-export { createReceipt, incept, propose, verifyMessage } from "./logs/main.ts";
-export type {
-  CredentialStatus,
-  IssueEventArgs,
-  RegistryInceptEventArgs,
-  RevokeEventArgs,
-} from "./registries/main.ts";
-export * as Registry from "./registries/main.ts";
+export {
+  createCredential,
+  createReceipt,
+  createRegistry,
+  incept,
+  issue,
+  propose,
+  verifyMessage,
+} from "./logs/main.ts";
 export type {
   CheckStatus,
   CredentialCheck,

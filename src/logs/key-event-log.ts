@@ -614,11 +614,7 @@ function tryAnchor(entries: Entries, delegator: KeyEventLog): Entries {
       return entry;
     }
 
-    const target = { i: entry.state.identifier, s: entry.body.s, d: entry.body.d };
-    const anchoring = committedEntriesOf(delegator).find(({ body }) =>
-      body.a.some((seal) => seal.i === target.i && seal.s === target.s && seal.d === target.d),
-    );
-
+    const anchoring = findAnchoring(delegator, entry.body);
     if (!anchoring) {
       return entry;
     }
@@ -626,6 +622,14 @@ function tryAnchor(entries: Entries, delegator: KeyEventLog): Entries {
     const seal: SourceSeal = { s: anchoring.body.s, d: anchoring.body.d };
     return { ...entry, delegator, message: { ...entry.message, sourceSeals: [seal] } };
   });
+}
+
+/** The event of a committed log that anchors the event `target`, or null */
+export function findAnchoring(log: KeyEventLog, target: { i: string; s: string; d: string }): KeyEventMessage | null {
+  const anchoring = committedEntriesOf(log).find(({ body }) =>
+    body.a.some((seal) => seal.i === target.i && seal.s === target.s && seal.d === target.d),
+  );
+  return anchoring?.message ?? null;
 }
 
 function needsAnchor(entry: Entry): boolean {

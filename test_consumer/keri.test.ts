@@ -2,7 +2,6 @@ import assert from "node:assert";
 import { describe, test } from "node:test";
 import * as surface from "keri";
 import {
-  Credential,
   ed25519Signer,
   encode,
   encodeAttachments,
@@ -23,21 +22,6 @@ describe("keri", () => {
     assert.equal(adopted.publicKey, key.publicKey);
     assert.deepEqual(adopted.sign(payload), key.sign(payload));
     assert.deepEqual(verifySignature(payload, key.publicKey, adopted.sign(payload).signature), { ok: true });
-  });
-
-  test("builds an ACDC and reads back its disclosed claims", () => {
-    const issuer = generateKeyPair();
-
-    const acdc = Credential.create({
-      i: issuer.publicKey,
-      ri: "EBfdlu8R27Fbx-ehrqwImnK-8Cm79sqbAQ4MmvEAYqao",
-      s: "ENPXp1vQzRF6JwIuS-mp2U8Uf1MoADoP_GqQ62VsDZWY",
-      a: { i: issuer.publicKey, LEI: "5493001KJTIIGC8Y1R17" },
-      r: {},
-    });
-
-    assert.equal(acdc.kind, "credential");
-    assert.deepEqual(Credential.disclosedAttributes(acdc.body), [["LEI", "5493001KJTIIGC8Y1R17"]]);
   });
 
   test("writes a log that parses back, and verifies", async () => {
@@ -69,15 +53,16 @@ describe("keri", () => {
   // `parse` and `encode`.
   test("exports exactly the toolbox surface", () => {
     assert.deepEqual(Object.keys(surface).sort(), [
-      "Credential",
-      "Registry",
+      "createCredential",
       "createReceipt",
+      "createRegistry",
       "digest",
       "ed25519Signer",
       "encode",
       "encodeAttachments",
       "generateKeyPair",
       "incept",
+      "issue",
       "parse",
       "propose",
       "saidify",
@@ -87,9 +72,8 @@ describe("keri", () => {
     ]);
   });
 
-  test("groups the constructors of registries and credentials under their namespace", () => {
-    assert.deepEqual(Object.keys(surface.Registry).sort(), ["attachSourceSeal", "incept", "issue", "revoke", "seal"]);
-    assert.deepEqual(Object.keys(Credential).sort(), ["create", "disclosedAttributes"]);
+  test("makes the arguments of an IPEX exchange in keri/ipex", async () => {
+    assert.deepEqual(Object.keys(await import("keri/ipex")).sort(), ["grant"]);
   });
 
   // No per-protocol subpath: it would hand out `incept` with the namespace stripped off, the one
