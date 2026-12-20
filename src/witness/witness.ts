@@ -15,6 +15,7 @@ import {
   type RoutedMessage,
   type Signer,
   sign,
+  verifySignature,
 } from "../main.ts";
 import { type Logger, logger } from "./logger.ts";
 import type { Store } from "./store.ts";
@@ -229,22 +230,19 @@ export class Witness {
   async #handleReceipt(message: ReceiptMessage): Promise<void> {
     const { body } = message;
 
-    // TODO: This should only be for the event that is this receipt
-    const kel = await this.#loadKel(body.i);
-
-    if (kel.events.length === 0) {
-      this.#log.debug("ignoring receipt: no events stored for aid", { aid: body.i, d: body.d });
-      return;
-    }
-
-    if (!kel.state.backers.includes(this.aid)) {
-      this.#log.debug("ignoring receipt: not a backer", { aid: body.i, d: body.d });
-      return;
-    }
-
-    const storedEvent = kel.events.find((event) => event.body.d === body.d);
-    if (!storedEvent) {
+    const events = await Array.fromAsync(this.#storage.getKeyEvents(body.i));
+    const at = events.findIndex((event) => event.body.d === body.d);
+    if (at === -1) {
       this.#log.debug("ignoring receipt: no matching stored event", { aid: body.i, d: body.d });
+      return;
+    }
+
+    // Only up to the receipted event, since a later rotation can move the backers to other indices.
+    const storedEvent = events[at];
+    const { backers } = KeyEventLog.from(events.slice(0, at + 1), { allowPartiallyWitnessed: true }).state;
+
+    if (!backers.includes(this.aid)) {
+      this.#log.debug("ignoring receipt: not a backer", { aid: body.i, d: body.d });
       return;
     }
 
@@ -252,12 +250,24 @@ export class Witness {
     // rewriting the event. Two witnesses reporting at the same moment write
     // different keys and neither can lose the other's.
     const writes = message.couples.flatMap((couple) => {
-      const at = kel.state.backers.indexOf(couple.publicKey);
-      if (at === -1) {
+      const index = backers.indexOf(couple.publicKey);
+      if (index === -1) {
         return [];
       }
-      const [sig] = indexSignatures([couple], kel.state.backers);
-      return [this.#storage.addWitnessSignature(body.i, storedEvent.body.s, body.d, at, sig)];
+
+      const verdict = verifySignature(storedEvent.raw, couple.publicKey, couple.signature);
+      if (!verdict.ok) {
+        this.#log.warn("ignoring witness signature: verification failed", {
+          aid: body.i,
+          d: body.d,
+          witness: couple.publicKey,
+          error: verdict.error,
+        });
+        return [];
+      }
+
+      const [sig] = indexSignatures([couple], backers);
+      return [this.#storage.addWitnessSignature(body.i, storedEvent.body.s, body.d, index, sig)];
     });
 
     await Promise.all(writes);

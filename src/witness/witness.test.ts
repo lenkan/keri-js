@@ -41,7 +41,7 @@ function makeController(wits: string[] = []) {
   const kel = KeyEventLog.from([message], { allowPartiallyWitnessed: true });
 
   // A `KeyPair` is its own `Signer`, so nothing has to be rebuilt to endorse.
-  return { aid: kel.state.identifier, state: kel.state, message, signer: key };
+  return { aid: kel.state.identifier, state: kel.state, message, signer: key, next };
 }
 
 /** The `rct` another witness would post here, receipting `icp` with its own key. */
@@ -299,6 +299,81 @@ describe(basename(import.meta.url), () => {
 
       const after = await Array.fromAsync(witness.getKeyEvents(icp.body.i));
       assert.strictEqual(after[0]?.witnessSignatures.length, 2);
+    });
+
+    test("should not store a forged signature from another witness", async () => {
+      const witness = makeWitness();
+      const other = generateKeyPair({ nonTransferable: true });
+      const stranger = generateKeyPair({ nonTransferable: true });
+      const icp = makeController([witness.aid, other.publicKey]).message;
+      await witness.receipt(icp);
+      const before = await Array.fromAsync(witness.getKeyEvents(icp.body.i));
+
+      await witness.handleMessage(receiptFrom(icp, { privateKey: stranger.privateKey, publicKey: other.publicKey }));
+
+      const after = await Array.fromAsync(witness.getKeyEvents(icp.body.i));
+      assert.deepStrictEqual(after[0].witnessSignatures, before[0].witnessSignatures);
+    });
+
+    test("should store the valid signature next to a forged one", async () => {
+      const witness = makeWitness();
+      const valid = generateKeyPair({ nonTransferable: true });
+      const forged = generateKeyPair({ nonTransferable: true });
+      const icp = makeController([witness.aid, forged.publicKey, valid.publicKey]).message;
+      await witness.receipt(icp);
+      const before = await Array.fromAsync(witness.getKeyEvents(icp.body.i));
+
+      const rct = receiptFrom(icp, valid);
+      const [couple] = rct.couples;
+      await witness.handleMessage({ ...rct, couples: [{ ...couple, publicKey: forged.publicKey }, couple] });
+
+      const after = await Array.fromAsync(witness.getKeyEvents(icp.body.i));
+      assert.deepStrictEqual(after[0].witnessSignatures, [
+        ...before[0].witnessSignatures,
+        signRaw(icp.raw, valid.privateKey, 2),
+      ]);
+    });
+
+    test("should keep its own signature when one is forged in its name", async () => {
+      const witness = makeWitness();
+      const stranger = generateKeyPair({ nonTransferable: true });
+      const { message: icp, state, signer } = makeController([witness.aid]);
+      await witness.receipt(icp);
+      const before = await Array.fromAsync(witness.getKeyEvents(icp.body.i));
+
+      await witness.handleMessage(receiptFrom(icp, { privateKey: stranger.privateKey, publicKey: witness.aid }));
+
+      const after = await Array.fromAsync(witness.getKeyEvents(icp.body.i));
+      assert.deepStrictEqual(after[0].witnessSignatures, before[0].witnessSignatures);
+
+      const ixn = sign(KeyEvent.interact(state), { signers: [signer], state });
+      const receipt = await witness.receipt(ixn);
+      assert.strictEqual(receipt.body.d, ixn.body.d);
+    });
+
+    test("should index a late receipt by the backers of the event it is for", async () => {
+      const witness = makeWitness();
+      const own = generateKeyPair({ insecureSeed: "test-witness" });
+      const removed = generateKeyPair({ nonTransferable: true });
+      const late = generateKeyPair({ nonTransferable: true });
+      const { message: icp, state, next } = makeController([removed.publicKey, witness.aid, late.publicKey]);
+      const rot = KeyEvent.rotate(state, {
+        signingKeys: [next.publicKey],
+        nextKeyDigests: [generateKeyPair().publicKeyDigest],
+        removeBackers: [removed.publicKey],
+      });
+      await witness.receipt(icp);
+      await witness.receipt(sign(rot, { signers: [next] }));
+
+      await witness.handleMessage(receiptFrom(icp, late));
+      await witness.handleMessage(receiptFrom(icp, removed));
+
+      const [stored] = await Array.fromAsync(witness.getKeyEvents(icp.body.i));
+      assert.deepStrictEqual(stored.witnessSignatures, [
+        signRaw(icp.raw, removed.privateKey, 0),
+        signRaw(icp.raw, own.privateKey, 1),
+        signRaw(icp.raw, late.privateKey, 2),
+      ]);
     });
   });
 
