@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { decodePrimitive, encodePrimitive, indexedSignatures, signatures } from "../cesr/main.ts";
+import { nextKeyDigest } from "./digest.ts";
 import { generateKeyPair } from "./keys.ts";
 import { ed25519Signer, indexSignatures } from "./signer.ts";
 import { verifySignatures } from "./verify.ts";
@@ -56,6 +57,29 @@ describe(basename(import.meta.url), () => {
       assert.deepEqual(decodePrimitive(indexedSignatures, indexed), { code: "2A", value, index: 64, ondex: 64 });
     });
 
+    test("should name where the key sits in the prior next keys", () => {
+      const signature = encodePrimitive(signatures, { code: "0B", value });
+      const priorNext = [nextKeyDigest("key-1"), nextKeyDigest("key-0")];
+      const [indexed] = indexSignatures([{ publicKey: "key-0", signature }], keys, priorNext);
+
+      assert.deepEqual(decodePrimitive(indexedSignatures, indexed), { code: "2A", value, index: 0, ondex: 1 });
+    });
+
+    test("should use the small code when the key sits at the same place in the prior next keys", () => {
+      const signature = encodePrimitive(signatures, { code: "0B", value });
+      const priorNext = [nextKeyDigest("key-0")];
+      const [indexed] = indexSignatures([{ publicKey: "key-0", signature }], keys, priorNext);
+
+      assert.deepEqual(decodePrimitive(indexedSignatures, indexed), { code: "A", value, index: 0, ondex: 0 });
+    });
+
+    test("should sign for the current keys only when the key is not in the prior next keys", () => {
+      const signature = encodePrimitive(signatures, { code: "0B", value });
+      const [indexed] = indexSignatures([{ publicKey: "key-0", signature }], keys, [nextKeyDigest("key-1")]);
+
+      assert.deepEqual(decodePrimitive(indexedSignatures, indexed), { code: "B", value, index: 0 });
+    });
+
     test("should keep the algorithm of a secp256k1 signature", () => {
       const signature = encodePrimitive(signatures, { code: "0C", value });
       const [small, large] = indexSignatures(
@@ -94,8 +118,8 @@ describe(basename(import.meta.url), () => {
         keys,
       );
 
-      assert.equal(decodePrimitive(indexedSignatures, small).code, "0B");
-      assert.equal(decodePrimitive(indexedSignatures, large).code, "3B");
+      assert.equal(decodePrimitive(indexedSignatures, small).code, "0A");
+      assert.equal(decodePrimitive(indexedSignatures, large).code, "3A");
     });
 
     test("should throw on a key that is not in the list", () => {

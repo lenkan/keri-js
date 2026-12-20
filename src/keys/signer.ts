@@ -1,5 +1,6 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { decodePrimitive, encodePrimitive, indexedSignatures, keys, signatures } from "../cesr/main.ts";
+import { nextKeyDigest } from "./digest.ts";
 
 /**
  * Produces signatures for one key.
@@ -61,37 +62,44 @@ export function encodeSignature(publicKey: string, signature: string | Uint8Arra
   return encodePrimitive(signatures, { code, value: signature });
 }
 
-/** The indexed codes of each signature code, for an index of one character and for a larger one */
+/** The indexed codes of each signature code: for a small index and a large one, with an ondex or without */
 const INDEXED_CODES = {
-  "0B": ["A", "2A"],
-  "0C": ["C", "2C"],
-  "0I": ["E", "2E"],
-  "1AAE": ["0B", "3B"],
+  "0B": { both: ["A", "2A"], current: ["B", "2B"] },
+  "0C": { both: ["C", "2C"], current: ["D", "2D"] },
+  "0I": { both: ["E", "2E"], current: ["F", "2F"] },
+  "1AAE": { both: ["0A", "3A"], current: ["0B", "3B"] },
 } as const;
 
 const MAX_SMALL_INDEX = 63;
 
-function indexSignature(signature: string, index: number): string {
+function indexSignature(signature: string, index: number, ondex: number | null): string {
   const { code, value } = decodePrimitive(signatures, signature);
-  const [small, large] = INDEXED_CODES[code];
-  const indexed = index > MAX_SMALL_INDEX ? large : small;
-  const { currentOnly } = indexedSignatures.codes[indexed];
+  const [small, large] = INDEXED_CODES[code][ondex === null ? "current" : "both"];
+  const indexed = index <= MAX_SMALL_INDEX && (ondex === null || ondex === index) ? small : large;
 
-  return encodePrimitive(indexedSignatures, { code: indexed, value, index, ondex: currentOnly ? undefined : index });
+  return encodePrimitive(indexedSignatures, { code: indexed, value, index, ondex: ondex ?? undefined });
 }
 
 /**
  * Index each signature by where its key sits in `keys` — the position
  * `verifySignatures` resolves it back from. Argument order carries no meaning,
  * so a subset of the keys, in any order, indexes correctly.
+ *
+ * A rotation also gives `priorNext`, the next key digests of the prior establishment event, and each
+ * signature then names where its key sits there: the ondex. A key that is not there signs for `keys` only.
  */
-export function indexSignatures(signatures: { publicKey: string; signature: string }[], keys: string[]): string[] {
+export function indexSignatures(
+  signatures: { publicKey: string; signature: string }[],
+  keys: string[],
+  priorNext?: string[],
+): string[] {
   return signatures.map(({ publicKey, signature }) => {
     const idx = keys.indexOf(publicKey);
     if (idx === -1) {
       throw new Error(`Key ${publicKey} is not one of the signing keys: ${keys.join(", ")}`);
     }
 
-    return indexSignature(signature, idx);
+    const ondex = priorNext ? priorNext.indexOf(nextKeyDigest(publicKey)) : idx;
+    return indexSignature(signature, idx, ondex === -1 ? null : ondex);
   });
 }

@@ -278,7 +278,7 @@ Run all suites first, since `publish.yml` only builds. A `v*` tag publishes.
 - Network, storage and key management: a controller is built on top of `keri`, not in it
 - Groups of identifiers (`group`, `join`), as KERIpy has them, at the controller level after step 3. In
   `keri` a group is keys and a threshold
-- Recovery, partial and reserve rotations, and nested weights
+- Recovery and reserve rotations, and nested weights
 - ACDC v2, which gets its own plan: SAIDs over the most compact form, blinded registries, and nested
   messages in attachments
 - Creating `xip`, and traits in a v2 rotation

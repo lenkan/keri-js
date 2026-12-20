@@ -158,6 +158,8 @@ interface Entry {
   readonly state: KeyState;
   /** The log that anchors this event, once it is found */
   readonly delegator: KeyEventLog | null;
+  /** For a rotation, the next keys it reveals, which its signatures must meet too */
+  readonly priorNext: { digests: string[]; threshold: Threshold } | null;
 }
 
 type Entries = readonly Entry[];
@@ -408,7 +410,11 @@ class Pending implements PendingEvent {
       throw new Error(`Invalid signature by ${signature.publicKey}: ${result.error}`);
     }
 
-    const [indexed] = indexSignatures([{ publicKey: signature.publicKey, signature: encoded }], keys);
+    const [indexed] = indexSignatures(
+      [{ publicKey: signature.publicKey, signature: encoded }],
+      keys,
+      entry.priorNext?.digests,
+    );
     const message = { ...entry.message, signatures: addIndexed(entry.message.signatures, indexed) };
     return new Pending(entries.with(-1, { ...entry, message }));
   }
@@ -481,11 +487,13 @@ function follow(entries: Entries, message: KeyEventMessage): Entries {
     state = continuationState(body, prior.state);
   }
 
+  const rotation = body.t === "rot" || body.t === "drt";
   const entry: Entry = {
     body,
     message: { kind: "key-event", body, raw: message.raw, signatures: [], witnessSignatures: [], sourceSeals: [] },
     state,
     delegator: null,
+    priorNext: prior && rotation ? { digests: prior.state.next, threshold: prior.state.nextThreshold } : null,
   };
 
   return mergeInto([...entries, entry], message);
@@ -531,11 +539,16 @@ function verifyContinuation(body: KeyEventBody, prior: Entry): void {
       throw new Error(`Cannot apply ${body.t} to ${state.delegator === null ? "an undelegated" : "a delegated"} log`);
     }
 
-    // Reserve and partial rotations, where `k` keeps keys that were not exposed, are not supported.
+    // Reserve rotations, and rotations to keys that were not committed to, are not supported.
     for (const key of body.k) {
       if (!state.next.includes(nextKeyDigest(key))) {
         throw new Error(`Rotation key ${key} was not committed to by the prior establishment event`);
       }
+    }
+
+    const revealed = body.k.map((key) => state.next.indexOf(nextKeyDigest(key)));
+    if (unsigned(state.next, state.nextThreshold, revealed).length > 0) {
+      throw new Error(`The keys of ${body.d} cannot meet the prior next threshold`);
     }
   }
 }
@@ -593,6 +606,9 @@ function mergeInto(entries: Entries, message: KeyEventMessage): Entries {
 
   for (const signature of message.signatures) {
     verifyIndexed(raw, entry.state.keys, signature, "signing key");
+    if (entry.priorNext) {
+      verifyOndex(entry.state.keys, entry.priorNext.digests, signature);
+    }
     signatures = addIndexed(signatures, signature);
   }
 
@@ -684,20 +700,39 @@ function isComplete(entry: Entry): boolean {
 }
 
 function missingOf(entry: Entry): PendingEvent["missing"] {
-  const { state, message } = entry;
+  const { state, message, priorNext } = entry;
   // A threshold of zero is valid, and the parser rejects it, since it is not valid for keys.
   const witnessed = state.witnesses.length === 0 || state.witnessThreshold === 0;
+  const signed = message.signatures.map((signature) => decodePrimitive(indexedSignatures, signature));
+  const indices = signed.map(({ index }) => index);
+  const met =
+    unsigned(state.keys, state.threshold, indices).length === 0 &&
+    (!priorNext || unsigned(priorNext.digests, priorNext.threshold, signed.flatMap(ondexOf)).length === 0);
 
   return {
-    signatures: unsigned(state.keys, state.threshold, message.signatures),
-    receipts: witnessed ? [] : unsigned(state.witnesses, state.witnessThreshold, message.witnessSignatures),
+    signatures: met ? [] : state.keys.filter((_, index) => !indices.includes(index)),
+    receipts: witnessed
+      ? []
+      : unsigned(state.witnesses, state.witnessThreshold, message.witnessSignatures.map(indexOf)),
     anchor: needsAnchor(entry) ? state.delegator : null,
   };
 }
 
+function ondexOf({ ondex }: { ondex?: number }): number[] {
+  return ondex === undefined ? [] : [ondex];
+}
+
+/** The ondex of a rotation's signature names its key's digest among the prior next keys. */
+function verifyOndex(keys: string[], priorNext: string[], signature: string): void {
+  const { index, ondex } = decodePrimitive(indexedSignatures, signature);
+  if (ondex !== undefined && priorNext[ondex] !== nextKeyDigest(keys[index])) {
+    throw new Error(`The signature of ${keys[index]} names prior next key ${ondex}, which is not its digest`);
+  }
+}
+
 /** The members that have not signed, or none when the threshold is met */
-export function unsigned(members: string[], threshold: Threshold, signatures: readonly string[]): string[] {
-  const signed = new Set(signatures.map(indexOf));
+export function unsigned(members: string[], threshold: Threshold, indices: readonly number[]): string[] {
+  const signed = new Set(indices);
   const { weights, required } = parseThreshold(toBody(threshold), members.length);
   const sum = members.reduce((total, _, index) => total + (signed.has(index) ? weights[index] : 0), 0);
 
@@ -721,7 +756,7 @@ export function addIndexed(signatures: readonly string[], signature: string): st
   return signatures.some((existing) => indexOf(existing) === index) ? [...signatures] : [...signatures, signature];
 }
 
-function indexOf(signature: string): number {
+export function indexOf(signature: string): number {
   return decodePrimitive(indexedSignatures, signature).index;
 }
 

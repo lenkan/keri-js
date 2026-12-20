@@ -272,6 +272,17 @@ describe(basename(import.meta.url), () => {
       assert.throws(() => alice.rotate({ keys: [third.publicKey], next: [] }), /was not committed to/);
     });
 
+    test("should throw on a rotation signature that names another prior next key", () => {
+      const [a, b] = [generateKeyPair(), generateKeyPair()];
+      const inception = incept({ keys: [first.publicKey], next: [a.publicKeyDigest, b.publicKeyDigest] });
+      const alice = inception.addSignature(first.sign(inception.raw)).commit();
+      const rotation = alice.rotate({ keys: [b.publicKey, a.publicKey], next: [] });
+      // Indexed as KERIpy does by default, with the ondex the same as the index
+      const signatures = indexSignatures([b.sign(rotation.raw), a.sign(rotation.raw)], [b.publicKey, a.publicKey]);
+
+      assert.throws(() => propose({ ...rotation.message, signatures }, alice), /prior next key/);
+    });
+
     test("should throw on an interaction without the log it follows", () => {
       const alice = signedInception().commit();
       const interaction = alice.interact({ anchors: [] });
@@ -340,6 +351,54 @@ describe(basename(import.meta.url), () => {
       const alice = signed.addReceipt(createReceipt(signed, w1.sign(signed.raw))).commit();
 
       assert.equal(alice.rotate({ keys: [second.publicKey], next: [] }).state.witnessThreshold, 1);
+    });
+
+    test("should need the prior next threshold when the new threshold is met", () => {
+      const group = [generateKeyPair(), generateKeyPair(), generateKeyPair()];
+      const inception = incept({
+        keys: [first.publicKey],
+        next: group.map((key) => key.publicKeyDigest),
+        nextThreshold: 2,
+      });
+      const alice = inception.addSignature(first.sign(inception.raw)).commit();
+      const rotation = alice.rotate({ keys: group.map((key) => key.publicKey), threshold: 1, next: [] });
+
+      const once = rotation.addSignature(group[0].sign(rotation.raw));
+      const twice = once.addSignature(group[1].sign(rotation.raw));
+
+      assert.deepEqual(once.missing.signatures, [group[1].publicKey, group[2].publicKey]);
+      assert.throws(() => once.commit(), /needs a signature/);
+      assert.deepEqual(twice.missing.signatures, []);
+    });
+
+    test("should throw on new keys that cannot meet the prior next threshold", () => {
+      const group = [generateKeyPair(), generateKeyPair(), generateKeyPair()];
+      const inception = incept({
+        keys: [first.publicKey],
+        next: group.map((key) => key.publicKeyDigest),
+        nextThreshold: 2,
+      });
+      const alice = inception.addSignature(first.sign(inception.raw)).commit();
+
+      assert.throws(
+        () => alice.rotate({ keys: [group[0].publicKey], threshold: 1, next: [] }),
+        /cannot meet the prior next threshold/,
+      );
+    });
+
+    test("should name where each key sits in the prior next keys", () => {
+      const [a, b] = [generateKeyPair(), generateKeyPair()];
+      const inception = incept({ keys: [first.publicKey], next: [a.publicKeyDigest, b.publicKeyDigest] });
+      const alice = inception.addSignature(first.sign(inception.raw)).commit();
+      const rotation = alice.rotate({ keys: [b.publicKey, a.publicKey], next: [] });
+
+      const rotated = rotation.addSignature(b.sign(rotation.raw)).addSignature(a.sign(rotation.raw)).commit();
+      const [byB, byA] = rotated.messages[1].signatures.map((signature) =>
+        decodePrimitive(indexedSignatures, signature),
+      );
+
+      assert.deepEqual([byB.index, byB.ondex], [0, 1]);
+      assert.deepEqual([byA.index, byA.ondex], [1, 0]);
     });
 
     test("should continue in the version of the log", () => {

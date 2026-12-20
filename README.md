@@ -81,8 +81,9 @@ log = interaction.addSignature(next.sign(interaction.raw)).commit();
 ```
 
 A rotation is signed by the keys it introduces, and an interaction by the current ones. The log knows
-which, so it asks for them in `missing.signatures`. A rotation to keys that were not committed to
-throws, and so do recovery, partial and reserve rotations, which are not supported.
+which, so it asks for them in `missing.signatures`. A rotation must meet both its own threshold and
+the prior next threshold, so a rotation to fewer keys than that throws. So does a rotation to keys
+that were not committed to, and recovery and reserve rotations, which are not supported.
 
 ### Signers on other machines
 

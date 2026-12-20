@@ -113,9 +113,10 @@ class Log:
         self.settles = settles
         self.events = []
 
-    def append(self, name, serder, signers, indices=None, witnesses=(), source=None):
+    def append(self, name, serder, signers, indices=None, witnesses=(), source=None, ondices=None):
         indices = list(range(len(signers))) if indices is None else indices
-        sigers = [signers[index].sign(serder.raw, index) for index in indices]
+        ondices = indices if ondices is None else ondices
+        sigers = [signers[index].sign(serder.raw, index, ondex=ondex) for index, ondex in zip(indices, ondices)]
         wigers = [witness.sign(serder.raw, index) for index, witness in enumerate(witnesses)]
 
         self.record(name, serder, attach(serder, source, sigers=sigers, wigers=wigers))
@@ -407,6 +408,34 @@ def upgraded():
     return log
 
 
+def reordered():
+    """A rotation that lists the next keys in another order, so each signature names its prior next key."""
+    current = make_signer()
+    next_ = [make_signer() for _ in range(2)]
+    after = make_signer()
+    log = Log("reordered", [current, *next_, after])
+
+    inception = incept(
+        keys=[current.verfer.qb64],
+        ndigs=[commitment(signer) for signer in next_],
+        nsith="2",
+        code=MtrDex.Blake3_256,
+    )
+    log.append("icp", inception, [current])
+
+    rotation = rotate(
+        pre=inception.pre,
+        keys=[next_[1].verfer.qb64, next_[0].verfer.qb64],
+        dig=inception.said,
+        sn=1,
+        isith="2",
+        ndigs=[commitment(after)],
+    )
+    log.append("rot", rotation, [next_[1], next_[0]], ondices=[1, 0])
+
+    return log
+
+
 logs = [
     single(),
     multisig("multisig", "2"),
@@ -417,6 +446,7 @@ logs = [
     config_traits(),
     receipts(),
     *([upgraded()] if KERIPY_2 else []),
+    reordered(),
 ]
 
 parser = argparse.ArgumentParser(description=__doc__)

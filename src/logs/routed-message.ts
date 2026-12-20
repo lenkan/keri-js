@@ -10,6 +10,7 @@ import { encodeSignature, indexSignatures, isTransferable, type Signature, verif
 import { exchange, exchangeV2, query, queryV2, reply, replyV2 } from "../routed-events/main.ts";
 import {
   addIndexed,
+  indexOf,
   type KeyEventLog,
   type PendingEvent,
   type Speaker,
@@ -155,7 +156,7 @@ class Pending implements PendingMessage {
       return { signatures: this.message.couples.some((couple) => couple.publicKey === identifier) ? [] : [identifier] };
     }
 
-    return { signatures: unsigned(keys, threshold, this.#endorsement().signatures) };
+    return { signatures: unsigned(keys, threshold, this.#endorsement().signatures.map(indexOf)) };
   }
 
   addSignature(signature: Signature): PendingMessage {

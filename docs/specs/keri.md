@@ -104,7 +104,7 @@ For self-addressing AIDs `i == d`. Both are computed by replacing them with same
 
 Field order: `[v, t, d, i, s, p, kt, k, nt, n, bt, br, ba, a]`, with `c` before `a` in v2.
 
-Rules: `s = previous.s + 1`, `p = previous.d`. New `k` must hash to the previous event's `n`. Signed under the **new** keys' threshold.
+Rules: `s = previous.s + 1`, `p = previous.d`. New `k` must hash to the previous event's `n`. The signatures must meet **both** thresholds: the new `kt` over `k` by index, and the prior `nt` over the prior `n` by ondex. A signature's ondex is where its key's digest sits in the prior `n`; when that differs from its index, it takes a big code (`2A` for Ed25519). KERIpy (`Kever.exposeds`) counts toward the prior `nt` only signatures whose ondex names their own key's digest.
 
 ### Interaction (`ixn`)
 
