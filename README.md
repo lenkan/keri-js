@@ -299,7 +299,10 @@ The constructors make KERI v1 messages. Messages of v2 are read, verified and wr
 groups of their own version, as long as their body is JSON. SAIDs are computed with the version string
 the body declares.
 
-Tested against KERIpy 1.3.6.
+A message has to have exactly the fields of its version, in order. Otherwise `parse` gives it the kind
+`unknown`, with a `problem` that says why. This includes ACDC v2, which is not supported.
+
+Tested against KERIpy 1.3.6, and for v2 against logs and messages made by KERIpy 2.1.0.dev3.
 
 ## Run a witness
 
@@ -356,14 +359,23 @@ npm run test:deno       # The same suite on Deno, straight off src
 `test:deno` runs with `--allow-read` and nothing else. The only reads are fixture files; if a
 change makes the library touch the network, the environment or the filesystem, that job fails.
 
-`fixtures/cesr_test_vectors.json` is generated from KERIpy's primitives, `fixtures/events/` from its
-event constructors and `fixtures/credentials/` from its registry and ACDC constructors. The last two,
-and `test:interop`, need a `.venv` with KERIpy from `requirements.txt`:
+`fixtures/cesr_test_vectors.json` is generated from KERIpy's primitives, `fixtures/events/` and
+`fixtures/routed-events/` from its event constructors and `fixtures/credentials/` from its registry and
+ACDC constructors. The last three, and `test:interop`, need a `.venv` with KERIpy from
+`requirements.txt`:
 
 ```sh
 python -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python scripts/generate-event-vectors.py fixtures/events
+.venv/bin/python scripts/generate-routed-vectors.py fixtures/routed-events
 .venv/bin/python scripts/generate-credential-vectors.py fixtures/credentials
+```
+
+The events of KERI v2 come from the same scripts on KERIpy 2.x, which needs Python 3.14:
+
+```sh
+uv run --no-project --python 3.14 --with keri==2.1.0.dev3 scripts/generate-event-vectors.py fixtures/events
+uv run --no-project --python 3.14 --with keri==2.1.0.dev3 scripts/generate-routed-vectors.py fixtures/routed-events
 ```
 
 Do **not** regenerate `cesr_test_vectors.json` (`generate-test-vector.py`) with that KERIpy. It came
@@ -379,6 +391,9 @@ needs Python 3.14:
 uv run --no-project --python 3.13 --with keri==1.3.6 scripts/generate-code-dump.py > fixtures/codes/keri-1.3.6.json
 uv run --no-project --python 3.14 --with keri==2.1.0.dev3 scripts/generate-code-dump.py > fixtures/codes/keri-2.1.0.dev3.json
 ```
+
+The message fields in `src/events/versions/` work the same way, with `generate-field-dump.py` and
+`fixtures/fields/`.
 
 The event and credential generators write `keri-<version>/` under the directory named, one file per
 log. Each owns its directory and clears it first, so a renamed log leaves nothing stale behind. The
