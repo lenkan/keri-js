@@ -2,12 +2,22 @@
 // `verify` that returns logs.
 
 import assert from "node:assert/strict";
-import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { ed25519 } from "@noble/curves/ed25519.js";
-import { encode, type KeyEventMessage, parse, type ReceiptMessage } from "../events/main.ts";
-import { digest, generateKeyPair, type KeyPair } from "../keys/main.ts";
-import { createReceipt, incept, type KeyEventLog, type PendingEvent, propose } from "./main.ts";
+import {
+  createReceipt,
+  digest,
+  encode,
+  generateKeyPair,
+  incept,
+  type KeyEventLog,
+  type KeyEventMessage,
+  type KeyPair,
+  type PendingEvent,
+  parse,
+  propose,
+  type ReceiptMessage,
+} from "keri";
 
 const contract = new TextEncoder().encode("contract");
 
@@ -27,7 +37,7 @@ function receiptFrom(witness: KeyPair, event: PendingEvent): ReceiptMessage {
   return createReceipt(event, witness.sign(event.raw));
 }
 
-describe(basename(import.meta.url), () => {
+describe("programs", () => {
   describe("one key", () => {
     test("should create, interact, rotate, store and load in version 1", async () => {
       const [first, second, third] = [generateKeyPair(), generateKeyPair(), generateKeyPair()];

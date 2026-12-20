@@ -20,67 +20,122 @@ Requires Node.js 22 or later. Runs unchanged in Deno and in the browser.
 
 ## Usage
 
-Messages are made by the namespace of their protocol: `KeyEvent` (key event logs), `Registry`
-(credential registries), `RoutedEvent` (`exn`, `qry`, `rpy`) and `Credential` (ACDC). Everything that
-works on them is at the top level: `sign`, `parse`, `encode`, `verify`.
+You hold verified logs, propose events, and add the evidence they need: signatures, receipts and
+anchors. An event that is still missing something is a `PendingEvent`, and a `KeyEventLog` only has
+complete ones, so nothing that is not verified looks verified. Messages are what goes in and out, and
+are read and written with `parse` and `encode`.
 
-A message is a plain value and is never modified. `sign` and the other functions return a new one.
+Registries and credentials are still made as messages, by the `Registry` and `Credential` namespaces.
 
 ### Create an identifier
 
 ```ts
-import { generateKeyPair, KeyEvent, KeyEventLog, sign } from "keri";
+import { generateKeyPair, incept } from "keri";
 
 const key = generateKeyPair();
 const next = generateKeyPair();
 
-const icp = sign(KeyEvent.incept({ signingKeys: [key.publicKey], nextKeyDigests: [next.publicKeyDigest] }), {
-  signers: [key],
-});
-
-const log = KeyEventLog.empty().append(icp);
-log.state.identifier; // "E…"
+const inception = incept({ keys: [key.publicKey], next: [next.publicKeyDigest] });
+let log = inception.addSignature(key.sign(inception.raw)).commit();
+log.identifier; // "E…"
 ```
 
-`append` verifies the event and returns a new log. It throws if the event does not follow from the
-log, or is not signed by enough keys.
+`inception.raw` is what to sign, and `inception.missing` says what is still needed: the keys that can
+still sign, the witnesses that can still receipt, and the delegator, until it has anchored the event.
+`commit` throws while something is missing.
 
-`generateKeyPair()` returns a `Signer`. Use `ed25519Signer(privateKey)` for a key you already hold.
+Every function that adds evidence verifies it, and throws when it is not valid or does not belong to
+the event.
 
-`nextKeyDigests` takes digests of the next keys, not the keys themselves. Use
-`nextKeyDigest(publicKey)` for a key you already hold.
+`next` takes digests of the next keys, not the keys themselves. A `KeyPair` has its own as
+`publicKeyDigest`, and `digest(publicKey)` makes one for a key you already hold.
 
-`signingThreshold` and `nextThreshold` accept a count as a hex string — ten is `"a"` — or a list of
-fractional weights such as `["1/2", "1/2", "1/2"]`. Both default to every key being required, where
-KERIpy defaults to a majority, so pass them to build the same event as KERIpy from the same keys.
+`threshold` and `nextThreshold` take a count, or a list of fractional weights such as
+`["1/2", "1/2", "1/2"]`. Both default to every key being required, where KERIpy defaults to a
+majority, so pass them to build the same event as KERIpy from the same keys.
 
-`configTraits` writes the `c` field, from KERI's trait codes: `EO` (establishment events only),
-`DND` (do not delegate). They are recorded in `KeyState.configTraits`; nothing enforces them.
+`version: 2` makes the inception in KERI v2. Everything after it follows the log.
 
-A key that must be awaited — an HSM, a hardware wallet, a non-extractable WebCrypto `CryptoKey` —
-is not a `Signer`, because `Signer.sign` is synchronous. Sign `message.raw` with it yourself and pass
-the result as `signatures: [{ publicKey, signature }]` instead.
+A key that must be awaited, such as an HSM or a non-extractable WebCrypto `CryptoKey`, signs `raw`
+itself. Add the result as `{ publicKey, signature }`, where the signature can be the plain bytes it
+returns.
 
-### Rotate keys
+### Rotate keys and anchor data
 
 ```ts
 const following = generateKeyPair();
 
-const rot = sign(
-  KeyEvent.rotate(log.state, { signingKeys: [next.publicKey], nextKeyDigests: [following.publicKeyDigest] }),
-  {
-    signers: [next],
-  },
-);
+const rotation = log.rotate({ keys: [next.publicKey], next: [following.publicKeyDigest] });
+log = rotation.addSignature(next.sign(rotation.raw)).commit();
 
-const rotated = log.append(rot);
+const interaction = log.interact({ anchors: [{ digest: digest(document) }] });
+log = interaction.addSignature(next.sign(interaction.raw)).commit();
 ```
 
-A rotation is signed by the keys it introduces. An interaction, `KeyEvent.interact`, is signed by the
-current ones, so `sign` needs `state: log.state` to know which they are.
+A rotation is signed by the keys it introduces, and an interaction by the current ones. The log knows
+which, so it asks for them in `missing.signatures`. A rotation to keys that were not committed to
+throws, and so do recovery, partial and reserve rotations, which are not supported.
 
-A recovery rotation, which replaces earlier interactions, is rejected, and so is a rotation to keys
-that were not all committed to.
+### Signers on other machines
+
+An event made by someone else is proposed as the next one in your copy of the log. Its signatures are
+verified and kept:
+
+```ts
+const pending = propose(message, log); // null for an inception
+const signed = pending.addSignature(myKey.sign(pending.raw));
+send(encode([signed.message]));
+```
+
+The one who proposed it adds the copies that come back with `merge`. A signature that arrives after the
+commit is merged into the log the same way: `log.merge(message)`.
+
+### Witness receipts
+
+```ts
+const inception = incept({
+  keys: [key.publicKey],
+  next: [next.publicKeyDigest],
+  witnesses: [w1, w2, w3],
+  witnessThreshold: 2,
+});
+const signed = inception.addSignature(key.sign(inception.raw));
+
+// A witness makes its receipt with createReceipt(event, witnessKey.sign(event.raw))
+let log = signed.addReceipt(receipt1, receipt2).commit();
+log = log.addReceipt(receipt3); // a receipt that arrives after the commit
+```
+
+`witnessThreshold` defaults to KERI's fault-tolerant threshold for the number of witnesses: three
+witnesses require all three. A rotation takes the whole new set of `witnesses`, and keeps them as they
+are when it is left out.
+
+### Delegated identifiers
+
+```ts
+const inception = incept({ keys: [key.publicKey], next: [next.publicKeyDigest], delegator: company.identifier });
+const signed = inception.addSignature(key.sign(inception.raw));
+
+// The delegator anchors the event, and sends back its log
+const approval = company.interact({ anchors: [signed.seal] });
+const approved = approval.addSignature(companyKey.sign(approval.raw)).commit();
+
+const team = signed.addAnchor(approved).commit();
+```
+
+The log knows that it is delegated, so its rotations need an anchor too.
+
+### Replies, exchanges and queries
+
+```ts
+const reply = log.reply({ route: "/end/role/add", data: { cid: log.identifier, role: "mailbox", eid } });
+const signed = reply.addSignature(key.sign(reply.raw)).commit();
+send(encode(signed.messages));
+
+const received = verifyMessage(message, senderLog); // throws unless the current keys of the sender signed it
+received.route;
+received.data;
+```
 
 ### Read and write messages
 
@@ -89,12 +144,12 @@ import { encode, encodeAttachments, parse } from "keri";
 
 for await (const message of parse(response.body)) {
   if (message.kind === "key-event") {
-    console.log(message.body.t, message.signatures);
+    log = propose(message, log).commit();
   }
 }
 
-const stream = encode([icp, rot]); // bytes
-const header = encodeAttachments(icp); // the CESR-ATTACHMENT header of KERIpy's HTTP requests
+const stream = encode(log.messages); // bytes
+const header = encodeAttachments(log.messages[0]); // the CESR-ATTACHMENT header of KERIpy's HTTP requests
 ```
 
 `parse` takes a stream, bytes or a string, and gives each message with what is attached to it. It
@@ -111,48 +166,36 @@ checks the form of a message, not its signatures or its SAID.
 
 `message.raw` holds the bytes exactly as they were received, which is what the signatures are over.
 
-To read the key event log of one identifier, such as an OOBI response, let `KeyEventLog` do it. It
-verifies every event, and ignores other messages:
-
-```ts
-const response = await fetch(oobi);
-const log = await KeyEventLog.parse(response.body);
-```
-
 ### Issue a credential
 
 A registry and its events are not signed. They count because the issuer anchors them in its key event
 log, which is.
 
 ```ts
-import { Credential, encode, generateKeyPair, KeyEvent, KeyEventLog, Registry, RoutedEvent, sign } from "keri";
+import { Credential, encode, Registry } from "keri";
 
-const key = generateKeyPair();
-const next = generateKeyPair();
-
-const icp = sign(KeyEvent.incept({ signingKeys: [key.publicKey], nextKeyDigests: [next.publicKeyDigest] }), {
-  signers: [key],
-});
-let issuer = KeyEventLog.empty().append(icp);
+function anchor(log, message) {
+  const interaction = log.interact({ anchors: [Registry.seal(message)] });
+  return interaction.addSignature(key.sign(interaction.raw)).commit();
+}
 
 // A registry, anchored in the issuer's key event log
-const vcp = Registry.incept({ ii: issuer.state.identifier });
-const vcpAnchor = sign(KeyEvent.interact(issuer.state, { anchors: [vcp] }), { signers: [key], state: issuer.state });
-issuer = issuer.append(vcpAnchor);
-const registry = KeyEvent.attachSourceSeal(vcp, vcpAnchor);
+const vcp = Registry.incept({ ii: issuer.identifier });
+issuer = anchor(issuer, vcp);
+const registry = Registry.attachSourceSeal(vcp, issuer.messages.at(-1));
 
 // The credential, and its issuance, anchored the same way
 const acdc = Credential.create({
-  i: issuer.state.identifier,
+  i: issuer.identifier,
   ri: vcp.body.i,
   s: schemaSaid,
   a: { i: holder, dt: new Date(), LEI: "5493001KJTIIGC8Y1R17" },
 });
 const iss = Registry.issue({ i: acdc.body.d, ri: vcp.body.i });
-const issAnchor = sign(KeyEvent.interact(issuer.state, { anchors: [iss] }), { signers: [key], state: issuer.state });
-issuer = issuer.append(issAnchor);
-const issuance = KeyEvent.attachSourceSeal(iss, issAnchor);
-const credential = KeyEvent.attachSourceSeal(acdc, iss);
+issuer = anchor(issuer, iss);
+const issAnchor = issuer.messages.at(-1);
+const issuance = Registry.attachSourceSeal(iss, issAnchor);
+const credential = Registry.attachSourceSeal(acdc, iss);
 ```
 
 `attachSourceSeal` tells a verifier where to look: a registry event points at the key event that
@@ -161,18 +204,15 @@ anchors it, and a credential at its issuance.
 Send it to the holder in an IPEX grant, together with the logs that prove it:
 
 ```ts
-const grant = sign(
-  RoutedEvent.exchange({
-    sender: issuer.state.identifier,
-    recipient: holder,
-    route: RoutedEvent.IPEX_GRANT_ROUTE,
-    anchor: { m: "", i: holder },
-    embeds: { acdc: credential, iss: issuance, anc: issAnchor },
-  }),
-  { signers: [key], state: issuer.state },
-);
+const pending = issuer.exchange({
+  route: "/ipex/grant",
+  recipient: holder,
+  data: { m: "", i: holder },
+  embeds: { acdc: credential, iss: issuance, anc: issAnchor },
+});
+const grant = pending.addSignature(key.sign(pending.raw)).commit();
 
-const stream = encode([...issuer.events, registry, grant]);
+const stream = encode([...issuer.messages, registry, ...grant.messages]);
 ```
 
 To revoke it later, anchor the revocation like the other two:
@@ -202,75 +242,7 @@ arrives together with what you already hold, pass a list: `verify([stored, strea
 streams and messages, in any order.
 
 It does not validate a credential against its JSON schema, and does not check who sent an exchange.
-For the sender of a routed message, use its key state:
-
-```ts
-const result = RoutedEvent.verify(message, senderState);
-if (!result.ok) {
-  console.error(result.error);
-}
-```
-
-### Witness receipts
-
-A backer receipts an event by signing it and returning an `rct`. The controller puts those signatures
-on the event, which is the form a key event log travels in.
-
-```ts
-const icp = sign(
-  KeyEvent.incept({
-    signingKeys: [key.publicKey],
-    nextKeyDigests: [next.publicKeyDigest],
-    backers: [witness.publicKey],
-  }),
-  { signers: [key] },
-);
-
-const backers = KeyEvent.backersFor(icp, null);
-const rct = KeyEvent.receipt(icp, { signers: [witness], backers });
-
-const log = KeyEventLog.empty().append(KeyEvent.applyReceipt(icp, rct, backers));
-```
-
-`receipt` signs the event, not the receipt. With `backers`, the signature is indexed by the position
-of the witness in that set. Without it, the receipt names the key instead, and `applyReceipt` looks up
-the position. A signature from outside the set is dropped, since a key event has nowhere to carry it.
-
-`backersFor` gives the set that has to receipt an event: pass `null` for an inception, which lists its
-backers itself, and the key state for later events. A rotation is receipted by the set it
-establishes, not the one it replaces.
-
-`append` requires the backer threshold to be met. Pass `allowPartiallyWitnessed` for an event still
-collecting receipts. `backerThreshold` defaults to KERI's fault-tolerant threshold for the number of
-backers: three backers require all three.
-
-### Delegated identifiers
-
-A delegated event counts once the delegator has anchored it.
-
-```ts
-const dip = sign(
-  KeyEvent.delegatedIncept({
-    signingKeys: [key.publicKey],
-    nextKeyDigests: [next.publicKeyDigest],
-    delegator: delegator.state.identifier,
-  }),
-  { signers: [key] },
-);
-
-const anchor = sign(KeyEvent.interact(delegator.state, { anchors: [dip] }), {
-  signers: [delegatorKey],
-  state: delegator.state,
-});
-
-const log = KeyEventLog.empty().append(KeyEvent.attachSourceSeal(dip, anchor), {
-  delegator: delegator.append(anchor),
-});
-```
-
-`append` verifies the anchor only when passed the key event log of the `delegator`; without it, the
-event is taken on its signatures alone. `KeyEventLog.parse` finds the delegator itself when the stream
-carries both identifiers, which is what an OOBI response for a delegated identifier returns.
+For that, use `verifyMessage` with the log of the sender.
 
 ### CESR
 
@@ -295,9 +267,10 @@ A `Frame` is a message body, a group or a genus code. `parse` reads a stream of 
 
 ## Protocol versions
 
-The constructors make KERI v1 messages. Messages of v2 are read, verified and written back with the
-groups of their own version, as long as their body is JSON. SAIDs are computed with the version string
-the body declares.
+`incept` makes a log in KERI v1, or in v2 with `version: 2`. The events, replies, exchanges and queries
+of a log follow its version, and a receipt follows the event it receipts. Registries and credentials
+are made in v1. Messages of v2 are read, verified and written back with the groups of their own
+version, as long as their body is JSON. SAIDs are computed with the version string the body declares.
 
 A message has to have exactly the fields of its version, in order. Otherwise `parse` gives it the kind
 `unknown`, with a `problem` that says why. This includes ACDC v2, which is not supported.

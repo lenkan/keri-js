@@ -1,21 +1,20 @@
-import { indexSignatures } from "../keys/main.ts";
 import {
+  createReceipt,
   type ExchangeEventBody,
   ed25519Signer,
+  incept,
   type KeriMessage,
-  KeyEvent,
-  KeyEventLog,
+  type KeyEventLog,
   type KeyEventMessage,
-  type KeyState,
+  type PendingEvent,
+  propose,
   type QueryEventBody,
   type ReceiptMessage,
   type ReplyEventBody,
-  RoutedEvent,
   type RoutedEventBody,
   type RoutedMessage,
   type Signer,
-  sign,
-  verifySignature,
+  verifyMessage,
 } from "../main.ts";
 import { type Logger, logger } from "./logger.ts";
 import type { Store } from "./store.ts";
@@ -51,8 +50,8 @@ export interface MailboxReply {
 
 const MAILBOX_ROLE_ROUTE = "/end/role/add";
 
-/** Controllers whose key state is held between requests. */
-const KEY_STATE_CACHE = 512;
+/** Controllers whose logs are held between requests. */
+const LOG_CACHE = 512;
 
 /**
  * KERIpy's topic set, normalized. Retention is per-(pre, topic) and `q.topic` on
@@ -80,6 +79,15 @@ function isRoute<T extends RoutedEventBody["t"]>(
   return message.kind === "routed" && message.body.t === t && message.body.r === r;
 }
 
+function verificationError(message: RoutedMessage, log: PendingEvent): string | null {
+  try {
+    verifyMessage(message, log);
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+}
+
 export class Witness {
   readonly events: readonly WitnessEvent[];
 
@@ -98,24 +106,24 @@ export class Witness {
    * a value that predates the write. Concurrent reads of one AID also share a
    * single replay, which caching the resolved value could not do.
    */
-  readonly #states = new Map<string, Promise<KeyState | null>>();
+  readonly #logs = new Map<string, Promise<PendingEvent | null>>();
   readonly #signer: Signer;
   readonly #kel: KeyEventLog;
   readonly #log: Logger;
 
   get aid() {
-    return this.#kel.state.identifier;
+    return this.#kel.identifier;
   }
 
   constructor(options: WitnessOptions) {
     const signer = ed25519Signer(options.privateKey, { nonTransferable: true });
 
-    const icp = sign(KeyEvent.incept({ signingKeys: [signer.publicKey], nextKeyDigests: [] }), { signers: [signer] });
-    const kel = KeyEventLog.from([icp]);
+    const inception = incept({ keys: [signer.publicKey], next: [] });
+    const kel = inception.addSignature(signer.sign(inception.raw)).commit();
 
-    const aid = kel.state.identifier;
+    const aid = kel.identifier;
     const dt = options.dt ?? new Date();
-    const events: WitnessEvent[] = [{ message: kel.events[0], timestamp: dt }];
+    const events: WitnessEvent[] = [{ message: kel.messages[0], timestamp: dt }];
 
     if (options.url) {
       // Trailing slash stripped, because a peer joins this with a path: KERIpy
@@ -124,11 +132,15 @@ export class Witness {
       // deployment that gets it wrong cannot correct it afterwards.
       const url = options.url.replace(/\/+$/, "");
       const scheme = new URL(url).protocol.replace(":", "");
-      const location = RoutedEvent.reply({ dt, r: "/loc/scheme", a: { eid: aid, scheme, url } });
-      const endrole = RoutedEvent.reply({ dt, r: "/end/role/add", a: { cid: aid, role: "controller", eid: aid } });
+      const location = kel.reply({ route: "/loc/scheme", data: { eid: aid, scheme, url }, timestamp: dt });
+      const endrole = kel.reply({
+        route: "/end/role/add",
+        data: { cid: aid, role: "controller", eid: aid },
+        timestamp: dt,
+      });
 
       for (const message of [location, endrole]) {
-        events.push({ message: sign(message, { signers: [signer], state: kel.state }), timestamp: dt });
+        events.push({ message: message.addSignature(signer.sign(message.raw)).commit().message, timestamp: dt });
       }
     }
 
@@ -148,30 +160,22 @@ export class Witness {
       throw new WitnessError("Missing controller signatures");
     }
 
-    let kel = await this.#loadKel(body.i);
-
+    let event: PendingEvent;
     try {
-      // A controller that lost the response asks again, so verify against the log as it was then.
-      const held = kel.events.findIndex((event) => event.body.d === body.d);
-      if (held !== -1) {
-        kel = KeyEventLog.from(kel.events.slice(0, held), { allowPartiallyWitnessed: true });
-      }
-
-      kel = kel.append(message, { allowPartiallyWitnessed: true });
+      // A controller that lost the response asks again, and an event that is stored already is accepted again.
+      event = propose(message, await this.#loadLog(body.i));
     } catch (error) {
-      if (error instanceof Error) {
-        this.#log.warn("rejecting receipt: KEL append failed", {
-          aid: body.i,
-          s: body.s,
-          d: body.d,
-          error: error.message,
-        });
-        throw new WitnessError(`Failed to append message to KEL: ${error.message}`);
-      }
+      const reason = error instanceof Error ? error.message : String(error);
+      this.#log.warn("rejecting receipt: KEL append failed", { aid: body.i, s: body.s, d: body.d, error: reason });
+      throw new WitnessError(`Failed to append message to KEL: ${reason}`);
     }
 
-    const witnessIndex = kel.state.backers.indexOf(this.aid);
-    if (witnessIndex < 0) {
+    if (event.missing.signatures.length > 0) {
+      this.#log.warn("rejecting receipt: signing threshold not met", { aid: body.i, s: body.s, d: body.d });
+      throw new WitnessError("Failed to append message to KEL: Threshold not met");
+    }
+
+    if (!event.state.witnesses.includes(this.aid)) {
       this.#log.warn("rejecting receipt: not a backer for this AID", { aid: body.i, s: body.s, d: body.d });
       throw new WitnessError("Witness is not a backer for this AID");
     }
@@ -189,17 +193,8 @@ export class Witness {
 
     this.#log.debug("issuing receipt", { aid: body.i, s: body.s, d: body.d });
 
-    // No `backers`, so the receipt carries a NonTransReceiptCouple naming this
-    // witness — the form a controller expects back. `applyReceipt` then resolves
-    // that couple against the backer list into the indexed signature the stored
-    // event carries.
-    const receipt = KeyEvent.receipt(message, { signers: [this.#signer] });
-
-    const stored = KeyEvent.applyReceipt(
-      { ...message, witnessSignatures: [], sourceSeals: [] },
-      receipt,
-      kel.state.backers,
-    );
+    const receipt = createReceipt(event, this.#signer.sign(event.raw));
+    const stored = { ...event.addReceipt(receipt).message, sourceSeals: [] };
 
     await this.#save(stored);
 
@@ -241,49 +236,44 @@ export class Witness {
   async #handleReceipt(message: ReceiptMessage): Promise<void> {
     const { body } = message;
 
-    const events = await Array.fromAsync(this.#storage.getKeyEvents(body.i));
-    const at = events.findIndex((event) => event.body.d === body.d);
-    if (at === -1) {
+    const log = await this.#loadLog(body.i);
+    const stored = log?.messages.find((event) => event.body.d === body.d);
+    if (!log || !stored) {
       this.#log.debug("ignoring receipt: no matching stored event", { aid: body.i, d: body.d });
       return;
     }
 
-    // Only up to the receipted event, since a later rotation can move the backers to other indices.
-    const storedEvent = events[at];
-    const { backers } = KeyEventLog.from(events.slice(0, at + 1), { allowPartiallyWitnessed: true }).state;
-
-    if (!backers.includes(this.aid)) {
+    // Up to the receipted event, since a later rotation can change the witnesses.
+    const event = propose(stored, log);
+    if (!event.state.witnesses.includes(this.aid)) {
       this.#log.debug("ignoring receipt: not a backer", { aid: body.i, d: body.d });
       return;
     }
 
-    // Each signature goes to its own backer index, so this adds keys rather than
-    // rewriting the event. Two witnesses reporting at the same moment write
-    // different keys and neither can lose the other's.
-    const writes = message.couples.flatMap((couple) => {
-      const index = backers.indexOf(couple.publicKey);
-      if (index === -1) {
-        return [];
-      }
+    // One signature at a time, so that a forged one does not cost the valid ones next to it.
+    const parts = [
+      ...message.couples.map((couple) => ({ ...message, couples: [couple], witnessSignatures: [] })),
+      ...message.witnessSignatures.map((signature) => ({ ...message, couples: [], witnessSignatures: [signature] })),
+    ];
 
-      const verdict = verifySignature(storedEvent.raw, couple.publicKey, couple.signature);
-      if (!verdict.ok) {
+    let receipted = event;
+    for (const part of parts) {
+      try {
+        receipted = receipted.addReceipt(part);
+      } catch (error) {
         this.#log.warn("ignoring witness signature: verification failed", {
           aid: body.i,
           d: body.d,
-          witness: couple.publicKey,
-          error: verdict.error,
+          error: error instanceof Error ? error.message : String(error),
         });
-        return [];
       }
+    }
 
-      const [sig] = indexSignatures([couple], backers);
-      return [this.#storage.addWitnessSignature(body.i, storedEvent.body.s, body.d, index, sig)];
-    });
+    // Each signature is stored under its own witness index, so this adds keys rather than rewriting the
+    // event. Two witnesses reporting at the same moment write different keys and neither can lose the other's.
+    await this.#storage.saveEvent(receipted.message, new Date());
 
-    await Promise.all(writes);
-
-    this.#log.debug("stored witness sigs", { aid: body.i, d: body.d, count: writes.length });
+    this.#log.debug("stored witness sigs", { aid: body.i, d: body.d });
     this.#invalidate(body.i);
   }
 
@@ -309,15 +299,15 @@ export class Witness {
       return;
     }
 
-    const state = await this.#keyState(cid);
-    if (!state?.backers.includes(this.aid)) {
+    const log = await this.#authority(cid);
+    if (!log?.state.witnesses.includes(this.aid)) {
       this.#log.warn("ignoring end role: not a backer for the controller", { cid });
       return;
     }
 
-    const verdict = RoutedEvent.verify(message, state);
-    if (!verdict.ok) {
-      this.#log.warn("ignoring end role: reply verification failed", { cid, error: verdict.error });
+    const error = verificationError(message, log);
+    if (error !== null) {
+      this.#log.warn("ignoring end role: reply verification failed", { cid, error });
       return;
     }
 
@@ -345,7 +335,7 @@ export class Witness {
     // Open to the controllers this witness already witnesses and to nobody else:
     // otherwise `POST /` is an unauthenticated write into shared storage, which
     // is a spam relay and a storage DoS.
-    if (!(await this.#keyState(pre))?.backers.includes(this.aid)) {
+    if (!(await this.#authority(pre))?.state.witnesses.includes(this.aid)) {
       this.#log.warn("ignoring forward: not a backer for the recipient", { pre, topic });
       return;
     }
@@ -383,15 +373,15 @@ export class Witness {
       return [];
     }
 
-    const state = await this.#keyState(i);
-    if (!state?.backers.includes(this.aid)) {
+    const log = await this.#authority(i);
+    if (!log?.state.witnesses.includes(this.aid)) {
       this.#log.warn("ignoring query: not a backer for the mailbox owner", { aid: i });
       return [];
     }
 
-    const verdict = RoutedEvent.verify(message, state);
-    if (!verdict.ok) {
-      this.#log.warn("ignoring query: not signed by the mailbox owner", { aid: i, error: verdict.error });
+    const error = verificationError(message, log);
+    if (error !== null) {
+      this.#log.warn("ignoring query: not signed by the mailbox owner", { aid: i, error });
       return [];
     }
 
@@ -413,14 +403,15 @@ export class Witness {
   }
 
   /**
-   * Everything this witness has stored is partially witnessed by construction:
-   * it saves an event the moment it receipts it, long before the other backers
-   * have. Replaying without that allowance throws before anything else runs.
+   * Everything this witness has stored is pending by construction: it saves an event the moment it
+   * receipts it, long before the other witnesses have. So it is never committed.
    */
-  async #loadKel(pre: string): Promise<KeyEventLog> {
-    // Materialized because `KeyEventLog.from` takes a sync iterable.
-    const events = await Array.fromAsync(this.#storage.getKeyEvents(pre));
-    return KeyEventLog.from(events, { allowPartiallyWitnessed: true });
+  async #loadLog(pre: string): Promise<PendingEvent | null> {
+    let log: PendingEvent | null = null;
+    for await (const message of this.#storage.getKeyEvents(pre)) {
+      log = propose(message, log);
+    }
+    return log;
   }
 
   /**
@@ -428,36 +419,32 @@ export class Witness {
    * against this, so without a cache one request replays the same KEL — and
    * re-verifies every signature in it — once per message.
    *
-   * Key state only, never the log itself: `#handleReceipt` merges into the
-   * attachments it reads back, and a cached log would hand it a copy that
-   * predates the last write.
+   * Only for authorizing: `#handleReceipt` adds to the event it reads back, and a
+   * cached log would hand it a copy that predates the last write.
    */
-  #keyState(pre: string): Promise<KeyState | null> {
-    const cached = this.#states.get(pre);
+  #authority(pre: string): Promise<PendingEvent | null> {
+    const cached = this.#logs.get(pre);
     if (cached !== undefined) {
       return cached;
     }
 
-    const load = this.#loadKel(pre).then(
-      (kel) => (kel.events.length === 0 ? null : kel.state),
-      () => null,
-    );
+    const load = this.#loadLog(pre).catch(() => null);
 
     // Bounded because a witness backs an unbounded number of controllers.
     // Evicting costs a replay, never correctness.
-    if (this.#states.size >= KEY_STATE_CACHE) {
-      const oldest = this.#states.keys().next();
+    if (this.#logs.size >= LOG_CACHE) {
+      const oldest = this.#logs.keys().next();
       if (!oldest.done) {
-        this.#states.delete(oldest.value);
+        this.#logs.delete(oldest.value);
       }
     }
-    this.#states.set(pre, load);
+    this.#logs.set(pre, load);
     return load;
   }
 
   /** A stored event can change the state later reads are authorized against, so every write ends here. */
   #invalidate(aid: string): void {
-    this.#states.delete(aid);
+    this.#logs.delete(aid);
   }
 
   async #save(message: KeyEventMessage): Promise<void> {

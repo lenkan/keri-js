@@ -1,0 +1,145 @@
+import assert from "node:assert/strict";
+import { basename } from "node:path";
+import { describe, test } from "node:test";
+import { encode, parse, type RoutedMessage } from "../events/main.ts";
+import { generateKeyPair } from "../keys/main.ts";
+import { incept, type KeyEventLog, verifyMessage } from "./main.ts";
+
+const [first, second, third] = [generateKeyPair(), generateKeyPair(), generateKeyPair()];
+const timestamp = new Date("2026-12-20T12:00:00.000Z");
+
+function createLog(version: 1 | 2 = 1): KeyEventLog {
+  const inception = incept({ version, keys: [first.publicKey], next: [second.publicKeyDigest] });
+  return inception.addSignature(first.sign(inception.raw)).commit();
+}
+
+async function read(stream: Uint8Array): Promise<RoutedMessage> {
+  const [message] = await Array.fromAsync(parse(stream));
+  assert.ok(message.kind === "routed");
+  return message;
+}
+
+describe(basename(import.meta.url), () => {
+  describe("reply", () => {
+    test("should be signed by the current keys, and read back in words", () => {
+      const alice = createLog();
+      const pending = alice.reply({ route: "/end/role/add", data: { cid: alice.identifier }, timestamp });
+
+      assert.deepEqual(pending.missing.signatures, [first.publicKey]);
+
+      const signed = pending.addSignature(first.sign(pending.raw)).commit();
+      assert.equal(signed.kind, "reply");
+      assert.equal(signed.sender, alice.identifier);
+      assert.equal(signed.route, "/end/role/add");
+      assert.deepEqual(signed.data, { cid: alice.identifier });
+      assert.deepEqual(signed.timestamp, timestamp);
+    });
+
+    test("should be signed with a couple by a non-transferable identifier", () => {
+      const witness = generateKeyPair({ nonTransferable: true });
+      const inception = incept({ version: 2, keys: [witness.publicKey], next: [] });
+      const me = inception.addSignature(witness.sign(inception.raw)).commit();
+      const pending = me.reply({ route: "/loc/scheme", data: { eid: me.identifier }, timestamp });
+
+      const signed = pending.addSignature(witness.sign(pending.raw)).commit();
+
+      assert.deepEqual(signed.message.couples, [witness.sign(pending.raw)]);
+      assert.deepEqual(signed.message.endorsements, []);
+    });
+
+    test("should throw on a commit without a signature", () => {
+      const alice = createLog();
+
+      assert.throws(() => alice.reply({ route: "/end/role/add", data: {} }).commit(), /needs a signature/);
+    });
+
+    test("should throw on a key that is not one of the identifier", () => {
+      const alice = createLog();
+      const pending = alice.reply({ route: "/end/role/add", data: {} });
+
+      assert.throws(() => pending.addSignature(third.sign(pending.raw)), /is not a signing key/);
+    });
+  });
+
+  describe("exchange", () => {
+    test("should name the recipient and the exchange it answers", () => {
+      const alice = createLog();
+      const pending = alice.exchange({
+        route: "/challenge/response",
+        recipient: third.publicKey,
+        prior: second.publicKeyDigest,
+        data: { words: ["one"] },
+      });
+      const signed = pending.addSignature(first.sign(pending.raw)).commit();
+
+      assert.equal(signed.kind, "exchange");
+      assert.equal(signed.recipient, third.publicKey);
+      assert.deepEqual(signed.data, { words: ["one"] });
+    });
+
+    test("should be made in version 2 for a log in version 2", () => {
+      const alice = createLog(2);
+      const pending = alice.exchange({ route: "/challenge/response", data: {} });
+
+      assert.match(new TextDecoder().decode(pending.raw), /"v":"KERICAACAAJSONAA/);
+    });
+  });
+
+  describe("verifyMessage", () => {
+    test("should verify a reply that has been written and read", async () => {
+      const alice = createLog();
+      const pending = alice.reply({ route: "/end/role/add", data: { cid: alice.identifier } });
+      const signed = pending.addSignature(first.sign(pending.raw)).commit();
+
+      const verified = verifyMessage(await read(encode(signed.messages)), alice);
+
+      assert.equal(verified.said, signed.said);
+      assert.equal(verified.sender, alice.identifier);
+    });
+
+    test("should verify a query in version 2", async () => {
+      const alice = createLog(2);
+      const pending = alice.query({ route: "mbx", query: { topics: { "/receipt": 0 } } });
+      const signed = pending.addSignature(first.sign(pending.raw)).commit();
+
+      assert.deepEqual(verifyMessage(await read(encode(signed.messages)), alice).query, { topics: { "/receipt": 0 } });
+    });
+
+    test("should throw on a message without a signature by the sender", async () => {
+      const alice = createLog();
+      const pending = alice.reply({ route: "/end/role/add", data: {} });
+
+      assert.throws(() => verifyMessage(pending.message, alice), /not signed by enough keys/);
+    });
+
+    test("should throw on a message signed by someone else", async () => {
+      const alice = createLog();
+      const bobInception = incept({ keys: [third.publicKey], next: [second.publicKeyDigest] });
+      const bob = bobInception.addSignature(third.sign(bobInception.raw)).commit();
+      const pending = bob.reply({ route: "/end/role/add", data: {} });
+      const signed = pending.addSignature(third.sign(pending.raw)).commit();
+
+      assert.throws(() => verifyMessage(signed.message, alice), /not signed by enough keys/);
+    });
+
+    test("should throw on a message signed with keys that have been rotated away", async () => {
+      let alice = createLog();
+      const pending = alice.reply({ route: "/end/role/add", data: {} });
+      const signed = pending.addSignature(first.sign(pending.raw)).commit();
+
+      const rotation = alice.rotate({ keys: [second.publicKey], next: [third.publicKeyDigest] });
+      alice = rotation.addSignature(second.sign(rotation.raw)).commit();
+
+      assert.throws(() => verifyMessage(signed.message, alice), /latest establishment/);
+    });
+
+    test("should throw on an exchange from another sender", async () => {
+      const alice = createLog();
+      const bobInception = incept({ keys: [third.publicKey], next: [second.publicKeyDigest] });
+      const bob = bobInception.addSignature(third.sign(bobInception.raw)).commit();
+      const pending = bob.exchange({ route: "/challenge/response", data: {} });
+
+      assert.throws(() => verifyMessage(pending.message, alice), /is from/);
+    });
+  });
+});

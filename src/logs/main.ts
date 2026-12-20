@@ -16,3 +16,5 @@ export type {
   Threshold,
 } from "./key-event-log.ts";
 export { createReceipt, incept, propose } from "./key-event-log.ts";
+export type { ExchangeArgs, PendingMessage, QueryArgs, ReplyArgs, SignedMessage } from "./routed-message.ts";
+export { verifyMessage } from "./routed-message.ts";

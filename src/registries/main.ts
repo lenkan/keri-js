@@ -6,6 +6,7 @@
  * is the registry inception (`vcp`), not the KEL's. Submodules needing more than
  * this list import `./internal.ts`.
  */
+export { attachSourceSeal, seal } from "./anchor.ts";
 export type { IssueEventArgs, IssueEventBody, RevokeEventArgs, RevokeEventBody } from "./credential-event.ts";
 export { issue, revoke } from "./credential-event.ts";
 export type { CredentialStatus, RegistryEventBody } from "./log.ts";

@@ -4,14 +4,8 @@ import { describe, test } from "node:test";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { signRaw } from "../../test_utils/signing.ts";
 import { decodePrimitive, decodeUtf8, keys, signatures } from "../cesr/main.ts";
-import {
-  encodeAttachments,
-  generateKeyPair,
-  type InceptEventBody,
-  KeyEvent,
-  type KeyEventMessage,
-  parse,
-} from "../main.ts";
+import * as KeyEvent from "../key-events/main.ts";
+import { encodeAttachments, generateKeyPair, type InceptEventBody, type KeyEventMessage, parse } from "../main.ts";
 import { MemoryStore } from "./memory-store.ts";
 import { Witness } from "./witness.ts";
 

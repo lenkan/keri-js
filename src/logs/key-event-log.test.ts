@@ -3,7 +3,7 @@ import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { decodePrimitive, encodePrimitive, indexedSignatures, signatures } from "../cesr/main.ts";
 import { createInteraction, KeyEventLog as LegacyKeyEventLog, incept as legacyIncept } from "../key-events/internal.ts";
-import { generateKeyPair } from "../keys/main.ts";
+import { generateKeyPair, indexSignatures } from "../keys/main.ts";
 import { createReceipt, incept, type KeyEventLog, type PendingEvent, propose } from "./main.ts";
 
 const [first, second, third] = [generateKeyPair(), generateKeyPair(), generateKeyPair()];
@@ -107,7 +107,7 @@ describe(basename(import.meta.url), () => {
     test("should throw on a forged receipt", () => {
       const inception = witnessedInception();
       const signature = forge(w1.sign(inception.raw).signature);
-      const forged = { ...createReceipt(inception, w1.sign(inception.raw)), witnessSignatures: [] };
+      const forged = createReceipt(inception, w1.sign(inception.raw));
 
       assert.throws(
         () => inception.addReceipt({ ...forged, couples: [{ publicKey: w1.publicKey, signature }] }),
@@ -127,10 +127,10 @@ describe(basename(import.meta.url), () => {
 
     test("should throw on a witness signature with the index of another witness", () => {
       const inception = witnessedInception();
-      const [signature] = createReceipt(inception, w1.sign(inception.raw)).witnessSignatures;
-      const { code, value } = decodePrimitive(indexedSignatures, signature);
-      const moved = encodePrimitive(indexedSignatures, { code, value, index: 1, ondex: 1 });
-      const receipt = { ...createReceipt(inception, w1.sign(inception.raw)), witnessSignatures: [moved] };
+      const [couple] = createReceipt(inception, w1.sign(inception.raw)).couples;
+      // The signature of w1, at the index of w2
+      const [moved] = indexSignatures([couple], [w2.publicKey, w1.publicKey]);
+      const receipt = { ...createReceipt(inception, w1.sign(inception.raw)), couples: [], witnessSignatures: [moved] };
 
       assert.throws(() => inception.addReceipt(receipt), /Invalid signature by witness/);
     });

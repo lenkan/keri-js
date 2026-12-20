@@ -4,16 +4,23 @@ Written 2026-12-20 at `3ee76d0`. Replaces `cesr-group-tables.md`.
 
 ## Status, 2026-12-20
 
-Steps 1 and 2 are done, and the controller sketch is agreed on. Step 3 has started: pending key events
-are in `src/logs/`, with programs 1-4 as tests in both versions (`src/logs/programs.test.ts`).
+Steps 1 and 2 are done, and the controller sketch is agreed on. Step 3 is done, and part of step 6 with
+it:
 
-- `src/logs/` is not on the package surface. `KeyEventLog`, `KeyState`, `InceptArgs` and `verify` are
-  taken by the old API, so it moves to the root when that is removed (step 6).
-- `Signer.sign` gives `{ publicKey, signature }`. The old API uses it too.
-- Until `verify` returns logs (step 5), the tests load a stream with `propose`, one event at a time.
-- Left in step 3: `exchange`, `reply` and `query` on a log, and moving the witness. The witness reaches
-  `keri` through `../main.ts`, so it can move only when `src/logs/` is exported, or if it is allowed to
-  import `../logs/main.ts` until then.
+- `src/logs/` has `incept`, `propose`, `createReceipt`, `PendingEvent`, `KeyEventLog`, and `exchange`,
+  `reply` and `query` on a log with `verifyMessage`. It is the package surface for key events.
+- `KeyEvent`, `RoutedEvent`, the old `KeyEventLog`, `KeyState`, `sign` and `nextKeyDigest` are off the
+  surface. They are still used inside: by `verify`, registries, the vector tests and the unit tests of
+  the witness. They are removed when steps 4 and 5 no longer need them.
+- `Signer.sign` gives `{ publicKey, signature }`. `digest` replaces `nextKeyDigest`.
+- `Registry.seal` and `Registry.attachSourceSeal` anchor registries and credentials until step 4.
+- The witness uses only `keri`, and no longer needs `indexSignatures`. It keeps its identifier in v1.
+- `test_consumer/` holds programs 1-4 in both versions, and the credential and witness examples.
+  Until `verify` returns logs (step 5), they load a stream with `propose`, one event at a time.
+- `createReceipt` gives a couple, not a signature indexed by the witnesses, since that is what KERIpy
+  sends and expects back.
+
+Next is step 4.
 
 `test:interop` needs a `.venv` with `requirements.txt`, see the README.
 

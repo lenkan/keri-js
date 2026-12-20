@@ -11,19 +11,11 @@ import {
   createInteraction,
   createRotation,
 } from "../src/key-events/internal.ts";
-import {
-  ed25519Signer,
-  encodeAttachments,
-  type KeriMessage,
-  KeyEvent,
-  KeyEventLog,
-  type KeyEventMessage,
-  type KeyState,
-  parse,
-  type Signer,
-  sign,
-  type Threshold,
-} from "../src/main.ts";
+import * as KeyEvent from "../src/key-events/main.ts";
+import { KeyEventLog, type KeyState } from "../src/key-events/main.ts";
+import { ed25519Signer, type Signer, type Threshold } from "../src/keys/main.ts";
+import { encodeAttachments, type KeriMessage, type KeyEventMessage, parse } from "../src/main.ts";
+import { sign } from "../src/signing/main.ts";
 import { streamDifference } from "../test_utils/stream-difference.ts";
 
 /** A seed and the one of its two derivable public keys that this log uses. */

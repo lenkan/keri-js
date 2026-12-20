@@ -16,8 +16,13 @@ Controller, verifier and mailbox-service implementations and the apps that compo
 
 `src/` is laid out as a strict DAG: `cesr` is bytes, `keys` and `events` are the KERI primitives
 above it, the four protocol submodules (`key-events`, `registries`, `credentials`, `routed-events`)
-own their own messages, `verification` is the only one allowed to see all four at once, and
+own their own messages, `verification` is the only one allowed to see all four at once, `logs` holds
+verified key event logs and the events pending on them, built on `key-events` and `routed-events`, and
 `witness` sits above the lot, reaching them through `../main.ts` the way a consumer would.
+
+The plan in `docs/plan/keri-api.md` is moving the public API to `logs`. The `KeyEvent` and
+`RoutedEvent` namespaces, the old `KeyEventLog` class and `sign` are no longer on the package surface,
+but are still used inside it until registries, credentials and `verify` have moved too.
 
 Each submodule has a `main.ts` that defines what it shows consumers. Some also have an `internal.ts`
 — what they show their siblings — so the four namespaces stay the size of their public list and an

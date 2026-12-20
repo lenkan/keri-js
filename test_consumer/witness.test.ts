@@ -1,84 +1,61 @@
 import assert from "node:assert";
 import { describe, test } from "node:test";
-import { encodeAttachments, generateKeyPair, KeyEvent, parse, sign } from "keri";
-import { decodePrimitive, signatures } from "keri/cesr";
+import { encodeAttachments, generateKeyPair, incept, type PendingEvent, parse } from "keri";
 import { MemoryStore, Witness } from "keri/witness";
 
+function createWitness(): Witness {
+  return new Witness({
+    privateKey: generateKeyPair().privateKey,
+    url: "http://localhost:5631",
+    store: new MemoryStore(),
+  });
+}
+
+function signedInception(witness: Witness): PendingEvent {
+  const current = generateKeyPair();
+  const next = generateKeyPair();
+  const inception = incept({ keys: [current.publicKey], next: [next.publicKeyDigest], witnesses: [witness.aid] });
+  return inception.addSignature(current.sign(inception.raw));
+}
+
+function requestReceipt(witness: Witness, event: PendingEvent): Promise<Response> {
+  return witness.fetch(
+    new Request("http://localhost:5631/receipts", {
+      method: "POST",
+      body: new TextDecoder().decode(event.raw),
+      headers: { "CESR-ATTACHMENT": encodeAttachments(event.message) },
+    }),
+  );
+}
+
 describe("keri/witness", () => {
-  test("receipts a key event over its own fetch handler", async () => {
-    const witness = new Witness({
-      privateKey: generateKeyPair().privateKey,
-      url: "http://localhost:5631",
-      store: new MemoryStore(),
-    });
+  test("receipts a key event over its own fetch handler, so that it can be committed", async () => {
+    const witness = createWitness();
+    const inception = signedInception(witness);
+    assert.deepEqual(inception.missing.receipts, [witness.aid]);
 
-    const current = generateKeyPair();
-    const next = generateKeyPair();
-    const icp = sign(
-      KeyEvent.incept({
-        signingKeys: [current.publicKey],
-        nextKeyDigests: [next.publicKeyDigest],
-        backers: [witness.aid],
-      }),
-      { signers: [current] },
-    );
-
-    const response = await witness.fetch(
-      new Request("http://localhost:5631/receipts", {
-        method: "POST",
-        body: new TextDecoder().decode(icp.raw),
-        headers: {
-          "CESR-ATTACHMENT": encodeAttachments(icp),
-        },
-      }),
-    );
-
+    const response = await requestReceipt(witness, inception);
     assert.strictEqual(response.status, 200);
 
     const [receipt] = await Array.fromAsync(parse(response.body ?? new Uint8Array()));
     assert.ok(receipt.kind === "receipt");
-    assert.strictEqual(receipt.body.d, icp.body.d);
 
-    const [couple] = receipt.couples;
-    assert.strictEqual(couple.publicKey, witness.aid);
-    assert.strictEqual(decodePrimitive(signatures, couple.signature).value.length, 64);
+    const log = inception.addReceipt(receipt).commit();
+    assert.deepEqual(log.state.witnesses, [witness.aid]);
   });
 
   test("serves the receipted identifier back as an OOBI", async () => {
-    const witness = new Witness({
-      privateKey: generateKeyPair().privateKey,
-      url: "http://localhost:5631",
-      store: new MemoryStore(),
-    });
+    const witness = createWitness();
+    const inception = signedInception(witness);
+    await requestReceipt(witness, inception);
 
-    const current = generateKeyPair();
-    const next = generateKeyPair();
-    const icp = sign(
-      KeyEvent.incept({
-        signingKeys: [current.publicKey],
-        nextKeyDigests: [next.publicKeyDigest],
-        backers: [witness.aid],
-      }),
-      { signers: [current] },
-    );
-
-    await witness.fetch(
-      new Request("http://localhost:5631/receipts", {
-        method: "POST",
-        body: new TextDecoder().decode(icp.raw),
-        headers: {
-          "CESR-ATTACHMENT": encodeAttachments(icp),
-        },
-      }),
-    );
-
-    const response = await witness.fetch(new Request(`http://localhost:5631/oobi/${icp.body.i}`));
+    const response = await witness.fetch(new Request(`http://localhost:5631/oobi/${inception.identifier}`));
     assert.strictEqual(response.status, 200);
-    assert.strictEqual(response.headers.get("Keri-Aid"), icp.body.i);
+    assert.strictEqual(response.headers.get("Keri-Aid"), inception.identifier);
 
     const [stored] = await Array.fromAsync(parse(response.body ?? new Uint8Array()));
     assert.ok(stored.kind === "key-event");
-    assert.strictEqual(stored.body.i, icp.body.i);
+    assert.strictEqual(stored.body.i, inception.identifier);
     assert.strictEqual(stored.witnessSignatures.length, 1);
   });
 });

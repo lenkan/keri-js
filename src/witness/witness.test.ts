@@ -3,18 +3,18 @@ import { basename } from "node:path";
 import { describe, mock, test } from "node:test";
 import { signRaw } from "../../test_utils/signing.ts";
 import { keyEventMessage } from "../events/main.ts";
+import * as KeyEvent from "../key-events/main.ts";
+import { KeyEventLog } from "../key-events/main.ts";
 import {
   generateKeyPair,
   type KeriMessage,
-  KeyEvent,
-  KeyEventLog,
   type KeyEventMessage,
   type ReceiptMessage,
-  RoutedEvent,
   type RoutedMessage,
-  sign,
   verifySignature,
 } from "../main.ts";
+import * as RoutedEvent from "../routed-events/main.ts";
+import { sign } from "../signing/main.ts";
 import { MemoryStore } from "./memory-store.ts";
 import type { Store } from "./store.ts";
 import { Witness } from "./witness.ts";

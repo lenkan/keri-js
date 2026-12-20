@@ -3,8 +3,9 @@ import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { decodeUtf8 } from "../src/cesr/main.ts";
-import { parse, RoutedEvent } from "../src/main.ts";
+import { parse } from "../src/main.ts";
 import { exchangeV2, queryV2, replyV2 } from "../src/routed-events/internal.ts";
+import * as RoutedEvent from "../src/routed-events/main.ts";
 
 interface Vector {
   // biome-ignore lint/suspicious/noExplicitAny: whatever KERIpy wrote

@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { SAID } from "../../test_utils/samples.ts";
-import { Credential, generateKeyPair, KeyEvent, KeyEventLog, Registry, RoutedEvent, sign } from "../main.ts";
+import * as Credential from "../credentials/main.ts";
+import * as KeyEvent from "../key-events/main.ts";
+import { KeyEventLog } from "../key-events/main.ts";
+import { generateKeyPair } from "../keys/main.ts";
+import * as Registry from "../registries/main.ts";
+import * as RoutedEvent from "../routed-events/main.ts";
+import { sign } from "./main.ts";
 
 describe(basename(import.meta.url), () => {
   function controller() {

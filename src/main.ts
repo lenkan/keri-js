@@ -1,19 +1,16 @@
 /**
  * The public surface.
  *
- * Message constructors are grouped by protocol into four namespaces. Each is an
- * ES module namespace, not a class — `KeyEvent.incept(...)` returns a
- * `KeyEventMessage`, so a class would promise an instance type it can never
- * produce.
+ * You hold verified logs, propose events, and add the evidence they need: signatures, receipts and
+ * anchors. An event that is not complete is a `PendingEvent`, and a `KeyEventLog` only has complete
+ * ones:
  *
- * Namespaces are nouns — the messages. Everything at the top level is a verb or
- * the state a verb acts on, so a pipeline reads without a prefix:
+ *     const inception = incept({ keys: [key.publicKey], next: [next.publicKeyDigest] });
+ *     const log = inception.addSignature(key.sign(inception.raw)).commit();
  *
- *     KeyEventLog.empty().append(sign(KeyEvent.incept({ … }), { signers }))
- *
- * Messages are plain values and are never modified: `sign` and the other verbs
- * return a new one. Reading and writing them is `parse`, `encode` and
- * `encodeAttachments`, so none of this needs `keri/cesr`.
+ * Messages are what goes in and out, and are read and written with `parse` and `encode`, so none of
+ * this needs `keri/cesr`. Registries and credentials are still made as messages, in the `Registry` and
+ * `Credential` namespaces.
  */
 
 export type {
@@ -28,7 +25,6 @@ export type {
   CredentialMessage,
   DipEventBody,
   DrtEventBody,
-  Endorsement,
   ExchangeEventBody,
   ExchangeInceptEventBody,
   InceptEventBody,
@@ -55,27 +51,31 @@ export type {
 } from "./events/main.ts";
 export { encode, encodeAttachments, parse, saidify } from "./events/main.ts";
 export type {
-  AppendOptions,
-  DelegatedInceptArgs,
-  DelegatedRotateArgs,
-  InceptArgs,
-  InteractArgs,
-  KeyState,
-  ReceiptArgs,
-  RotateArgs,
-} from "./key-events/main.ts";
-export * as KeyEvent from "./key-events/main.ts";
-export { KeyEventLog } from "./key-events/main.ts";
-export type {
   Ed25519SignerOptions,
   GenerateKeyPairOptions,
   KeyPair,
   Signature,
   Signer,
-  Threshold,
   VerifyResult,
 } from "./keys/main.ts";
-export { ed25519Signer, generateKeyPair, nextKeyDigest, verifySignature } from "./keys/main.ts";
+export { digest, ed25519Signer, generateKeyPair, verifySignature } from "./keys/main.ts";
+export type {
+  AddedSignature,
+  EventSeal,
+  ExchangeArgs,
+  InceptArgs,
+  KeyEventLog,
+  KeyState,
+  PendingEvent,
+  PendingMessage,
+  QueryArgs,
+  ReplyArgs,
+  RotateArgs,
+  Seal,
+  SignedMessage,
+  Threshold,
+} from "./logs/main.ts";
+export { createReceipt, incept, propose, verifyMessage } from "./logs/main.ts";
 export type {
   CredentialStatus,
   IssueEventArgs,
@@ -83,16 +83,6 @@ export type {
   RevokeEventArgs,
 } from "./registries/main.ts";
 export * as Registry from "./registries/main.ts";
-export type {
-  ExchangeEventArgs,
-  ExchangeVerification,
-  ExchangeVerificationFailure,
-  QueryEventArgs,
-  ReplyEventArgs,
-} from "./routed-events/main.ts";
-export * as RoutedEvent from "./routed-events/main.ts";
-export type { SignOptions } from "./signing/main.ts";
-export { sign } from "./signing/main.ts";
 export type {
   CheckStatus,
   CredentialCheck,

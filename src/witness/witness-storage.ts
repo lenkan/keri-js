@@ -194,16 +194,6 @@ export class WitnessStorage {
   }
 
   /**
-   * A witness signature lands at its own backer index, so a receipt from another
-   * witness adds a key rather than rewriting the event. This is the write that
-   * used to be a read-merge-write, and the reason two receipts arriving together
-   * could drop one of themselves.
-   */
-  async addWitnessSignature(aid: string, sn: string, digest: string, at: number, sig: string): Promise<void> {
-    await this.#store.put(`${eventPrefix(aid, sn, digest)}${Part.wig}:${index(at)}`, sig);
-  }
-
-  /**
    * The accepted chain, one event per sequence number.
    *
    * Two digests at the same sn means duplicity. Both are kept — that pair is the

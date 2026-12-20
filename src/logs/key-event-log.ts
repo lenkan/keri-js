@@ -25,6 +25,15 @@ import {
   verifySignature,
   verifySignatures,
 } from "../keys/main.ts";
+import {
+  createExchange,
+  createQuery,
+  createReply,
+  type ExchangeArgs,
+  type PendingMessage,
+  type QueryArgs,
+  type ReplyArgs,
+} from "./routed-message.ts";
 
 /** A count, or one weight per key, such as ["1/2", "1/2", "1/2"] */
 export type Threshold = number | string[];
@@ -92,6 +101,10 @@ export interface KeyEventLog {
   rotate(args: RotateArgs): PendingEvent;
   interact(args: { anchors: Seal[] }): PendingEvent;
 
+  exchange(args: ExchangeArgs): PendingMessage;
+  reply(args: ReplyArgs): PendingMessage;
+  query(args: QueryArgs): PendingMessage;
+
   /** Receipts that arrive after the commit. A receipt names its event. */
   addReceipt(...receipts: ReceiptMessage[]): KeyEventLog;
   /** Signatures that arrive after the commit, on a copy of an event that is in the log */
@@ -148,6 +161,30 @@ type Entries = readonly Entry[];
 
 // Logs and pending events are only made here, so one that is not in this map was not verified.
 const chains = new WeakMap<object, Entries>();
+
+/** Who speaks in a routed message, as the latest event of a log says */
+export interface Speaker {
+  readonly identifier: string;
+  readonly version: 1 | 2;
+  readonly keys: string[];
+  readonly threshold: Threshold;
+  /** The latest establishment event, which an endorsement names */
+  readonly establishment: { readonly s: string; readonly d: string };
+}
+
+export function speakerOf(log: KeyEventLog | PendingEvent): Speaker {
+  const entries = entriesOf(log);
+  const { state } = lastOf(entries);
+  const establishment = entries.findLast(({ body }) => body.t !== "ixn")?.body ?? lastOf(entries).body;
+
+  return {
+    identifier: state.identifier,
+    version: state.version,
+    keys: state.keys,
+    threshold: state.threshold,
+    establishment: { s: establishment.s, d: establishment.d },
+  };
+}
 
 function entriesOf(log: KeyEventLog | PendingEvent): Entries {
   const entries = chains.get(log);
@@ -210,10 +247,8 @@ export function createReceipt(event: PendingEvent, signature: AddedSignature): R
     throw new Error(`Invalid signature by ${signature.publicKey}: ${result.error}`);
   }
 
-  return receipt(entry.message, {
-    signatures: [{ publicKey: signature.publicKey, signature: encoded }],
-    backers: entry.state.witnesses,
-  });
+  // A couple, not a signature indexed by the witnesses, since that is what KERIpy sends and expects back.
+  return receipt(entry.message, { signatures: [{ publicKey: signature.publicKey, signature: encoded }] });
 }
 
 class Log implements KeyEventLog {
@@ -266,6 +301,18 @@ class Log implements KeyEventLog {
     const { state } = lastOf(entries);
     const message = createInteraction(state.version, legacyState(entries), { data: args.anchors.map(bodySeal) });
     return new Pending(follow(entries, message));
+  }
+
+  exchange(args: ExchangeArgs): PendingMessage {
+    return createExchange(speakerOf(this), args);
+  }
+
+  reply(args: ReplyArgs): PendingMessage {
+    return createReply(speakerOf(this), args);
+  }
+
+  query(args: QueryArgs): PendingMessage {
+    return createQuery(speakerOf(this), args);
   }
 
   addReceipt(...receipts: ReceiptMessage[]): KeyEventLog {
@@ -603,7 +650,7 @@ function missingOf(entry: Entry): PendingEvent["missing"] {
 }
 
 /** The members that have not signed, or none when the threshold is met */
-function unsigned(members: string[], threshold: Threshold, signatures: readonly string[]): string[] {
+export function unsigned(members: string[], threshold: Threshold, signatures: readonly string[]): string[] {
   const signed = new Set(signatures.map(indexOf));
   const { weights, required } = parseThreshold(toBody(threshold), members.length);
   const sum = members.reduce((total, _, index) => total + (signed.has(index) ? weights[index] : 0), 0);
@@ -611,7 +658,7 @@ function unsigned(members: string[], threshold: Threshold, signatures: readonly 
   return sum >= required ? [] : members.filter((_, index) => !signed.has(index));
 }
 
-function verifyIndexed(raw: Uint8Array, members: string[], signature: string, role: string): void {
+export function verifyIndexed(raw: Uint8Array, members: string[], signature: string, role: string): void {
   const index = indexOf(signature);
   if (index >= members.length) {
     throw new Error(`A signature is indexed ${index}, and there are ${members.length} of ${role}s`);
@@ -623,7 +670,7 @@ function verifyIndexed(raw: Uint8Array, members: string[], signature: string, ro
 }
 
 /** One signature for each index. A replayed stream would otherwise double them. */
-function addIndexed(signatures: readonly string[], signature: string): string[] {
+export function addIndexed(signatures: readonly string[], signature: string): string[] {
   const index = indexOf(signature);
   return signatures.some((existing) => indexOf(existing) === index) ? [...signatures] : [...signatures, signature];
 }
