@@ -5,6 +5,13 @@ import path from "node:path";
 import test, { describe } from "node:test";
 import { decodePrimitive, decodeUtf8, indexedSignatures } from "../src/cesr/main.ts";
 import {
+  createDelegatedInception,
+  createDelegatedRotation,
+  createInception,
+  createInteraction,
+  createRotation,
+} from "../src/key-events/internal.ts";
+import {
   ed25519Signer,
   encodeAttachments,
   type KeriMessage,
@@ -160,6 +167,7 @@ function receiptors(entry: Case, backers: string[], available: ReadonlyMap<strin
 
 function build(entry: Case, state: KeyState | null): KeyEventMessage {
   const sad = entry.sad as unknown as Establishment;
+  const version = entry.raw.startsWith('{"v":"KERI10') ? 1 : 2;
 
   const inception = {
     signingKeys: sad.k,
@@ -183,17 +191,17 @@ function build(entry: Case, state: KeyState | null): KeyEventMessage {
 
   switch (entry.sad.t) {
     case "icp":
-      return KeyEvent.incept(inception);
+      return createInception(version, inception);
     case "dip":
-      return KeyEvent.delegatedIncept({ ...inception, delegator: sad.di as string });
+      return createDelegatedInception(version, { ...inception, delegator: sad.di as string });
     case "ixn": {
       const data = (entry.sad as { a?: Record<string, unknown>[] }).a ?? [];
-      return KeyEvent.interact(state as KeyState, { data });
+      return createInteraction(version, state as KeyState, { data });
     }
     case "rot":
-      return KeyEvent.rotate(state as KeyState, rotation);
+      return createRotation(version, state as KeyState, rotation);
     case "drt":
-      return KeyEvent.delegatedRotate(state as KeyState, rotation);
+      return createDelegatedRotation(version, state as KeyState, rotation);
     default:
       throw new Error(`Unhandled event type ${entry.sad.t}`);
   }

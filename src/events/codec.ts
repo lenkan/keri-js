@@ -7,11 +7,32 @@ export function toHex(number: Primitive<bigint>): string {
   return number.value.toString(16);
 }
 
-export function fromHex(text: string): PrimitiveOf<typeof numbers> {
+/** The codes that KERIpy picks from, with the bytes they hold. */
+const NUMBER_CODES = [
+  ["M", 2],
+  ["R", 5],
+  ["N", 8],
+  ["S", 11],
+  ["T", 14],
+  ["U", 17],
+] as const;
+
+/** Version 1 always has the 16 byte form. Version 2 has the shortest one. */
+export function fromHex(text: string, major: 1 | 2): PrimitiveOf<typeof numbers> {
   if (!HEX.test(text)) {
     throw new Error(`Expected a hex number, got ${text}`);
   }
-  return { code: "0A", value: BigInt(`0x${text}`) };
+
+  const value = BigInt(`0x${text}`);
+  if (major === 1) {
+    return { code: "0A", value };
+  }
+
+  const shortest = NUMBER_CODES.find(([, bytes]) => value < 1n << BigInt(8 * bytes));
+  if (!shortest) {
+    throw new Error(`Number ${text} is too large`);
+  }
+  return { code: shortest[0], value };
 }
 
 const BASE64 = /^[A-Za-z0-9\-_]+$/;

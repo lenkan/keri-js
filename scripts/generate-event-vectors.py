@@ -2,11 +2,11 @@
 """Write one KERI interop vector file per key event log, into keri-<version>/."""
 
 import argparse
+import functools
+import importlib.metadata
 import json
 import random
 from pathlib import Path
-
-import keri
 
 # `keri.core.eventing` must be imported before `keri.db.basing` — importing basing first hits a
 # circular import between the two.
@@ -19,6 +19,38 @@ from keri.db import basing
 from keri.kering import Vrsn_1_0
 
 random.seed(0)
+
+# KERIpy 2 writes version 2 unless it is told otherwise, and its `messagize` has other arguments.
+KERIPY = importlib.metadata.version("keri")
+KERIPY_2 = KERIPY.startswith("2.")
+
+if KERIPY_2:
+    # Its default is a CESR body, which keri-js does not read.
+    delcept, deltate, incept, interact, receipt, rotate = (
+        functools.partial(create, kind="JSON")
+        for create in (delcept, deltate, incept, interact, receipt, rotate)
+    )
+
+
+def attach(serder, source=None, **signatures):
+    """The event with its attachments, on the version of the code tables that belongs to it."""
+    if not KERIPY_2:
+        # keripy attaches a delegation source seal outside messagize, which does not know about it
+        # (habbing.makeOwnEvent), so the pipelined group has to be closed by hand once it is on.
+        stream = messagize(serder=serder, pipelined=source is None, **signatures)
+        if source is None:
+            return stream
+        attachments = stream[len(serder.raw) :].decode("utf-8") + source_seal(source)
+        group = Counter(Codens.AttachmentGroup, count=len(attachments) // 4, gvrsn=Vrsn_1_0)
+        return serder.raw + (group.qb64 + attachments).encode("utf-8")
+
+    bonds = None
+    if source is not None:
+        from keri.core.coring import Number
+        from keri.core.structing import SealSource
+
+        bonds = [SealSource(s=Number(snh=source.ked["s"]), d=Diger(qb64=source.said))]
+    return messagize(serder=serder, bonds=bonds, gvrsn=serder.pvrsn, **signatures)
 
 
 def make_signer(transferable=True):
@@ -36,10 +68,15 @@ def key(signer):
     return {"seed": signer.raw.hex(), "public": signer.verfer.qb64}
 
 
-def key_state(stream, prefix):
+def key_state(events, prefix):
     with basing.openDB(name="generate-event-vectors", temp=True) as db:
         kevery = eventing.Kevery(db=db)
-        parsing.Parser(kvy=kevery).parse(ims=bytearray(stream.encode("utf-8")))
+        for event in events:
+            # KERIpy 2 does not find out from a body which version its attachments have.
+            legacy = event["sad"]["v"].startswith("KERI10")
+            version = {"version": Vrsn_1_0} if KERIPY_2 and legacy else {}
+            stream = event["raw"] + event["attachments"]
+            parsing.Parser(kvy=kevery, **version).parse(ims=bytearray(stream.encode("utf-8")))
         if prefix not in kevery.kevers:
             raise SystemExit(f"keripy did not settle {prefix}: it settled {sorted(kevery.kevers)}")
         state = kevery.kevers[prefix].state()._asdict()
@@ -68,7 +105,7 @@ class Log:
     delivers them. `state` is then the delegate's — `settles` names which.
     """
 
-    def __init__(self, name, controllers, backers=(), version="1.0", settles=None):
+    def __init__(self, name, controllers, backers=(), version="2.0" if KERIPY_2 else "1.0", settles=None):
         self.name = name
         self.version = version
         self.controllers = controllers
@@ -81,20 +118,7 @@ class Log:
         sigers = [signers[index].sign(serder.raw, index) for index in indices]
         wigers = [witness.sign(serder.raw, index) for index, witness in enumerate(witnesses)]
 
-        # keripy attaches a delegation source seal outside messagize, which does not know about it
-        # (habbing.makeOwnEvent), so the pipelined group has to be closed by hand once it is on.
-        pipelined = source is None
-        # Sliced as bytes before decoding: `len(serder.raw)` counts bytes, and the first non-ASCII
-        # field would otherwise cut the body short and spill it into the attachment.
-        stream = messagize(serder=serder, sigers=sigers, wigers=wigers, pipelined=pipelined)
-        attachments = stream[len(serder.raw) :].decode("utf-8")
-
-        if source is not None:
-            attachments += source_seal(source)
-            group = Counter(Codens.AttachmentGroup, count=len(attachments) // 4, gvrsn=Vrsn_1_0)
-            attachments = group.qb64 + attachments
-
-        self.record(name, serder, attachments)
+        self.record(name, serder, attach(serder, source, sigers=sigers, wigers=wigers))
 
     def receipt(self, name, event, backers, indices=(), receiptors=()):
         """A receipt travels as its own message, signed over the event it receipts, not over itself."""
@@ -103,10 +127,12 @@ class Log:
         wigers = [backers[index].sign(event.raw, index) for index in indices]
         cigars = [receiptor.sign(event.raw) for receiptor in receiptors]
 
-        stream = messagize(serder=serder, wigers=wigers, cigars=cigars, pipelined=True)
-        self.record(name, serder, stream[len(serder.raw) :].decode("utf-8"))
+        self.record(name, serder, attach(serder, wigers=wigers, cigars=cigars))
 
-    def record(self, name, serder, attachments):
+    def record(self, name, serder, stream):
+        # Sliced as bytes before decoding: `len(serder.raw)` counts bytes, and the first non-ASCII
+        # field would otherwise cut the body short and spill it into the attachment.
+        attachments = stream[len(serder.raw) :].decode("utf-8")
         self.events.append(
             {
                 "name": name,
@@ -117,17 +143,16 @@ class Log:
         )
 
     def dump(self):
-        stream = "".join(event["raw"] + event["attachments"] for event in self.events)
         settles = self.settles or self.events[0]["sad"]["i"]
 
         return {
-            "keripy": keri.__version__,
+            "keripy": KERIPY,
             "name": self.name,
             "version": self.version,
             "controllers": [key(signer) for signer in self.controllers],
             "backers": [key(signer) for signer in self.backers],
             "events": self.events,
-            "state": key_state(stream, settles),
+            "state": key_state(self.events, settles),
         }
 
 
@@ -346,6 +371,37 @@ def receipts():
     return log
 
 
+def upgraded():
+    """A log that begins in version 1 and goes on in version 2, as KERIpy 2 does with older logs."""
+    current, next_, after = make_signer(), make_signer(), make_signer()
+    log = Log("upgraded", [current, next_, after], version="1.0 to 2.0")
+
+    inception = incept(
+        keys=[current.verfer.qb64],
+        ndigs=[commitment(next_)],
+        code=MtrDex.Blake3_256,
+        version=Vrsn_1_0,
+    )
+    log.append("icp", inception, [current])
+
+    interaction = interact(pre=inception.pre, dig=inception.said, sn=1, version=Vrsn_1_0)
+    log.append("ixn-v1", interaction, [current])
+
+    rotation = rotate(
+        pre=inception.pre,
+        keys=[next_.verfer.qb64],
+        dig=interaction.said,
+        sn=2,
+        ndigs=[commitment(after)],
+    )
+    log.append("rot-v2", rotation, [next_])
+
+    interaction = interact(pre=inception.pre, dig=rotation.said, sn=3)
+    log.append("ixn-v2", interaction, [next_])
+
+    return log
+
+
 logs = [
     single(),
     multisig("multisig", "2"),
@@ -355,11 +411,12 @@ logs = [
     delegated(),
     config_traits(),
     receipts(),
+    *([upgraded()] if KERIPY_2 else []),
 ]
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("directory", type=Path, help="where the keri-<version> directory is written")
-target = parser.parse_args().directory / f"keri-{keri.__version__}"
+target = parser.parse_args().directory / f"keri-{KERIPY}"
 
 # The directory is owned by this script, so a renamed log leaves no stale file behind for the
 # tests to pick up.
