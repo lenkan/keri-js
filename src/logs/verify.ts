@@ -13,7 +13,16 @@ import {
 } from "../events/main.ts";
 import { isKelEventType } from "../key-events/main.ts";
 import { isTelEventType } from "../registries/main.ts";
-import { isLog, isPending, type KeyEventLog, type PendingEvent, propose, settle } from "./key-event-log.ts";
+import {
+  before,
+  isLog,
+  isPending,
+  type KeyEventLog,
+  type PendingEvent,
+  propose,
+  settle,
+  standingOf,
+} from "./key-event-log.ts";
 import { type SignedMessage, verifyMessage } from "./routed-message.ts";
 import {
   edgesOf,
@@ -49,7 +58,8 @@ export type VerifyInput = ParseInput | Encodable | Verification;
 const results = new WeakSet<Verification>();
 
 /**
- * Where two items disagree, the first one wins, so put what is known before what is received.
+ * Where two items disagree, the first one wins, so put what is known before what is received. A pending event
+ * gives way to one that has come further: a complete one, or a signed one when it is not signed.
  *
  * Logs and earlier results are verified already, so they are not verified again. A log that did not change
  * is the same object in the result.
@@ -376,28 +386,34 @@ class Run {
   }
 }
 
+/** First seen holds a sequence number only against an event that has come less far. */
 function next(current: KeyEventLog | PendingEvent | null, event: KeyEventMessage): KeyEventLog | PendingEvent {
   const { d } = bodyOf(event);
   const sequence = sequenceOf(event);
   const existing = current && sequence <= current.state.sequence ? current.messages[sequence] : undefined;
 
-  if (current && existing) {
-    if (bodyOf(existing).d !== d) {
-      throw new Error(`Event ${d} disagrees with ${bodyOf(existing).d}, which came first`);
-    }
+  if (!current || !existing) {
+    return propose(event, current);
+  }
+  if (bodyOf(existing).d === d) {
     return current.merge(event);
   }
 
-  return propose(event, current);
+  const candidate = propose(event, before(current, sequence));
+  if (standingOf(candidate, sequence) > standingOf(current, sequence)) {
+    return candidate;
+  }
+  throw new Error(`Event ${d} disagrees with ${bodyOf(existing).d}, which came first`);
 }
 
-/** Grows with every event, signature, receipt and anchor, which are never taken away */
-function evidenceOf(log: KeyEventLog | PendingEvent): number {
-  return log.messages.reduce(
-    (sum, message) =>
-      sum + 1 + message.signatures.length + message.witnessSignatures.length + message.sourceSeals.length,
-    0,
-  );
+/** Changes with every event, signature, receipt and anchor, and when a pending event is replaced */
+function evidenceOf(log: KeyEventLog | PendingEvent): string {
+  return log.messages
+    .map(
+      (message) =>
+        `${bodyOf(message).d}:${message.signatures.length}:${message.witnessSignatures.length}:${message.sourceSeals.length}`,
+    )
+    .join(",");
 }
 
 /** Who a routed message says it is from. KERIpy leaves the sender out of a v1 reply, and the signer says it. */

@@ -251,6 +251,21 @@ export function isPending(value: object): value is PendingEvent {
   return value instanceof Pending;
 }
 
+/** The log before the event at `sequence`, or null when that is its inception */
+export function before(log: KeyEventLog | PendingEvent, sequence: number): PendingEvent | null {
+  const entries = entriesOf(log).slice(0, sequence);
+  return entries.length > 0 ? new Pending(entries) : null;
+}
+
+/** How far the event at `sequence` has come: 2 when it is complete, 1 when it is signed, 0 when it is not */
+export function standingOf(log: KeyEventLog | PendingEvent, sequence: number): number {
+  const entry = entriesOf(log)[sequence];
+  if (isComplete(entry)) {
+    return 2;
+  }
+  return missingOf(entry).signatures.length === 0 ? 1 : 0;
+}
+
 /** The part of `event` that is complete as a log, and what is still pending after it */
 export function settle(event: PendingEvent): { log: KeyEventLog | null; pending: PendingEvent | null } {
   const entries = entriesOf(event);

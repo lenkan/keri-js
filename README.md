@@ -254,7 +254,9 @@ known = result;
 ```
 
 Where two inputs disagree, the first one wins, so put what you know before what you receive. That is
-also why a holder cannot hide a revocation that you already know of. Logs and earlier results are
+also why a holder cannot hide a revocation that you already know of. A pending event holds its place
+only against one that has come less far: a complete event replaces it, and so does a signed one when
+it is not signed itself, so an event nobody signed cannot block the real one. Logs and earlier results are
 verified already, and a log that did not change is the same object in the result, so you can tell
 what to store. `verify` throws only on input that is not a stream, a message or something from keri.
 

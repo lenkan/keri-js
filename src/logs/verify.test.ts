@@ -157,6 +157,53 @@ describe(basename(import.meta.url), () => {
       assert.equal(result.logs.get(log.identifier), one);
     });
 
+    test("should replace a pending event that is not signed with one that is", async () => {
+      const log = createLog();
+      const unsigned = log.interact({ anchors: [{ digest: SCHEMA }] });
+      const signed = anchor(log, { digest: log.state.digest });
+      const earlier = await verify([log, encode([unsigned.message])]);
+
+      const result = await verify([earlier, encode([signed.messages[1]])]);
+
+      assert.deepEqual(result.problems, []);
+      assert.equal(result.logs.get(log.identifier)?.state.digest, signed.state.digest);
+      assert.equal(result.pending.size, 0);
+    });
+
+    test("should replace an unsigned event that comes first in the same stream", async () => {
+      const log = createLog();
+      const unsigned = log.interact({ anchors: [{ digest: SCHEMA }] });
+      const signed = anchor(log, { digest: log.state.digest });
+
+      const result = await verify([log, encode([unsigned.message, signed.messages[1]])]);
+
+      assert.deepEqual(result.problems, []);
+      assert.equal(result.logs.get(log.identifier)?.state.digest, signed.state.digest);
+    });
+
+    test("should replace a pending event that lacks receipts with one that is complete", async () => {
+      const log = receipted(witnessed()).commit();
+      const one = log.interact({ anchors: [{ digest: SCHEMA }] });
+      const other = log.interact({ anchors: [] });
+      const earlier = await verify([log, encode([one.addSignature(first.sign(one.raw))])]);
+
+      const result = await verify([earlier, encode([receipted(other.addSignature(first.sign(other.raw)))])]);
+
+      assert.deepEqual(result.problems, []);
+      assert.equal(result.logs.get(log.identifier)?.state.digest, other.state.digest);
+    });
+
+    test("should keep a pending event that is signed against one that is not", async () => {
+      const log = receipted(witnessed()).commit();
+      const one = log.interact({ anchors: [{ digest: SCHEMA }] });
+      const other = log.interact({ anchors: [] });
+
+      const result = await verify([log, encode([one.addSignature(first.sign(one.raw)), other.message])]);
+
+      assert.match(result.problems[0], /disagrees with/);
+      assert.equal(result.pending.get(log.identifier)?.seal.digest, one.seal.digest);
+    });
+
     test("should report a forged signature, and give no log", async () => {
       const [inception] = createLog().messages;
 

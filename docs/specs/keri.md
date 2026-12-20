@@ -233,7 +233,7 @@ Resulting state shape (`KeyState`):
 
 ## 7. Duplicity
 
-Duplicity = two distinct events sharing `(i, s)`. Witnesses follow a **first-seen** policy: receipt the first verified event at a sequence number, ignore later conflicting versions. The basis of KAWA — see [`../kawa.md`](../kawa.md).
+Duplicity = two distinct events sharing `(i, s)`. Witnesses follow a **first-seen** policy: receipt the first verified event at a sequence number, ignore later conflicting versions. First seen holds only for an event that is accepted. `verify` keeps one pending event per sequence number and replaces it with one that has come further (complete over signed over unsigned), where KERIpy keeps every candidate in its escrows; both accept the first that is complete. The basis of KAWA — see [`../kawa.md`](../kawa.md).
 
 A controller proven duplicitous is permanently distrusted: any verifier observing two valid-but-conflicting events at the same `(i, s)` MUST refuse the AID.
 
