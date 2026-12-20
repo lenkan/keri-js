@@ -177,6 +177,7 @@ export class VersionString {
     protocol: "KERI",
     major: 2,
     minor: 0,
+    genus: { major: 2, minor: 0 },
     kind: "JSON",
     legacy: false,
   }).text;
@@ -191,8 +192,9 @@ export class VersionString {
 
   static readonly ACDC: string = new VersionString({
     protocol: "ACDC",
-    major: 1,
+    major: 2,
     minor: 0,
+    genus: { major: 2, minor: 0 },
     kind: "JSON",
     legacy: false,
   }).text;
