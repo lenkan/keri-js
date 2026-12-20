@@ -3,28 +3,74 @@ import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { decodeUtf8 } from "../src/cesr/main.ts";
-import { parse } from "../src/main.ts";
-// The sender of these has no seeds, so they are made with the constructors that the logs use.
-import { exchange, exchangeV2, query, queryV2, reply, replyV2 } from "../src/routed-events/main.ts";
+import {
+  digest,
+  ed25519Signer,
+  encodeAttachments,
+  incept,
+  type KeriMessage,
+  type KeyEventLog,
+  type PendingMessage,
+  parse,
+} from "../src/main.ts";
 
 interface Vector {
   // biome-ignore lint/suspicious/noExplicitAny: whatever KERIpy wrote
   sad: any;
   raw: string;
+  attachments: string;
 }
 
-function load(keripy: string): Record<"qry" | "rpy" | "exn", Vector> {
+interface Vectors {
+  sender: { seed: string; next: string };
+  icp: Vector;
+  qry: Vector;
+  rpy: Vector;
+  exn: Vector;
+}
+
+function load(keripy: string): Vectors {
   return JSON.parse(readFileSync(new URL(`../fixtures/routed-events/keri-${keripy}.json`, import.meta.url), "utf8"));
 }
 
-async function kindOf({ raw }: Vector): Promise<string> {
-  const [message] = await Array.fromAsync(parse(raw));
+function signer(seed: string) {
+  return ed25519Signer(Uint8Array.fromHex(seed));
+}
+
+/** The log of the sender, made from its seeds */
+function sender(vectors: Vectors, version: 1 | 2): KeyEventLog {
+  const key = signer(vectors.sender.seed);
+  const inception = incept({
+    version,
+    keys: [key.publicKey],
+    next: [digest(signer(vectors.sender.next).publicKey)],
+  });
+  return inception.addSignature(key.sign(inception.raw)).commit();
+}
+
+function signed(vectors: Vectors, pending: PendingMessage): KeriMessage {
+  const [message] = pending.addSignature(signer(vectors.sender.seed).sign(pending.raw)).commit().messages;
+  return message;
+}
+
+function written(message: KeriMessage): Vector {
+  return { sad: message.body, raw: decodeUtf8(message.raw), attachments: encodeAttachments(message) };
+}
+
+function timestamp(vector: Vector): Date {
+  return new Date(vector.sad.dt);
+}
+
+async function kindOf({ raw, attachments }: Vector): Promise<string> {
+  const [message] = await Array.fromAsync(parse(raw + attachments));
   return message.kind;
 }
 
 describe(basename(import.meta.url), () => {
   describe("keripy 1.3.6", () => {
-    const { qry, rpy, exn } = load("1.3.6");
+    const vectors = load("1.3.6");
+    const { icp, qry, rpy, exn } = vectors;
+    const log = sender(vectors, 1);
 
     test("reads the messages", async () => {
       assert.equal(await kindOf(qry), "routed");
@@ -32,33 +78,31 @@ describe(basename(import.meta.url), () => {
       assert.equal(await kindOf(exn), "routed");
     });
 
+    test("writes the inception of the sender", () => {
+      assert.deepEqual(written(log.messages[0]), icp);
+    });
+
     test("writes the query", () => {
-      const { dt, r, rr, q } = qry.sad;
-      assert.equal(decodeUtf8(query({ dt, r, rr, q }).raw), qry.raw);
+      const { r, q } = qry.sad;
+      assert.deepEqual(written(signed(vectors, log.query({ route: r, query: q, timestamp: timestamp(qry) }))), qry);
     });
 
     test("writes the reply", () => {
-      const { dt, r, a } = rpy.sad;
-      assert.equal(decodeUtf8(reply({ dt, r, a }).raw), rpy.raw);
+      const { r, a } = rpy.sad;
+      assert.deepEqual(written(signed(vectors, log.reply({ route: r, data: a, timestamp: timestamp(rpy) }))), rpy);
     });
 
     test("writes the exchange", () => {
-      const { i, rp, p, dt, r, q, a } = exn.sad;
-      const message = exchange({
-        sender: i,
-        recipient: rp,
-        p,
-        timestamp: dt,
-        route: r,
-        query: q,
-        anchor: a,
-      });
-      assert.equal(decodeUtf8(message.raw), exn.raw);
+      const { rp, p, r, q, a } = exn.sad;
+      const pending = log.exchange({ route: r, recipient: rp, prior: p, query: q, data: a, timestamp: timestamp(exn) });
+      assert.deepEqual(written(signed(vectors, pending)), exn);
     });
   });
 
   describe("keripy 2.1.0.dev3", () => {
-    const { qry, rpy, exn } = load("2.1.0.dev3");
+    const vectors = load("2.1.0.dev3");
+    const { icp, qry, rpy, exn } = vectors;
+    const log = sender(vectors, 2);
 
     test("reads the messages", async () => {
       assert.equal(await kindOf(qry), "routed");
@@ -66,29 +110,24 @@ describe(basename(import.meta.url), () => {
       assert.equal(await kindOf(exn), "routed");
     });
 
+    test("writes the inception of the sender", () => {
+      assert.deepEqual(written(log.messages[0]), icp);
+    });
+
     test("writes the query", () => {
-      const { i, dt, r, rr, q } = qry.sad;
-      assert.equal(decodeUtf8(queryV2(i, { dt, r, rr, q }).raw), qry.raw);
+      const { r, q } = qry.sad;
+      assert.deepEqual(written(signed(vectors, log.query({ route: r, query: q, timestamp: timestamp(qry) }))), qry);
     });
 
     test("writes the reply", () => {
-      const { i, dt, r, a } = rpy.sad;
-      assert.equal(decodeUtf8(replyV2(i, { dt, r, a }).raw), rpy.raw);
+      const { r, a } = rpy.sad;
+      assert.deepEqual(written(signed(vectors, log.reply({ route: r, data: a, timestamp: timestamp(rpy) }))), rpy);
     });
 
     test("writes the exchange", () => {
-      const { i, ri, x, p, dt, r, q, a } = exn.sad;
-      const message = exchangeV2({
-        sender: i,
-        recipient: ri,
-        exchange: x,
-        p,
-        timestamp: dt,
-        route: r,
-        query: q,
-        anchor: a,
-      });
-      assert.equal(decodeUtf8(message.raw), exn.raw);
+      const { ri, p, r, q, a } = exn.sad;
+      const pending = log.exchange({ route: r, recipient: ri, prior: p, query: q, data: a, timestamp: timestamp(exn) });
+      assert.deepEqual(written(signed(vectors, pending)), exn);
     });
   });
 });

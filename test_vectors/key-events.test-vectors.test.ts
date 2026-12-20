@@ -183,8 +183,12 @@ function build(entry: Case, current: KeyEventLog | null): PendingEvent {
   const sad = entry.sad as unknown as Establishment & { a?: Record<string, unknown>[] };
   const version = entry.raw.startsWith('{"v":"KERI10') ? 1 : 2;
 
-  if (sad.c && sad.c.length > 0) {
-    throw new Unwritable("the API has no configuration traits");
+  const traits = sad.c ?? [];
+  if (traits.some((trait) => trait !== "EO" && trait !== "DND")) {
+    throw new Unwritable("the API has no other traits than EO and DND");
+  }
+  if (traits.length > 0 && entry.sad.t !== "icp" && entry.sad.t !== "dip") {
+    throw new Unwritable("the API takes traits only at inception");
   }
   if (current && current.state.version !== version) {
     throw new Unwritable("the API does not change the version of a log");
@@ -201,6 +205,8 @@ function build(entry: Case, current: KeyEventLog | null): PendingEvent {
         witnesses: sad.b,
         witnessThreshold: Number.parseInt(sad.bt, 16),
         delegator: sad.di,
+        establishmentOnly: traits.includes("EO"),
+        doNotDelegate: traits.includes("DND"),
       });
     case "ixn":
       assert.ok(current, `${entry.name} has no log to follow`);
@@ -217,7 +223,7 @@ function build(entry: Case, current: KeyEventLog | null): PendingEvent {
   }
 }
 
-/** `vn`, `f`, `c` and `et` have no keri-js counterpart; `ee.br`/`ee.ba` are folded into `witnesses`. */
+/** `vn`, `f` and `et` have no keri-js counterpart; `ee.br`/`ee.ba` are folded into `witnesses`. */
 function expectedState(state: KeyStateRecord, version: 1 | 2): KeyState {
   return {
     identifier: state.i,
@@ -230,6 +236,8 @@ function expectedState(state: KeyStateRecord, version: 1 | 2): KeyState {
     witnesses: state.b,
     witnessThreshold: Number.parseInt(state.bt, 16),
     delegator: state.di || null,
+    establishmentOnly: state.c.includes("EO"),
+    doNotDelegate: state.c.includes("DND"),
   };
 }
 

@@ -9,9 +9,12 @@ Steps 1-6 are done. Next is the review below, then step 7.
 - The old API is gone: `KeyEvent`, `KeyEventLog.append`, `sign`, `RoutedEvent.verify`, the old
   registry log and `src/signing/`. The protocol submodules only make messages, and `src/logs/` is the
   only thing that decides what they mean.
-- The vector tests rebuild KERIpy's logs with the public API. 13 cases are skipped because the API
-  cannot write them on purpose; the reason is in each skip, and gaps 1-4 below list them.
+- The vector tests rebuild KERIpy's logs with the public API. 11 cases are skipped because the API
+  cannot write them on purpose; the reason is in each skip, and gaps 2-4 below list them.
 - A v1 log can move to v2 in a rotation, as KERIpy's logs do. It is read, not written.
+- The routed-event vectors are signed by a sender made from a seed, and rebuilt with `log.query`,
+  `log.reply` and `log.exchange`, signatures included. That found two differences from KERIpy, now
+  fixed: a query names no establishment event, and a v1 exchange has no attachment group.
 - `createRegistry` takes a `nonce`, since a registry's identifier is made from it.
 - A receipt couple from someone who is not a witness is ignored, not an error. KERIpy sends them.
 - `keri/witness` uses `keri` as a consumer would, except `formatDate` from `src/events/`.
@@ -28,14 +31,15 @@ keys, receipts and anchor an event needs, received data goes through `verify` or
 
 **Gaps that KERIpy writes and `keri` cannot.** Each is a vector test that is skipped.
 
-1. Config traits. `InceptArgs` has no `traits`, and `EO` and `DND` are not enforced when read.
+1. ~~Config traits.~~ Done: `establishmentOnly` and `doNotDelegate` on `incept` and `KeyState`, and
+   both are enforced. Other traits, and traits in a v2 rotation, are not.
 2. An `ixn` that anchors data that is not a seal.
 3. A receipt with indexed witness signatures, or with more than one couple. `createReceipt` makes one
    couple; a witness only ever needs that.
 4. A timestamp in microseconds. A `Date` has milliseconds, so KERIpy's `iss` and ACDC bytes cannot be
    rebuilt. Only matters for tests.
 
-Suggestion: add 1, as `traits: { establishmentOnly?, doNotDelegate? }`, and enforce both. Leave 2-4.
+Leave 2-4.
 
 **Where the code and `keri.d.ts` disagree.** One of them changes before the release.
 

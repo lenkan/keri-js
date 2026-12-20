@@ -25,6 +25,11 @@ function witnessedInception(): PendingEvent {
   return inception.addSignature(first.sign(inception.raw));
 }
 
+function establishmentOnly(): KeyEventLog {
+  const inception = incept({ keys: [first.publicKey], next: [second.publicKeyDigest], establishmentOnly: true });
+  return inception.addSignature(first.sign(inception.raw)).commit();
+}
+
 function forge(signature: string): string {
   const { code, value } = decodePrimitive(signatures, signature);
   return encodePrimitive(signatures, { code, value: value.map((byte, index) => (index === 0 ? byte ^ 1 : byte)) });
@@ -54,6 +59,31 @@ describe(basename(import.meta.url), () => {
       const inception = incept({ keys: [key.publicKey], next: [] });
 
       assert.equal(inception.identifier, key.publicKey);
+    });
+
+    test("should write the traits", () => {
+      const inception = incept({
+        keys: [first.publicKey],
+        next: [second.publicKeyDigest],
+        establishmentOnly: true,
+        doNotDelegate: true,
+      });
+
+      const { body } = inception.message;
+      assert.ok(body.t === "icp");
+      assert.deepEqual(body.c, ["EO", "DND"]);
+      assert.equal(inception.state.establishmentOnly, true);
+      assert.equal(inception.state.doNotDelegate, true);
+    });
+
+    test("should write no traits when none are asked for", () => {
+      const inception = incept({ keys: [first.publicKey], next: [second.publicKeyDigest] });
+
+      const { body } = inception.message;
+      assert.ok(body.t === "icp");
+      assert.deepEqual(body.c, []);
+      assert.equal(inception.state.establishmentOnly, false);
+      assert.equal(inception.state.doNotDelegate, false);
     });
 
     test("should be missing the signature until it is added", () => {
@@ -229,6 +259,13 @@ describe(basename(import.meta.url), () => {
       assert.throws(() => propose(interaction, alice), /The log is in version 2/);
     });
 
+    test("should throw on an interaction in a log that is establishment only", () => {
+      const log = establishmentOnly();
+      const prior = { identifier: log.identifier, sequence: 0, digest: log.messages[0].body.d, backers: [] };
+
+      assert.throws(() => propose(createInteraction(1, prior, []), log), /establishment only/);
+    });
+
     test("should throw on a rotation to a key that was not committed to", () => {
       const alice = signedInception().commit();
 
@@ -312,7 +349,27 @@ describe(basename(import.meta.url), () => {
     });
   });
 
+  describe("interact", () => {
+    test("should throw on a log that is establishment only", () => {
+      assert.throws(() => establishmentOnly().interact({ anchors: [] }), /establishment only/);
+    });
+  });
+
   describe("addAnchor", () => {
+    test("should throw when the delegator does not delegate", () => {
+      const delegator = incept({ keys: [first.publicKey], next: [second.publicKeyDigest], doNotDelegate: true });
+      const company = delegator.addSignature(first.sign(delegator.raw)).commit();
+      const inception = incept({
+        keys: [second.publicKey],
+        next: [third.publicKeyDigest],
+        delegator: company.identifier,
+      });
+      const anchoring = company.interact({ anchors: [inception.seal] });
+      const anchored = anchoring.addSignature(first.sign(anchoring.raw)).commit();
+
+      assert.throws(() => inception.addAnchor(anchored), /does not delegate/);
+    });
+
     test("should throw when the delegator has not anchored the event", () => {
       const company = signedInception().commit();
       const inception = incept({

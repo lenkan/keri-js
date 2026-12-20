@@ -225,6 +225,22 @@ describe(basename(import.meta.url), () => {
       assert.deepEqual(result.problems, []);
       assert.equal(result.pending.get(delegate.identifier)?.missing.anchor, delegator.identifier);
     });
+
+    test("should report a delegated log whose delegator does not delegate", async () => {
+      const inception = incept({
+        keys: [first.publicKey],
+        next: [second.publicKeyDigest],
+        doNotDelegate: true,
+      });
+      const company = sign(inception);
+      const dip = incept({ keys: [second.publicKey], next: [third.publicKeyDigest], delegator: company.identifier });
+      const delegate = dip.addSignature(second.sign(dip.raw));
+
+      const result = await verify([encode([anchor(company, delegate.seal), delegate])]);
+
+      assert.deepEqual(result.problems, [`Identifier ${delegate.identifier}: ${company.identifier} does not delegate`]);
+      assert.equal(result.logs.has(delegate.identifier), false);
+    });
   });
 
   describe("registries and issuances", () => {

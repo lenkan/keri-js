@@ -267,7 +267,9 @@ class Run {
     const delegator = current?.state.delegator;
     if (current && isPending(current) && !current.complete && delegator) {
       const log = this.#loadLog(delegator);
-      if (log) {
+      if (log?.state.doNotDelegate) {
+        this.#problems.push(`Identifier ${identifier}: ${delegator} does not delegate`);
+      } else if (log) {
         try {
           current = current.addAnchor(log);
         } catch {

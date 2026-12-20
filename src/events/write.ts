@@ -171,7 +171,10 @@ function wrap(groups: Out[], major: 1 | 2): Out[] {
 /** For a `CESR-ATTACHMENT` header, or to follow the body in a stream. */
 export function encodeAttachments(message: KeriMessage): string {
   const major = majorOf(message);
-  return decodeUtf8(encoders[major].encode(wrap(groupsOf(message, major), major) as never));
+  const groups = groupsOf(message, major);
+  // KERIpy 1.x does not group the attachments of an exchange.
+  const exchange = major === 1 && message.kind === "routed" && message.body.t === "exn";
+  return decodeUtf8(encoders[major].encode((exchange ? groups : wrap(groups, major)) as never));
 }
 
 /** A message, or anything that has messages, such as a log */

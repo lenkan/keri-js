@@ -49,6 +49,10 @@ export interface InceptArgs {
   witnesses?: string[];
   witnessThreshold?: number;
   delegator?: string;
+  /** No interaction events, only rotations */
+  establishmentOnly?: boolean;
+  /** It may not delegate */
+  doNotDelegate?: boolean;
 }
 
 export interface RotateArgs {
@@ -73,6 +77,8 @@ export interface KeyState {
   witnesses: string[];
   witnessThreshold: number;
   delegator: string | null;
+  establishmentOnly: boolean;
+  doNotDelegate: boolean;
 }
 
 export function incept(args: InceptArgs): PendingEvent;

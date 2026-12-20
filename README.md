@@ -124,6 +124,9 @@ const team = signed.addAnchor(approved).commit();
 
 The log knows that it is delegated, so its rotations need an anchor too.
 
+`incept` takes KERI's two configuration traits as `establishmentOnly`, for a log without interaction
+events, and `doNotDelegate`, for an identifier that may not delegate. Both are enforced.
+
 ### Replies, exchanges and queries
 
 ```ts

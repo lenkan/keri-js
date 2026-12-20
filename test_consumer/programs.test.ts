@@ -60,6 +60,8 @@ describe("programs", () => {
         witnesses: [],
         witnessThreshold: 0,
         delegator: null,
+        establishmentOnly: false,
+        doNotDelegate: false,
       });
     });
 

@@ -58,6 +58,10 @@ export interface InceptArgs {
   witnesses?: string[];
   witnessThreshold?: number;
   delegator?: string;
+  /** No interaction events, only rotations */
+  establishmentOnly?: boolean;
+  /** It may not delegate */
+  doNotDelegate?: boolean;
 }
 
 export interface RotateArgs {
@@ -82,6 +86,8 @@ export interface KeyState {
   witnesses: string[];
   witnessThreshold: number;
   delegator: string | null;
+  establishmentOnly: boolean;
+  doNotDelegate: boolean;
 }
 
 /** A signature over `raw`. The plain bytes that WebCrypto or a KMS gives are encoded by the algorithm of the key. */
@@ -210,6 +216,7 @@ export function incept(args: InceptArgs): PendingEvent {
     nextThreshold: bodyThreshold(args.nextThreshold),
     backers: args.witnesses,
     backerThreshold: args.witnessThreshold,
+    configTraits: [...(args.establishmentOnly ? ["EO"] : []), ...(args.doNotDelegate ? ["DND"] : [])],
   };
 
   const message = args.delegator
@@ -505,6 +512,10 @@ function verifyContinuation(body: KeyEventBody, prior: Entry): void {
     throw new Error(`The log is in version ${state.version}, and the event is not`);
   }
 
+  if (body.t === "ixn" && state.establishmentOnly) {
+    throw new Error(`${state.identifier} is establishment only, so it has no interaction events`);
+  }
+
   if (state.next.length === 0) {
     throw new Error(`${state.identifier} has no next keys, so nothing can follow its last event`);
   }
@@ -544,6 +555,8 @@ function inceptionState(body: KeyEventBody & { t: "icp" | "dip" }): KeyState {
     witnesses: body.b,
     witnessThreshold: Number.parseInt(body.bt, 16),
     delegator: body.t === "dip" ? body.di : null,
+    establishmentOnly: body.c.includes("EO"),
+    doNotDelegate: body.c.includes("DND"),
   };
 }
 
@@ -638,6 +651,10 @@ function tryAnchor(entries: Entries, delegator: KeyEventLog): Entries {
   return entries.map((entry) => {
     if (!needsAnchor(entry) || entry.state.delegator !== delegator.identifier) {
       return entry;
+    }
+
+    if (delegator.state.doNotDelegate) {
+      throw new Error(`${delegator.identifier} does not delegate`);
     }
 
     const anchoring = findAnchoring(delegator, entry.body);

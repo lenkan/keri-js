@@ -232,7 +232,9 @@ class Pending implements PendingMessage {
   #endorsement(): Endorsement {
     const { identifier, establishment } = this.#speaker;
     const existing = this.message.endorsements.find(({ i }) => i === identifier);
-    return existing ?? { i: identifier, establishment, signatures: [] };
+    // KERIpy names no event in the signatures of a query.
+    const named = this.message.body.t === "qry" ? {} : { establishment };
+    return existing ?? { i: identifier, ...named, signatures: [] };
   }
 
   #withSignatures(signatures: string[]): Pending {

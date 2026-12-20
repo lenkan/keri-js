@@ -32,7 +32,8 @@ The public API makes **KERI v1** messages, and reads and verifies v1 and v2 mess
 - Partial and reserve rotations: every new key must have been committed to.
 - Nested weight lists in a threshold. A flat list of fractions works.
 - Key algorithms other than Ed25519, for signing and verifying.
-- Enforcing configuration traits. They are recorded in the key state.
+- Configuration traits other than `EO` (no `ixn`) and `DND` (may not delegate), which are enforced. The
+  others are ignored, and traits are only taken at inception.
 
 ## 2. Concepts
 
@@ -140,7 +141,7 @@ Both are `sourceSeals` on the message, where a triple has an `i` and a couple do
 | `rpy` | `[v, t, d, dt, r, a]` |
 | `exn` | `[v, t, d, i, rp, p, dt, r, q, a, e]` |
 
-They are in no log, so a signature has to say whose keys it is made with. That is an *endorsement*: the identifier, its establishment event, and indexed signatures. `log.exchange`, `log.reply` and `log.query` make a pending message that is signed with the keys of the log, and `verify` checks its sender against the sender's log. An endorsement that names another establishment event than the last one is not accepted, so that a signature from before a rotation cannot be replayed after it.
+They are in no log, so a signature has to say whose keys it is made with. That is an *endorsement*: the identifier, its establishment event, and indexed signatures. A query names no event, so it is signed with the keys the sender has now, and in v1 the signatures of an `exn` are not in an attachment group. Both are as KERIpy writes them. `log.exchange`, `log.reply` and `log.query` make a pending message that is signed with the keys of the log, and `verify` checks its sender against the sender's log. An endorsement that names another establishment event than the last one is not accepted, so that a signature from before a rotation cannot be replayed after it.
 
 `e` in an `exn` holds whole messages, such as the credential in an IPEX grant. Their attachments cannot be in the JSON, so they follow the `exn` in `PathedMaterialCouples` groups, each with the path of its message, such as `-e-acdc`.
 
