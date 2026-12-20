@@ -80,9 +80,11 @@ Proposed, not decided: `pending` in the result of `verify` instead of an option 
 and the details of `keri/controller`. It is sketched in `keri-api/controller.ts`, written with only the
 public API, and used in program 8:
 
-- A controller is an application with a keystore and a store, and manages any number of identifiers.
-- `incept`, `rotate` and `interact` sign and store. `receipt`, `addAnchor` and `merge` add what is missing.
-  There is no `resume` until these are settled.
+- A controller is an application with a keystore and a store, and manages any number of identifiers whose
+  keys are all in its keystore. It makes the keys itself. No multisig until groups, see "Not included".
+- `incept`, `rotate` and `interact` sign and store. `receipt` and `addAnchor` add what is missing. `sign`
+  is for exchanges and replies, and stores nothing. There is no `resume` until these are settled.
+- One store prefix per identifier. `verify` decides on every load what is complete and what is pending.
 - Its methods take an identifier and not a log, since a log that the caller holds can be old.
 - KAWA is internal to it. `introduce(oobi)` stores where a witness is.
 - Registries, credentials, IPEX and mailboxes stay out of it.
@@ -214,6 +216,8 @@ signed stream from KERIpy 2.1.0.dev3, and verify it in a test.
 ## Not included
 
 - Network, storage and key management: a controller is built on top of `keri`, not in it
+- Groups of identifiers (`group`, `join`), as KERIpy has them, at the controller level after step 3. In
+  `keri` a group is keys and a threshold
 - Recovery, partial and reserve rotations, and nested weights
 - ACDC v2, which gets its own plan: SAIDs over the most compact form, blinded registries, and nested
   messages in attachments

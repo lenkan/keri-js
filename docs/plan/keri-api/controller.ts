@@ -1,5 +1,8 @@
-// keri/controller: an application that has signing keys, and manages any number of identifiers. It is
-// written with nothing but the public API of `keri`.
+// keri/controller: an application that has signing keys, and manages any number of identifiers whose keys
+// are all in its keystore. It is written with nothing but the public API of `keri`.
+//
+// A group of identifiers (`group`, `join`) comes later, on top of this. Until then multisig is done with
+// `keri` directly, as in program 3.
 //
 // What does not need a private key, the latest log or a witness is not in here. Registries, credentials,
 // IPEX and mailboxes are outside.
@@ -46,9 +49,9 @@ export interface ControllerOptions {
   fetch?: (request: Request) => Promise<Response>;
 }
 
-/** The controller makes `keys` and `next` itself when they are left out. A group passes them. */
-export type ControllerInceptArgs = Partial<InceptArgs> & { nonTransferable?: boolean };
-export type ControllerRotateArgs = Partial<RotateArgs>;
+/** The controller makes the keys. */
+export type ControllerInceptArgs = Omit<InceptArgs, "keys" | "next"> & { nonTransferable?: boolean };
+export type ControllerRotateArgs = Omit<RotateArgs, "keys" | "next">;
 
 interface Signable<T> {
   readonly raw: Uint8Array;
@@ -71,16 +74,16 @@ export class Controller {
 
   async incept(args: ControllerInceptArgs = {}): Promise<PendingEvent> {
     const { nonTransferable, ...rest } = args;
-    const keys = args.keys ?? [await this.#keystore.create({ nonTransferable })];
-    const next = args.next ?? (nonTransferable ? [] : [await this.#createNext()]);
+    const keys = [await this.#keystore.create({ nonTransferable })];
+    const next = nonTransferable ? [] : [await this.#createNext()];
 
     return this.#start(incept({ ...rest, keys, next }));
   }
 
   async rotate(identifier: string, args: ControllerRotateArgs = {}): Promise<PendingEvent> {
     const log = await this.#loadComplete(identifier);
-    const keys = args.keys ?? (await this.#findNext(log));
-    const next = args.next ?? (await Promise.all(keys.map(() => this.#createNext())));
+    const keys = await this.#findNext(log);
+    const next = await Promise.all(keys.map(() => this.#createNext()));
 
     return this.#start(log.rotate({ ...args, keys, next }));
   }
@@ -111,13 +114,7 @@ export class Controller {
     return this.#save(event.addAnchor(delegator));
   }
 
-  /** A copy of an event in the log, with signatures from the others in a group */
-  async merge(message: KeyEventMessage): Promise<PendingEvent> {
-    const { log, pending } = await this.#read(message.identifier);
-    return this.#save(propose(message, pending ?? log));
-  }
-
-  /** Adds the missing signatures that it has the keys for, to an exchange or to an event from a group. */
+  /** Adds the missing signatures that it has the keys for, to an exchange or a reply. Stores nothing. */
   async sign<T extends Signable<T>>(item: T): Promise<T> {
     const held = await this.#keystore.list();
     const wanted = item.missing.signatures.filter((publicKey) => held.includes(publicKey));
@@ -167,6 +164,9 @@ export class Controller {
   }
 
   // ---- Inside
+
+  // There is one prefix for an identifier. `verify` decides on every load what is complete and what is
+  // pending, so a crash between two writes cannot make a pending event look complete.
 
   async #start(event: PendingEvent): Promise<PendingEvent> {
     const signed = await this.sign(event);
