@@ -1,10 +1,7 @@
 import {
   ACDC_VERSION_STRING,
   type CredentialBody,
-  type CredentialEdges,
   type CredentialMessage,
-  type CredentialRules,
-  type CredentialSubject,
   credentialMessage,
   DUMMY_SAID,
   encodeEvent,
@@ -12,8 +9,6 @@ import {
   saidify,
   verifyEventSaid,
 } from "../events/main.ts";
-
-export type { CredentialBody, CredentialEdges, CredentialRules, CredentialSubject };
 
 import type { VerifyResult } from "../keys/main.ts";
 

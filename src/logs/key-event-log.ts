@@ -13,10 +13,10 @@ import {
   createInception,
   createInteraction,
   createRotation,
-  type KeyState as LegacyKeyState,
+  type Prior,
   receipt,
   verifyInception,
-} from "../key-events/internal.ts";
+} from "../key-events/main.ts";
 import {
   encodeSignature,
   indexSignatures,
@@ -267,7 +267,7 @@ export function createReceipt(event: PendingEvent, signature: AddedSignature): R
   }
 
   // A couple, not a signature indexed by the witnesses, since that is what KERIpy sends and expects back.
-  return receipt(entry.message, { signatures: [{ publicKey: signature.publicKey, signature: encoded }] });
+  return receipt(entry.message, [{ publicKey: signature.publicKey, signature: encoded }]);
 }
 
 class Log implements KeyEventLog {
@@ -309,8 +309,8 @@ class Log implements KeyEventLog {
     };
 
     const message = state.delegator
-      ? createDelegatedRotation(state.version, legacyState(entries), legacy)
-      : createRotation(state.version, legacyState(entries), legacy);
+      ? createDelegatedRotation(state.version, priorOf(entries), legacy)
+      : createRotation(state.version, priorOf(entries), legacy);
 
     return new Pending(follow(entries, message));
   }
@@ -318,7 +318,7 @@ class Log implements KeyEventLog {
   interact(args: { anchors: Seal[] }): PendingEvent {
     const entries = entriesOf(this);
     const { state } = lastOf(entries);
-    const message = createInteraction(state.version, legacyState(entries), { data: args.anchors.map(bodySeal) });
+    const message = createInteraction(state.version, priorOf(entries), args.anchors.map(bodySeal));
     return new Pending(follow(entries, message));
   }
 
@@ -498,7 +498,10 @@ function verifyContinuation(body: KeyEventBody, prior: Entry): void {
     throw new Error(`Event belongs to ${body.i}, not ${state.identifier}`);
   }
 
-  if (versionOf(body) !== state.version) {
+  // A log moves to version 2 with a rotation, and never back.
+  const version = versionOf(body);
+  const upgrade = version === 2 && state.version === 1 && (body.t === "rot" || body.t === "drt");
+  if (version !== state.version && !upgrade) {
     throw new Error(`The log is in version ${state.version}, and the event is not`);
   }
 
@@ -553,6 +556,7 @@ function continuationState(body: KeyEventBody, prior: KeyState): KeyState {
 
   return {
     ...prior,
+    version: versionOf(body),
     sequence,
     keys: body.k,
     threshold: threshold(body.kt),
@@ -609,11 +613,14 @@ function withReceipt(entries: Entries, message: ReceiptMessage): Entries {
     witnessSignatures = addIndexed(witnessSignatures, signature);
   }
 
-  for (const couple of message.couples) {
-    if (!witnesses.includes(couple.publicKey)) {
-      throw new Error(`${couple.publicKey} is not a witness of ${d}`);
-    }
+  // A receipt can also carry couples of others than the witnesses, which KERIpy keeps apart. Only the
+  // witnesses count here, and a receipt with nothing from them is a mistake.
+  const couples = message.couples.filter((couple) => witnesses.includes(couple.publicKey));
+  if (couples.length === 0 && message.witnessSignatures.length === 0) {
+    throw new Error(`${message.couples.map((couple) => couple.publicKey).join(", ")} is not a witness of ${d}`);
+  }
 
+  for (const couple of couples) {
     const result = verifySignature(raw, couple.publicKey, couple.signature);
     if (!result.ok) {
       throw new Error(`Invalid receipt by ${couple.publicKey}: ${result.error}`);
@@ -687,7 +694,7 @@ export function verifyIndexed(raw: Uint8Array, members: string[], signature: str
     throw new Error(`A signature is indexed ${index}, and there are ${members.length} of ${role}s`);
   }
 
-  if (!verifySignatures(raw, { keys: members, threshold: "1", sigs: [signature] }).ok) {
+  if (!verifySignatures(raw, { keys: members, sigs: [signature] }).ok) {
     throw new Error(`Invalid signature by ${role} ${members[index]}`);
   }
 }
@@ -749,22 +756,7 @@ function sealOf(seal: Record<string, unknown>): Seal[] {
   return Object.keys(seal).length === 1 ? [{ digest: d }] : [];
 }
 
-/** For the functions in key-events that make the messages */
-function legacyState(entries: Entries): LegacyKeyState {
+function priorOf(entries: Entries): Prior {
   const { state, body } = lastOf(entries);
-  const last = { i: state.identifier, s: body.s, d: body.d };
-
-  return {
-    identifier: state.identifier,
-    signingThreshold: toBody(state.threshold),
-    signingKeys: state.keys,
-    nextThreshold: toBody(state.nextThreshold),
-    nextKeyDigests: state.next,
-    backerThreshold: state.witnessThreshold.toString(16),
-    backers: state.witnesses,
-    configTraits: [],
-    delegator: state.delegator ?? undefined,
-    lastEvent: last,
-    lastEstablishment: last,
-  };
+  return { identifier: state.identifier, sequence: state.sequence, digest: body.d, backers: state.witnesses };
 }

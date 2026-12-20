@@ -1,13 +1,14 @@
 import {
   encodeEvent,
   KERI_VERSION_STRINGS,
+  type RegistryEventBody,
   type RegistryInceptEventBody,
   type RegistryMessage,
   randomNonce,
   registryMessage,
+  verifyEventSaid,
 } from "../events/main.ts";
-
-export type { RegistryInceptEventBody };
+import type { VerifyResult } from "../keys/main.ts";
 
 export interface RegistryInceptEventArgs {
   ii: string;
@@ -29,4 +30,14 @@ export function incept(args: RegistryInceptEventArgs): RegistryMessage<RegistryI
   });
 
   return registryMessage(body);
+}
+
+export function isTelEventType(t: unknown): boolean {
+  return t === "vcp" || t === "iss" || t === "rev";
+}
+
+export function verifyRegistryEventSaid(body: RegistryEventBody): VerifyResult {
+  return isTelEventType(body.t)
+    ? verifyEventSaid(body)
+    : { ok: false, error: `Unsupported registry event type: ${body.t}` };
 }

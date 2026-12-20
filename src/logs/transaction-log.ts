@@ -1,16 +1,18 @@
-import { type CredentialBody, credentialIssuee, verifyCredentialSaid } from "../credentials/internal.ts";
 import * as Credentials from "../credentials/main.ts";
+import { credentialIssuee, verifyCredentialSaid } from "../credentials/main.ts";
 import {
   bodyOf,
+  type CredentialBody,
   type CredentialMessage,
   type IssueEventBody,
   type KeriMessage,
   type KeyEventMessage,
+  type RegistryEventBody,
   type RegistryMessage,
 } from "../events/main.ts";
-import { attachSourceSeal } from "../key-events/internal.ts";
-import { type RegistryEventBody, verifyRegistryEventSaid } from "../registries/internal.ts";
+import { attachSourceSeal } from "../key-events/main.ts";
 import * as Registries from "../registries/main.ts";
+import { verifyRegistryEventSaid } from "../registries/main.ts";
 import { type EventSeal, findAnchoring, type KeyEventLog } from "./key-event-log.ts";
 
 /** Not signed. It counts when the issuer has anchored its seal. */
@@ -69,8 +71,9 @@ const credentials = new WeakMap<Credential, CredentialMessage>();
 /** The labels of the attribute section that are not claims */
 const RESERVED = ["d", "i", "dt", "u"];
 
-export function createRegistry(args: { issuer: string }): PendingTransaction<Registry> {
-  const event = Registries.incept({ ii: args.issuer });
+/** The nonce makes the identifier of the registry. Random when left out. */
+export function createRegistry(args: { issuer: string; nonce?: string }): PendingTransaction<Registry> {
+  const event = Registries.incept({ ii: args.issuer, n: args.nonce });
 
   return new Pending(args.issuer, event, [], (anchored) => {
     const registry: Registry = { identifier: bodyOf(event).i, issuer: args.issuer, messages: [anchored] };
@@ -89,7 +92,7 @@ export function createCredential(args: CredentialArgs): Credential {
     throw new Error(`"${reserved}" is not a claim, it is a field of the attribute section`);
   }
 
-  const message = Credentials.create({
+  const message = Credentials.createCredential({
     i: args.registry.issuer,
     ri: args.registry.identifier,
     s: args.schema,

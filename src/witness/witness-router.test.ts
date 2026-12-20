@@ -4,8 +4,15 @@ import { describe, test } from "node:test";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { signRaw } from "../../test_utils/signing.ts";
 import { decodePrimitive, decodeUtf8, keys, signatures } from "../cesr/main.ts";
-import * as KeyEvent from "../key-events/main.ts";
-import { encodeAttachments, generateKeyPair, type InceptEventBody, type KeyEventMessage, parse } from "../main.ts";
+import {
+  createReceipt,
+  encodeAttachments,
+  generateKeyPair,
+  incept,
+  type KeyEventMessage,
+  type PendingEvent,
+  parse,
+} from "../main.ts";
 import { MemoryStore } from "./memory-store.ts";
 import { Witness } from "./witness.ts";
 
@@ -24,19 +31,17 @@ function makeWitness(): Witness {
 class TestContext {
   readonly witness = makeWitness();
   readonly fetch = this.witness.fetch;
-  icp: KeyEventMessage<InceptEventBody>;
+  inception: PendingEvent;
+  icp: KeyEventMessage;
   sigs: string[];
 
   constructor() {
-    this.icp = KeyEvent.incept({
-      signingKeys: [pubKey0],
-      nextKeyDigests: [nextDigest],
-      backers: [this.witness.aid],
-    });
+    this.inception = incept({ keys: [pubKey0], next: [nextDigest], witnesses: [this.witness.aid] });
+    this.icp = this.inception.message;
     this.sigs = [signRaw(this.icp.raw, privateKey0, 0)];
   }
 
-  async receipt(event: KeyEventMessage<InceptEventBody>, sigs: string[]): Promise<Response> {
+  async receipt(event: KeyEventMessage, sigs: string[]): Promise<Response> {
     return this.fetch(
       request("/receipts", {
         method: "POST",
@@ -116,7 +121,7 @@ describe(basename(import.meta.url), () => {
       await context.receipt(context.icp, context.sigs);
 
       const watcher = generateKeyPair({ nonTransferable: true });
-      const rct = KeyEvent.receipt(context.icp, { signers: [watcher] });
+      const rct = createReceipt(context.inception, watcher.sign(context.icp.raw));
 
       const response = await context.fetch(
         request("/", {
@@ -133,12 +138,12 @@ describe(basename(import.meta.url), () => {
       const context1 = new TestContext();
       const context2 = new TestContext();
 
-      const icpWithWitnesses = KeyEvent.incept({
-        signingKeys: [pubKey0],
-        nextKeyDigests: [nextDigest],
-        backers: [context1.witness.aid, context2.witness.aid],
-        backerThreshold: 1,
-      });
+      const icpWithWitnesses = incept({
+        keys: [pubKey0],
+        next: [nextDigest],
+        witnesses: [context1.witness.aid, context2.witness.aid],
+        witnessThreshold: 1,
+      }).message;
       const icpSigs = [signRaw(icpWithWitnesses.raw, privateKey0, 0)];
 
       await context1.receipt(icpWithWitnesses, icpSigs);
@@ -146,7 +151,7 @@ describe(basename(import.meta.url), () => {
       const [rctMessage] = await Array.fromAsync(parse(rctResponse.body ?? new Uint8Array()));
 
       assert.ok(rctMessage.kind === "receipt");
-      const rct = { ...KeyEvent.receipt(icpWithWitnesses), couples: rctMessage.couples };
+      const rct = rctMessage;
 
       const response = await context1.fetch(
         request("/", {

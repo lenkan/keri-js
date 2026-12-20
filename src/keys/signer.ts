@@ -40,28 +40,6 @@ export function ed25519Signer(privateKey: Uint8Array, options?: Ed25519SignerOpt
   };
 }
 
-export interface SignerInput {
-  signers?: Signer[];
-  /** Signatures produced elsewhere — the way a key holder that must await takes part. */
-  signatures?: Signature[];
-}
-
-/**
- * Sign `message.raw` with everything `options` names.
- *
- * The message signed is not always the one the signatures end up on: a receipt
- * is signed over the event it receipts.
- */
-export function collectSignatures(message: { readonly raw: Uint8Array }, options: SignerInput): Signature[] {
-  const { signers = [], signatures = [] } = options;
-
-  if (signers.length === 0 && signatures.length === 0) {
-    throw new Error("Nothing to sign with: pass signers, signatures, or both");
-  }
-
-  return [...signers.map((signer) => signer.sign(message.raw)), ...signatures];
-}
-
 /** The signature codes of each key code */
 const SIGNATURE_CODES: Readonly<Record<string, "0B">> = { B: "0B", D: "0B" };
 
@@ -99,7 +77,7 @@ function indexSignature(signature: string, index: number): string {
 
 /**
  * Index each signature by where its key sits in `keys` — the position
- * `verifyThreshold` resolves it back from. Argument order carries no meaning,
+ * `verifySignatures` resolves it back from. Argument order carries no meaning,
  * so a subset of the keys, in any order, indexes correctly.
  */
 export function indexSignatures(signatures: Signature[], keys: string[]): string[] {
@@ -110,19 +88,5 @@ export function indexSignatures(signatures: Signature[], keys: string[]): string
     }
 
     return indexSignature(signature, idx);
-  });
-}
-
-/** A replayed stream would otherwise double every signature it carries. */
-export function unique<T>(entries: readonly T[]): T[] {
-  const seen = new Set<string>();
-
-  return entries.filter((entry) => {
-    const key = JSON.stringify(entry);
-    if (seen.has(key)) {
-      return false;
-    }
-    seen.add(key);
-    return true;
   });
 }

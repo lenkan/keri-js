@@ -270,9 +270,11 @@ A `Frame` is a message body, a group or a genus code. `parse` reads a stream of 
 ## Protocol versions
 
 `incept` makes a log in KERI v1, or in v2 with `version: 2`. The events, replies, exchanges and queries
-of a log follow its version, and a receipt follows the event it receipts. Registries, issuances and
-credentials are made in v1, also when the issuer's log is in v2. Messages of v2 are read, verified and written back with the groups of their own
-version, as long as their body is JSON. SAIDs are computed with the version string the body declares.
+of a log follow its version, and a receipt follows the event it receipts. A log that KERIpy moved from
+v1 to v2 with a rotation is read and continued in v2. Registries, issuances and credentials are made in
+v1, also when the issuer's log is in v2. Messages of v2 are read, verified and written back with the
+groups of their own version, as long as their body is JSON. SAIDs are computed with the version string
+the body declares.
 
 A message has to have exactly the fields of its version, in order. Otherwise `parse` gives it the kind
 `unknown`, with a `problem` that says why. This includes ACDC v2, which is not supported.
@@ -308,9 +310,9 @@ mailbox deposits from claiming the same slot.
 
 | Import         | Contents                                                                                             |
 | -------------- | ---------------------------------------------------------------------------------------------------- |
-| `keri`         | making, signing, reading, writing and verifying messages                                             |
+| `keri`         | logs, the events pending on them, `verify`, and reading and writing messages                         |
 | `keri/cesr`    | the byte layer: `parse`, `Decoder`, `Encoder`, the code tables, `VersionString`, base64url and UTF-8 |
-| `keri/ipex`    | the arguments of IPEX exchanges: `grant`                                                             |
+| `keri/ipex`    | the arguments of IPEX exchanges, `grant` and `admit`, and `readGrant`                                |
 | `keri/witness` | `Witness`, the `Store` port and `MemoryStore`                                                        |
 
 `parse` is in the first two: `keri` gives messages with their attachments, `keri/cesr` the frames they

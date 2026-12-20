@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { decodePrimitive, encodePrimitive, indexedSignatures, signatures } from "../cesr/main.ts";
-import { createInteraction, KeyEventLog as LegacyKeyEventLog, incept as legacyIncept } from "../key-events/internal.ts";
+import { keyEventMessage } from "../events/main.ts";
+import { createInteraction } from "../key-events/main.ts";
 import { generateKeyPair, indexSignatures } from "../keys/main.ts";
 import { createReceipt, incept, type KeyEventLog, type PendingEvent, propose } from "./main.ts";
 
@@ -31,19 +32,28 @@ function forge(signature: string): string {
 
 describe(basename(import.meta.url), () => {
   describe("incept", () => {
-    test("should make the same bytes as the message constructor", () => {
-      const inception = incept({ keys: [first.publicKey], next: [second.publicKeyDigest] });
-      const legacy = legacyIncept({ signingKeys: [first.publicKey], nextKeyDigests: [second.publicKeyDigest] });
+    test("should default the witness threshold to all of three witnesses", () => {
+      const witnesses = [w1, w2, generateKeyPair({ nonTransferable: true })].map(({ publicKey }) => publicKey);
 
-      assert.deepEqual(inception.raw, legacy.raw);
+      const inception = incept({ keys: [first.publicKey], next: [second.publicKeyDigest], witnesses });
+
+      assert.equal(inception.state.witnessThreshold, 3);
     });
 
-    test("should make a log that the existing log accepts", () => {
-      const alice = signedInception().commit();
-      const interaction = alice.interact({ anchors: [] });
-      const messages = interaction.addSignature(first.sign(interaction.raw)).commit().messages;
+    test("should default the witness threshold to three of four witnesses", () => {
+      const witnesses = Array.from({ length: 4 }, () => generateKeyPair({ nonTransferable: true }).publicKey);
 
-      assert.equal(LegacyKeyEventLog.from(messages).state.lastEvent.s, "1");
+      const inception = incept({ keys: [first.publicKey], next: [second.publicKeyDigest], witnesses });
+
+      assert.equal(inception.state.witnessThreshold, 3);
+    });
+
+    test("should make a key that is not transferable its own identifier", () => {
+      const key = generateKeyPair({ nonTransferable: true });
+
+      const inception = incept({ keys: [key.publicKey], next: [] });
+
+      assert.equal(inception.identifier, key.publicKey);
     });
 
     test("should be missing the signature until it is added", () => {
@@ -213,7 +223,8 @@ describe(basename(import.meta.url), () => {
 
     test("should throw on an event in another version than the log", () => {
       const alice = signedInception(2).commit();
-      const interaction = createInteraction(1, LegacyKeyEventLog.from(alice.messages).state, {});
+      const prior = { identifier: alice.identifier, sequence: 0, digest: alice.messages[0].body.d, backers: [] };
+      const interaction = createInteraction(1, prior, []);
 
       assert.throws(() => propose(interaction, alice), /The log is in version 2/);
     });
@@ -240,6 +251,14 @@ describe(basename(import.meta.url), () => {
       assert.equal(propose(copy.message, group).message.signatures.length, 3);
     });
 
+    test("should throw on an inception that claims the identifier of someone else", () => {
+      const alice = signedInception().commit();
+      const bob = incept({ keys: [second.publicKey], next: [third.publicKeyDigest] });
+      const claimed = keyEventMessage({ ...bob.message.body, i: alice.identifier });
+
+      assert.throws(() => propose(claimed));
+    });
+
     test("should throw on a log that keri did not make", () => {
       const alice = signedInception().commit();
       const interaction = alice.interact({ anchors: [] });
@@ -250,6 +269,29 @@ describe(basename(import.meta.url), () => {
   });
 
   describe("rotate", () => {
+    test("should throw on a signature by the key that it replaces", () => {
+      const rotation = signedInception()
+        .commit()
+        .rotate({ keys: [second.publicKey], next: [third.publicKeyDigest] });
+
+      assert.throws(() => rotation.addSignature(first.sign(rotation.raw)), /not a signing key/);
+    });
+
+    test("should take receipts from the witnesses that it makes, and not from the ones it removes", () => {
+      const inception = witnessedInception();
+      const alice = inception
+        .addReceipt(createReceipt(inception, w1.sign(inception.raw)), createReceipt(inception, w2.sign(inception.raw)))
+        .commit();
+      const rotation = alice.rotate({
+        keys: [second.publicKey],
+        next: [third.publicKeyDigest],
+        witnesses: [w2.publicKey],
+      });
+
+      assert.deepEqual(rotation.addReceipt(createReceipt(rotation, w2.sign(rotation.raw))).missing.receipts, []);
+      assert.throws(() => rotation.addReceipt(createReceipt(rotation, w1.sign(rotation.raw))), /not a witness/);
+    });
+
     test("should keep the witness threshold when the witnesses are unchanged", () => {
       const inception = incept({
         keys: [first.publicKey],
@@ -280,6 +322,23 @@ describe(basename(import.meta.url), () => {
       });
 
       assert.throws(() => inception.addAnchor(company), /has not anchored/);
+    });
+
+    test("should throw when someone else than the delegator has anchored the event", () => {
+      const company = signedInception().commit();
+      const inception = incept({
+        keys: [second.publicKey],
+        next: [third.publicKeyDigest],
+        delegator: company.identifier,
+      });
+      const other = incept({ keys: [third.publicKey], next: [first.publicKeyDigest] });
+      const anchoring = other
+        .addSignature(third.sign(other.raw))
+        .commit()
+        .interact({ anchors: [inception.seal] });
+      const impostor = anchoring.addSignature(third.sign(anchoring.raw)).commit();
+
+      assert.throws(() => inception.addAnchor(impostor), /has not anchored/);
     });
 
     test("should throw on an event that is not delegated", () => {

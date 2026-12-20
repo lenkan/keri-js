@@ -3,18 +3,20 @@ import { basename } from "node:path";
 import { describe, mock, test } from "node:test";
 import { signRaw } from "../../test_utils/signing.ts";
 import { keyEventMessage } from "../events/main.ts";
-import * as KeyEvent from "../key-events/main.ts";
-import { KeyEventLog } from "../key-events/main.ts";
 import {
+  createReceipt,
+  digest,
   generateKeyPair,
+  incept,
   type KeriMessage,
+  type KeyEventLog,
   type KeyEventMessage,
+  type KeyPair,
+  type PendingEvent,
   type ReceiptMessage,
   type RoutedMessage,
   verifySignature,
 } from "../main.ts";
-import * as RoutedEvent from "../routed-events/main.ts";
-import { sign } from "../signing/main.ts";
 import { MemoryStore } from "./memory-store.ts";
 import type { Store } from "./store.ts";
 import { Witness } from "./witness.ts";
@@ -28,54 +30,63 @@ function makeWitness(store: Store = new MemoryStore()) {
   });
 }
 
-/** A transferable controller, plus the signer material needed to endorse as it. */
-function makeController(wits: string[] = []) {
+/** A controller with a signed inception. Its log is committed when it needs no receipts. */
+function makeController(witnesses: string[] = []) {
   const key = generateKeyPair();
   const next = generateKeyPair();
-  const icp = KeyEvent.incept({
-    signingKeys: [key.publicKey],
-    nextKeyDigests: [next.publicKeyDigest],
-    backers: wits,
-  });
-  const message = { ...icp, signatures: [signRaw(icp.raw, key.privateKey, 0)] };
-  const kel = KeyEventLog.from([message], { allowPartiallyWitnessed: true });
+  const inception = incept({ keys: [key.publicKey], next: [next.publicKeyDigest], witnesses });
+  const pending = inception.addSignature(key.sign(inception.raw));
 
-  // A `KeyPair` is its own `Signer`, so nothing has to be rebuilt to endorse.
-  return { aid: kel.state.identifier, state: kel.state, message, signer: key, next };
-}
-
-/** The `rct` another witness would post here, receipting `icp` with its own key. */
-function receiptFrom(icp: KeyEventMessage, key: { privateKey: Uint8Array; publicKey: string }): ReceiptMessage {
   return {
-    ...KeyEvent.receipt(icp),
-    couples: [{ publicKey: key.publicKey, signature: signRaw(icp.raw, key.privateKey) }],
+    aid: pending.identifier,
+    pending,
+    message: pending.message,
+    signer: key,
+    next,
+    log: pending.complete ? pending.commit() : null,
   };
 }
 
 type Controller = ReturnType<typeof makeController>;
 
-/** Registers the controller with the witness the only way that matters: by being receipted. */
-async function backedBy(witness: Witness): Promise<Controller> {
-  const controller = makeController([witness.aid]);
-  await witness.receipt(controller.message);
-  return controller;
+/** The `rct` that `key` would post, receipting `event`, whether or not the signature is valid */
+function receiptFrom(event: PendingEvent, key: { privateKey: Uint8Array; publicKey: string }): ReceiptMessage {
+  const any = generateKeyPair({ nonTransferable: true });
+  return {
+    ...createReceipt(event, any.sign(event.raw)),
+    couples: [{ publicKey: key.publicKey, signature: signRaw(event.raw, key.privateKey) }],
+  };
 }
 
-function forwardTo(pre: string, topic: string, payload: KeriMessage) {
-  return RoutedEvent.exchange({
-    sender: pre,
-    route: "/fwd",
-    query: { pre, topic },
-    embeds: { evt: payload },
-  });
+/** Registers the controller with the witness the only way that matters: by being receipted. */
+async function backedBy(witness: Witness): Promise<Controller & { log: KeyEventLog }> {
+  const controller = makeController([witness.aid]);
+  const receipt = await witness.receipt(controller.message);
+  return { ...controller, log: controller.pending.addReceipt(receipt).commit() };
+}
+
+function interaction(log: KeyEventLog, signer: KeyPair, data = ""): KeyEventMessage {
+  const pending = log.interact({ anchors: data ? [{ digest: digest(data) }] : [] });
+  return pending.addSignature(signer.sign(pending.raw)).message;
+}
+
+function committed(controller: Controller): KeyEventLog {
+  if (!controller.log) {
+    throw new Error("The controller needs receipts first");
+  }
+  return controller.log;
+}
+
+/** Unsigned, since the witness does not check who forwards */
+function forwardTo(controller: Controller, topic: string, payload: KeriMessage): RoutedMessage {
+  const { aid } = controller;
+  return committed(controller).exchange({ route: "/fwd", query: { pre: aid, topic }, embeds: { evt: payload } })
+    .message;
 }
 
 function pollFor(controller: Controller, src: string, topics: Record<string, number>, as: Controller = controller) {
-  const message = RoutedEvent.query({
-    r: "mbx",
-    q: { src, i: controller.aid, topics },
-  });
-  return sign(message, { signers: [as.signer], state: as.state, latest: true });
+  const query = committed(as).query({ route: "mbx", query: { src, i: controller.aid, topics } });
+  return query.addSignature(as.signer.sign(query.raw)).commit().message;
 }
 
 /** Any message is a valid mailbox payload; an icp is the cheapest one to make. */
@@ -88,13 +99,13 @@ function claimPrefix<M extends RoutedMessage>(message: M, prefix: string): M {
   return { ...message, endorsements: message.endorsements.map((endorsement) => ({ ...endorsement, i: prefix })) };
 }
 
-function roleReply(controller: Controller, witness: Witness, dt: Date) {
-  const message = RoutedEvent.reply({
-    dt,
-    r: "/end/role/add",
-    a: { cid: controller.aid, role: "mailbox", eid: witness.aid },
+function roleReply(controller: Controller, witness: Witness, timestamp: Date) {
+  const reply = committed(controller).reply({
+    route: "/end/role/add",
+    data: { cid: controller.aid, role: "mailbox", eid: witness.aid },
+    timestamp,
   });
-  return sign(message, { signers: [controller.signer], state: controller.state, latest: true });
+  return reply.addSignature(controller.signer.sign(reply.raw)).commit().message;
 }
 
 describe(basename(import.meta.url), () => {
@@ -164,10 +175,10 @@ describe(basename(import.meta.url), () => {
 
     test("should answer a repeated request with the same receipt", async () => {
       const witness = makeWitness();
-      const { message, state, signer } = makeController([witness.aid]);
-      const ixn = sign(KeyEvent.interact(state), { signers: [signer], state });
-
+      const { message, pending, signer } = makeController([witness.aid]);
       const first = await witness.receipt(message);
+      const ixn = interaction(pending.addReceipt(first).commit(), signer);
+
       await witness.receipt(ixn);
 
       assert.deepStrictEqual((await witness.receipt(message)).couples, first.couples);
@@ -179,11 +190,10 @@ describe(basename(import.meta.url), () => {
 
     test("should reject a second event at a sequence number it has receipted", async () => {
       const witness = makeWitness();
-      const { message, state, signer } = makeController([witness.aid]);
-      const first = sign(KeyEvent.interact(state, { data: [{ first: true }] }), { signers: [signer], state });
-      const second = sign(KeyEvent.interact(state, { data: [{ first: false }] }), { signers: [signer], state });
+      const { log, signer } = await backedBy(witness);
+      const first = interaction(log, signer, "first");
+      const second = interaction(log, signer, "second");
 
-      await witness.receipt(message);
       await witness.receipt(first);
       await assert.rejects(() => witness.receipt(second), /Expected sequence number 2, got 1/);
     });
@@ -192,10 +202,9 @@ describe(basename(import.meta.url), () => {
       const store = new MemoryStore();
       const witness = makeWitness(store);
       const otherWorker = makeWitness(store);
-      const { aid, message, state, signer } = makeController([witness.aid]);
-      const first = sign(KeyEvent.interact(state, { data: [{ first: true }] }), { signers: [signer], state });
-      const second = sign(KeyEvent.interact(state, { data: [{ first: false }] }), { signers: [signer], state });
-      await witness.receipt(message);
+      const { aid, log, signer } = await backedBy(witness);
+      const first = interaction(log, signer, "first");
+      const second = interaction(log, signer, "second");
 
       const results = await Promise.allSettled([witness.receipt(first), otherWorker.receipt(second)]);
 
@@ -245,8 +254,7 @@ describe(basename(import.meta.url), () => {
 
     test("should reject when icp controller signature is invalid", async () => {
       const witness = makeWitness();
-      const { publicKey: controllerPub } = generateKeyPair();
-      const icp = KeyEvent.incept({ signingKeys: [controllerPub], nextKeyDigests: [] });
+      const icp = makeController([witness.aid]).message;
 
       const wrongKey = generateKeyPair().privateKey;
       const badSig = signRaw(icp.raw, wrongKey, 0);
@@ -257,10 +265,8 @@ describe(basename(import.meta.url), () => {
 
     test("should reject when ixn controller signature is invalid", async () => {
       const witness = makeWitness();
-      const controller = await backedBy(witness);
-
-      const state = KeyEventLog.from(await Array.fromAsync(witness.getKeyEvents(controller.aid))).state;
-      const ixn = KeyEvent.interact(state);
+      const { log } = await backedBy(witness);
+      const ixn = log.interact({ anchors: [] }).message;
 
       const wrongKey = generateKeyPair().privateKey;
       const badSig = signRaw(ixn.raw, wrongKey, 0);
@@ -296,12 +302,12 @@ describe(basename(import.meta.url), () => {
         nonTransferable: true,
       });
 
-      const icp = makeController([otherPub]).message;
-      const rctMsg = receiptFrom(icp, { privateKey: otherKey, publicKey: otherPub });
+      const controller = makeController([otherPub]);
+      const rctMsg = receiptFrom(controller.pending, { privateKey: otherKey, publicKey: otherPub });
 
       await witness.handleMessage(rctMsg);
 
-      const stored = await Array.fromAsync(witness.getKeyEvents(icp.body.i));
+      const stored = await Array.fromAsync(witness.getKeyEvents(controller.aid));
       assert.strictEqual(stored.length, 0);
     });
 
@@ -317,8 +323,7 @@ describe(basename(import.meta.url), () => {
       const witness = makeWitness(store);
       const saveSpy = mock.method(store, "put");
 
-      const icp = controller.message;
-      const rctMsg = receiptFrom(icp, { privateKey: otherKey, publicKey: otherPub });
+      const rctMsg = receiptFrom(controller.pending, { privateKey: otherKey, publicKey: otherPub });
 
       await witness.handleMessage(rctMsg);
 
@@ -332,13 +337,13 @@ describe(basename(import.meta.url), () => {
         nonTransferable: true,
       });
 
-      const icp = makeController([witness.aid, otherPub]).message;
+      const { message: icp, pending } = makeController([witness.aid, otherPub]);
       await witness.receipt(icp);
 
       const before = await Array.fromAsync(witness.getKeyEvents(icp.body.i));
       assert.strictEqual(before[0]?.witnessSignatures.length, 1);
 
-      const rctMsg = receiptFrom(icp, { privateKey: otherKey, publicKey: otherPub });
+      const rctMsg = receiptFrom(pending, { privateKey: otherKey, publicKey: otherPub });
 
       await witness.handleMessage(rctMsg);
 
@@ -350,11 +355,13 @@ describe(basename(import.meta.url), () => {
       const witness = makeWitness();
       const other = generateKeyPair({ nonTransferable: true });
       const stranger = generateKeyPair({ nonTransferable: true });
-      const icp = makeController([witness.aid, other.publicKey]).message;
+      const { message: icp, pending } = makeController([witness.aid, other.publicKey]);
       await witness.receipt(icp);
       const before = await Array.fromAsync(witness.getKeyEvents(icp.body.i));
 
-      await witness.handleMessage(receiptFrom(icp, { privateKey: stranger.privateKey, publicKey: other.publicKey }));
+      await witness.handleMessage(
+        receiptFrom(pending, { privateKey: stranger.privateKey, publicKey: other.publicKey }),
+      );
 
       const after = await Array.fromAsync(witness.getKeyEvents(icp.body.i));
       assert.deepStrictEqual(after[0].witnessSignatures, before[0].witnessSignatures);
@@ -364,11 +371,11 @@ describe(basename(import.meta.url), () => {
       const witness = makeWitness();
       const valid = generateKeyPair({ nonTransferable: true });
       const forged = generateKeyPair({ nonTransferable: true });
-      const icp = makeController([witness.aid, forged.publicKey, valid.publicKey]).message;
+      const { message: icp, pending } = makeController([witness.aid, forged.publicKey, valid.publicKey]);
       await witness.receipt(icp);
       const before = await Array.fromAsync(witness.getKeyEvents(icp.body.i));
 
-      const rct = receiptFrom(icp, valid);
+      const rct = receiptFrom(pending, valid);
       const [couple] = rct.couples;
       await witness.handleMessage({ ...rct, couples: [{ ...couple, publicKey: forged.publicKey }, couple] });
 
@@ -382,16 +389,16 @@ describe(basename(import.meta.url), () => {
     test("should keep its own signature when one is forged in its name", async () => {
       const witness = makeWitness();
       const stranger = generateKeyPair({ nonTransferable: true });
-      const { message: icp, state, signer } = makeController([witness.aid]);
-      await witness.receipt(icp);
+      const { message: icp, pending, signer } = makeController([witness.aid]);
+      const own = await witness.receipt(icp);
       const before = await Array.fromAsync(witness.getKeyEvents(icp.body.i));
 
-      await witness.handleMessage(receiptFrom(icp, { privateKey: stranger.privateKey, publicKey: witness.aid }));
+      await witness.handleMessage(receiptFrom(pending, { privateKey: stranger.privateKey, publicKey: witness.aid }));
 
       const after = await Array.fromAsync(witness.getKeyEvents(icp.body.i));
       assert.deepStrictEqual(after[0].witnessSignatures, before[0].witnessSignatures);
 
-      const ixn = sign(KeyEvent.interact(state), { signers: [signer], state });
+      const ixn = interaction(pending.addReceipt(own).commit(), signer);
       const receipt = await witness.receipt(ixn);
       assert.strictEqual(receipt.body.d, ixn.body.d);
     });
@@ -401,17 +408,20 @@ describe(basename(import.meta.url), () => {
       const own = generateKeyPair({ insecureSeed: "test-witness" });
       const removed = generateKeyPair({ nonTransferable: true });
       const late = generateKeyPair({ nonTransferable: true });
-      const { message: icp, state, next } = makeController([removed.publicKey, witness.aid, late.publicKey]);
-      const rot = KeyEvent.rotate(state, {
-        signingKeys: [next.publicKey],
-        nextKeyDigests: [generateKeyPair().publicKeyDigest],
-        removeBackers: [removed.publicKey],
-      });
-      await witness.receipt(icp);
-      await witness.receipt(sign(rot, { signers: [next] }));
+      const { message: icp, pending, next } = makeController([removed.publicKey, witness.aid, late.publicKey]);
+      const receipts = [await witness.receipt(icp), receiptFrom(pending, late), receiptFrom(pending, removed)];
+      const rotation = pending
+        .addReceipt(...receipts)
+        .commit()
+        .rotate({
+          keys: [next.publicKey],
+          next: [generateKeyPair().publicKeyDigest],
+          witnesses: [witness.aid, late.publicKey],
+        });
+      await witness.receipt(rotation.addSignature(next.sign(rotation.raw)).message);
 
-      await witness.handleMessage(receiptFrom(icp, late));
-      await witness.handleMessage(receiptFrom(icp, removed));
+      await witness.handleMessage(receipts[1]);
+      await witness.handleMessage(receipts[2]);
 
       const [stored] = await Array.fromAsync(witness.getKeyEvents(icp.body.i));
       assert.deepStrictEqual(stored.witnessSignatures, [
@@ -428,7 +438,7 @@ describe(basename(import.meta.url), () => {
       const controller = await backedBy(witness);
       const inner = payload();
 
-      await witness.handleMessage(forwardTo(controller.aid, "/credential", inner));
+      await witness.handleMessage(forwardTo(controller, "/credential", inner));
 
       const replies = await witness.handleMessage(pollFor(controller, witness.aid, { "/credential": 0 }));
       assert.strictEqual(replies.length, 1);
@@ -442,9 +452,9 @@ describe(basename(import.meta.url), () => {
       const controller = await backedBy(witness);
 
       for (let i = 0; i < 3; i++) {
-        await witness.handleMessage(forwardTo(controller.aid, "/credential", payload()));
+        await witness.handleMessage(forwardTo(controller, "/credential", payload()));
       }
-      await witness.handleMessage(forwardTo(controller.aid, "/challenge", payload()));
+      await witness.handleMessage(forwardTo(controller, "/challenge", payload()));
 
       const credential = await witness.handleMessage(pollFor(controller, witness.aid, { "/credential": 0 }));
       assert.deepStrictEqual(
@@ -463,7 +473,7 @@ describe(basename(import.meta.url), () => {
       const witness = makeWitness();
       const controller = await backedBy(witness);
 
-      await witness.handleMessage(forwardTo(controller.aid, "credential", payload()));
+      await witness.handleMessage(forwardTo(controller, "credential", payload()));
 
       const replies = await witness.handleMessage(pollFor(controller, witness.aid, { "/credential": 0 }));
       assert.strictEqual(replies.length, 1);
@@ -477,7 +487,7 @@ describe(basename(import.meta.url), () => {
       const witness = makeWitness(store);
       const stranger = makeController(); // never receipted, so never backed
 
-      await witness.handleMessage(forwardTo(stranger.aid, "/credential", payload()));
+      await witness.handleMessage(forwardTo(stranger, "/credential", payload()));
 
       const stored = new WitnessStorage(store).getMailboxEntries(stranger.aid, "credential", 0);
       assert.strictEqual((await Array.fromAsync(stored)).length, 0);
@@ -487,7 +497,7 @@ describe(basename(import.meta.url), () => {
       const witness = makeWitness();
       const controller = await backedBy(witness);
 
-      await witness.handleMessage(forwardTo(controller.aid, "/nonce-8f21c3", payload()));
+      await witness.handleMessage(forwardTo(controller, "/nonce-8f21c3", payload()));
 
       const replies = await witness.handleMessage(pollFor(controller, witness.aid, { "/nonce-8f21c3": 0 }));
       assert.deepStrictEqual(replies, [], "each accepted topic is its own retention budget");
@@ -500,7 +510,7 @@ describe(basename(import.meta.url), () => {
       const controller = await backedBy(witness);
 
       for (let i = 0; i < 4; i++) {
-        await witness.handleMessage(forwardTo(controller.aid, "/credential", payload()));
+        await witness.handleMessage(forwardTo(controller, "/credential", payload()));
       }
 
       const replies = await witness.handleMessage(pollFor(controller, witness.aid, { "/credential": 2 }));
@@ -513,12 +523,12 @@ describe(basename(import.meta.url), () => {
     test("should refuse an unsigned query", async () => {
       const witness = makeWitness();
       const controller = await backedBy(witness);
-      await witness.handleMessage(forwardTo(controller.aid, "/credential", payload()));
+      await witness.handleMessage(forwardTo(controller, "/credential", payload()));
 
-      const unsigned = RoutedEvent.query({
-        r: "mbx",
-        q: { src: witness.aid, i: controller.aid, topics: { "/credential": 0 } },
-      });
+      const unsigned = controller.log.query({
+        route: "mbx",
+        query: { src: witness.aid, i: controller.aid, topics: { "/credential": 0 } },
+      }).message;
 
       assert.deepStrictEqual(await witness.handleMessage(unsigned), []);
     });
@@ -527,7 +537,7 @@ describe(basename(import.meta.url), () => {
       const witness = makeWitness();
       const controller = await backedBy(witness);
       const eavesdropper = await backedBy(witness);
-      await witness.handleMessage(forwardTo(controller.aid, "/credential", payload()));
+      await witness.handleMessage(forwardTo(controller, "/credential", payload()));
 
       const stolen = pollFor(controller, witness.aid, { "/credential": 0 }, eavesdropper);
 
@@ -538,7 +548,7 @@ describe(basename(import.meta.url), () => {
       const witness = makeWitness();
       const controller = await backedBy(witness);
       const eavesdropper = await backedBy(witness);
-      await witness.handleMessage(forwardTo(controller.aid, "/credential", payload()));
+      await witness.handleMessage(forwardTo(controller, "/credential", payload()));
 
       const stolen = pollFor(controller, witness.aid, { "/credential": 0 }, eavesdropper);
       const forged = claimPrefix(stolen, controller.aid);

@@ -5,14 +5,11 @@ import {
   type KeriMessage,
   type QueryEventBody,
   type ReplyEventBody,
-  type RoutedEventBody,
   type RoutedMessage,
   routedMessage,
   saidify,
   timestamp,
 } from "../events/main.ts";
-
-export type { ExchangeEventBody, QueryEventBody, ReplyEventBody, RoutedEventBody };
 
 export interface QueryEventArgs {
   dt?: Date | string;
@@ -100,13 +97,10 @@ export interface ExchangeV2EventArgs extends Omit<ExchangeEventArgs, "embeds"> {
   exchange?: string;
 }
 
-export interface ExchangeEmbedding {
+interface ExchangeEmbedding {
   d: string;
   [key: string]: string | Record<string, unknown>;
 }
-
-export const IPEX_GRANT_ROUTE = "/ipex/grant";
-export const CHALLENGE_RESPONSE_ROUTE = "/challenge/response";
 
 export function exchange(args: ExchangeEventArgs): RoutedMessage<ExchangeEventBody> {
   const embeds = args.embeds ?? {};

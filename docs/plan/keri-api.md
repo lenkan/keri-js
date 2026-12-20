@@ -4,32 +4,60 @@ Written 2026-12-20 at `3ee76d0`. Replaces `cesr-group-tables.md`.
 
 ## Status, 2026-12-20
 
-Steps 1-5 are done. Part of step 6 is done too: the old API is off the package surface.
+Steps 1-6 are done. Next is the review below, then step 7.
 
-- `src/logs/` is the package surface: key event logs and pending events, routed messages, registries
-  and issuances, and `verify`. The old `src/verification/` is gone.
-- `verify` takes a list of streams, messages, logs and earlier results, and gives what `keri.d.ts`
-  says. Decided while building it:
-  - Edges are not checked. `Credential.edges` names the credentials by label, and the caller looks
-    them up in `issuances`. Whether an edge to a revoked credential matters is the caller's policy.
-  - A revocation that the issuer has not anchored is a problem, and the credential stays issued.
-  - Something pending is not a problem. `pending` says what it lacks.
-  - A stream that cannot be read is a problem. Input that is not a list, or a result that `verify`
-    did not make, throws.
-  - A message is verified with the committed log of its sender, not with an event that is pending.
-- `Issuance.anchor` and `Credential.edges` are added to `keri.d.ts`.
-- `keri/ipex` has `grant`, `admit` and `readGrant`. `admit` names the grant and not its sender, as
-  KERIpy does.
-- `encode` takes messages and anything that has them, so `encode([log, registry, signed])`.
-- The old constructors, the old `KeyEventLog`, `KeyState` and `sign` are still used inside: by the vector
-  tests and the unit tests of the witness. Removing them is step 6.
-- `test_consumer/` holds programs 1-6, programs 1-4 in both versions, and the witness.
+- The old API is gone: `KeyEvent`, `KeyEventLog.append`, `sign`, `RoutedEvent.verify`, the old
+  registry log and `src/signing/`. The protocol submodules only make messages, and `src/logs/` is the
+  only thing that decides what they mean.
+- The vector tests rebuild KERIpy's logs with the public API. 13 cases are skipped because the API
+  cannot write them on purpose; the reason is in each skip, and gaps 1-4 below list them.
+- A v1 log can move to v2 in a rotation, as KERIpy's logs do. It is read, not written.
+- `createRegistry` takes a `nonce`, since a registry's identifier is made from it.
+- A receipt couple from someone who is not a witness is ignored, not an error. KERIpy sends them.
+- `keri/witness` uses `keri` as a consumer would, except `formatDate` from `src/events/`.
+- The specs in `docs/specs/`, the README and `AGENTS.md` describe the new API.
 
-Next is step 6.
+`test:interop` needs a `.venv` with `requirements.txt`, see the README. It logs
+`witness handler threw Error: Expected key, got -CAB` twice and passes. It did before step 6 too.
 
-`test:interop` needs a `.venv` with `requirements.txt`, see the README.
+## Review against the north star
 
-## Where we are
+Rules 1, 2, 3 and 6 hold: a log and a pending event are different types, the library works out the
+keys, receipts and anchor an event needs, received data goes through `verify` or `propose`, and only
+`incept` takes a version. What is left:
+
+**Gaps that KERIpy writes and `keri` cannot.** Each is a vector test that is skipped.
+
+1. Config traits. `InceptArgs` has no `traits`, and `EO` and `DND` are not enforced when read.
+2. An `ixn` that anchors data that is not a seal.
+3. A receipt with indexed witness signatures, or with more than one couple. `createReceipt` makes one
+   couple; a witness only ever needs that.
+4. A timestamp in microseconds. A `Date` has milliseconds, so KERIpy's `iss` and ACDC bytes cannot be
+   rebuilt. Only matters for tests.
+
+Suggestion: add 1, as `traits: { establishmentOnly?, doNotDelegate? }`, and enforce both. Leave 2-4.
+
+**Where the code and `keri.d.ts` disagree.** One of them changes before the release.
+
+5. `kind` is `"routed"` on a message, and `"query" | "reply" | "exchange"` in `keri.d.ts`. The second
+   is better (rule 4), and `SignedMessage.kind` already uses it.
+6. `keri` exports more than `keri.d.ts`: `saidify`, `encodeAttachments`, `verifySignature`, the
+   option types and about 25 body types. The witness test needs `encodeAttachments` for a header.
+   The body types are fine to keep, the rest should go or be named in `keri.d.ts`.
+7. `encodePublicKey` is in `keri.d.ts` and not implemented. Rule 5 needs it: a key from WebCrypto or a
+   KMS cannot be used without it.
+8. `addSignature` takes `AddedSignature` in the code and `Signature` in `keri.d.ts`. One name.
+9. `createRegistry` has `nonce`, and `KeyState` has `version` and `sequence`. Add them to `keri.d.ts`.
+
+**Smaller things.**
+
+10. `KeyState` has no digest of the last event. A caller that wants a seal of it reads `messages`.
+11. The witness reads message bodies (`q.i`, `a.cid`) where `SignedMessage` already has `query` and
+    `data`. It could use those.
+12. `verifyMessage` takes a pending event as the sender, which `verify` never does. The witness needs it,
+    since it keeps logs that are not fully receipted. That is the answer to the open question about it.
+
+## Where we started
 
 The CESR redesign is finished, pushed and green. `keri/cesr` converts bytes to structure without
 knowing what they mean, and it does not change in this plan. `keri` has immutable messages, one `sign`,
@@ -245,8 +273,9 @@ signed stream from KERIpy 2.1.0.dev3, and verify it in a test.
 
 ## Rules
 
-- Commit to `main` with short conventional-commit messages when `lint`, `check`, `test`,
-  `test:vector`, `test:consumer`, `test:interop` and `test:deno` pass. The user pushes and tags.
+- Commit on a branch with short conventional-commit messages when `lint`, `check`, `test`,
+  `test:vector`, `test:consumer`, `test:interop` and `test:deno` pass. The user merges, publishes
+  and tags.
 - APIs are replaced, not deprecated.
 - Tests are written out, one `test()` per case, with the assertions in the test.
 - Comments only where the code cannot say it.

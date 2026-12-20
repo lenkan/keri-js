@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 import { decodePrimitive, encodePrimitive, indexedSignatures, signatures } from "../cesr/main.ts";
 import { generateKeyPair } from "./keys.ts";
 import { ed25519Signer, indexSignatures } from "./signer.ts";
-import { verifyThreshold } from "./verify.ts";
+import { verifySignatures } from "./verify.ts";
 
 describe(basename(import.meta.url), () => {
   const payload = new TextEncoder().encode("test message");
@@ -19,7 +19,7 @@ describe(basename(import.meta.url), () => {
       const { publicKey, privateKey } = generateKeyPair();
       const signature = ed25519Signer(privateKey).sign(payload);
       const sigs = indexSignatures([signature], [publicKey]);
-      const result = verifyThreshold(payload, { keys: [publicKey], sigs, threshold: "1" });
+      const result = verifySignatures(payload, { keys: [publicKey], sigs });
       assert.deepEqual(result.ok, true);
     });
 

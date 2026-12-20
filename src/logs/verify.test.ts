@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
+import { readFixture } from "../../test_utils/fixture.ts";
 import { decodePrimitive, encodePrimitive, indexedSignatures } from "../cesr/main.ts";
 import { encode, type KeyEventMessage, parse } from "../events/main.ts";
 import { generateKeyPair } from "../keys/main.ts";
@@ -68,6 +69,21 @@ function issued() {
 
 describe(basename(import.meta.url), () => {
   describe("key event logs", () => {
+    test("should give the log in a stream from KERIpy", async () => {
+      const result = await verify([await readFixture("alice")]);
+
+      assert.deepEqual(result.problems, []);
+      assert.equal(result.logs.size, 1);
+    });
+
+    test("should give a delegated log, and its delegator, in a stream from KERIpy", async () => {
+      const result = await verify([await readFixture("delegated")]);
+
+      assert.deepEqual(result.problems, []);
+      const [delegator, delegate] = [...result.logs.values()];
+      assert.equal(delegate.delegator, delegator);
+    });
+
     test("should give the log in a stream", async () => {
       const log = createLog();
 

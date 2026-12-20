@@ -12,7 +12,7 @@ Builds on [`./cesr.md`](./cesr.md) (encoding) and [`./keri.md`](./keri.md) (KELs
 
 | Concern | File(s) |
 | --- | --- |
-| ACDC construction (`Credential.create`) | `src/credentials/credential.ts` |
+| ACDC construction (`createCredential`) | `src/logs/transaction-log.ts`, `src/credentials/credential.ts` |
 | Credential events (`iss` / `rev`) | `src/registries/credential-event.ts` |
 | TEL registry events (`vcp`) | `src/registries/registry-event.ts` |
 | Routed `exn` envelopes (IPEX carriers) | `src/routed-events/routed-event.ts` |
@@ -32,7 +32,7 @@ ACDCs may be chained via **edges** (each edge points to another ACDC's SAID), fo
 
 ## 3. ACDC body (this implementation)
 
-`Credential.create` (`src/credentials/credential.ts`) emits:
+`createCredential` (`src/credentials/credential.ts`, behind `createCredential` in `src/logs/`) emits:
 
 ```ts
 {
@@ -181,7 +181,7 @@ A uniform exchange protocol for both issuance and presentation, modeled as **dis
 
 Either party may initiate (`apply` or `offer`). The `agree` step is the **chain-link confidentiality** point: the disclosee accepts the rule section before content is revealed.
 
-`RoutedEvent.exchange` makes any `exn`, and `RoutedEvent.IPEX_GRANT_ROUTE` is the route of a grant. KERIpy expects a grant to embed the credential as `acdc`, its issuance as `iss` and the key event that anchors the issuance as `anc`, and to name the recipient in `a.i`. The README has a full example. There are no helpers for the other steps.
+`exchange` on a log makes any `exn`. KERIpy expects a grant to embed the credential as `acdc`, its issuance as `iss` and the key event that anchors the issuance as `anc`, and to name the recipient in `a.i`; `grant` in `keri/ipex` makes those arguments, `admit` answers one, and `readGrant` reads one. There are no helpers for the other steps.
 
 ## 7. Disclosure mechanisms
 

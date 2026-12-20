@@ -11,8 +11,8 @@ import {
   type RoutedMessage,
   type UnknownMessage,
 } from "../events/main.ts";
-import { isKelEventType } from "../key-events/internal.ts";
-import { isTelEventType } from "../registries/internal.ts";
+import { isKelEventType } from "../key-events/main.ts";
+import { isTelEventType } from "../registries/main.ts";
 import { isLog, isPending, type KeyEventLog, type PendingEvent, propose, settle } from "./key-event-log.ts";
 import { type SignedMessage, verifyMessage } from "./routed-message.ts";
 import {

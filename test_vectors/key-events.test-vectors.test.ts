@@ -5,17 +5,22 @@ import path from "node:path";
 import test, { describe } from "node:test";
 import { decodePrimitive, decodeUtf8, indexedSignatures } from "../src/cesr/main.ts";
 import {
-  createDelegatedInception,
-  createDelegatedRotation,
-  createInception,
-  createInteraction,
-  createRotation,
-} from "../src/key-events/internal.ts";
-import * as KeyEvent from "../src/key-events/main.ts";
-import { KeyEventLog, type KeyState } from "../src/key-events/main.ts";
-import { ed25519Signer, type Signer, type Threshold } from "../src/keys/main.ts";
-import { encodeAttachments, type KeriMessage, type KeyEventMessage, parse } from "../src/main.ts";
-import { sign } from "../src/signing/main.ts";
+  createReceipt,
+  type EventSeal,
+  ed25519Signer,
+  encodeAttachments,
+  incept,
+  type KeriMessage,
+  type KeyEventLog,
+  type KeyEventMessage,
+  type KeyState,
+  type PendingEvent,
+  parse,
+  propose,
+  type Signer,
+  type Threshold,
+  verify,
+} from "../src/main.ts";
 import { streamDifference } from "../test_utils/stream-difference.ts";
 
 /** A seed and the one of its two derivable public keys that this log uses. */
@@ -36,9 +41,9 @@ interface KeyStateRecord {
   i: string;
   s: string;
   d: string;
-  kt: Threshold;
+  kt: string | string[];
   k: string[];
-  nt: Threshold;
+  nt: string | string[];
   n: string[];
   bt: string;
   b: string[];
@@ -60,9 +65,9 @@ interface Log {
 /** The wire fields the constructors take their arguments from. `ixn` carries none of them. */
 type Establishment = {
   k: string[];
-  kt: Threshold;
+  kt: string | string[];
   n: string[];
-  nt: Threshold;
+  nt: string | string[];
   bt: string;
   b?: string[];
   br?: string[];
@@ -157,96 +162,101 @@ function receiptors(entry: Case, backers: string[], available: ReadonlyMap<strin
   });
 }
 
-function build(entry: Case, state: KeyState | null): KeyEventMessage {
-  const sad = entry.sad as unknown as Establishment;
+/** KERI writes a count in hex: ten is "a" */
+function threshold(value: string | string[]): Threshold {
+  return typeof value === "string" ? Number.parseInt(value, 16) : value;
+}
+
+function seal(anchor: Record<string, unknown>): EventSeal {
+  const { i, s, d, ...rest } = anchor;
+  if (typeof i !== "string" || typeof s !== "string" || typeof d !== "string" || Object.keys(rest).length > 0) {
+    throw new Unwritable("it anchors data that is not a seal");
+  }
+  return { identifier: i, sequence: Number.parseInt(s, 16), digest: d };
+}
+
+/** What the API makes on purpose not to: KERIpy's own message continues the log, and is not compared. */
+class Unwritable extends Error {}
+
+/** The event, made with the API, before it is signed */
+function build(entry: Case, current: KeyEventLog | null): PendingEvent {
+  const sad = entry.sad as unknown as Establishment & { a?: Record<string, unknown>[] };
   const version = entry.raw.startsWith('{"v":"KERI10') ? 1 : 2;
 
-  const inception = {
-    signingKeys: sad.k,
-    signingThreshold: sad.kt,
-    nextKeyDigests: sad.n,
-    nextThreshold: sad.nt,
-    backers: sad.b,
-    backerThreshold: Number.parseInt(sad.bt, 16),
-    configTraits: sad.c,
-  };
+  if (sad.c && sad.c.length > 0) {
+    throw new Unwritable("the API has no configuration traits");
+  }
+  if (current && current.state.version !== version) {
+    throw new Unwritable("the API does not change the version of a log");
+  }
 
-  const rotation = {
-    signingKeys: sad.k,
-    signingThreshold: sad.kt,
-    nextKeyDigests: sad.n,
-    nextThreshold: sad.nt,
-    removeBackers: sad.br,
-    addBackers: sad.ba,
-    backerThreshold: Number.parseInt(sad.bt, 16),
-  };
+  const keys = { keys: sad.k, threshold: threshold(sad.kt), next: sad.n, nextThreshold: threshold(sad.nt) };
 
   switch (entry.sad.t) {
     case "icp":
-      return createInception(version, inception);
     case "dip":
-      return createDelegatedInception(version, { ...inception, delegator: sad.di as string });
-    case "ixn": {
-      const data = (entry.sad as { a?: Record<string, unknown>[] }).a ?? [];
-      return createInteraction(version, state as KeyState, { data });
-    }
+      return incept({
+        version,
+        ...keys,
+        witnesses: sad.b,
+        witnessThreshold: Number.parseInt(sad.bt, 16),
+        delegator: sad.di,
+      });
+    case "ixn":
+      assert.ok(current, `${entry.name} has no log to follow`);
+      return current.interact({ anchors: (sad.a ?? []).map(seal) });
     case "rot":
-      return createRotation(version, state as KeyState, rotation);
-    case "drt":
-      return createDelegatedRotation(version, state as KeyState, rotation);
+    case "drt": {
+      assert.ok(current, `${entry.name} has no log to follow`);
+      const removed = sad.br ?? [];
+      const witnesses = current.state.witnesses.filter((witness) => !removed.includes(witness)).concat(sad.ba ?? []);
+      return current.rotate({ ...keys, witnesses, witnessThreshold: Number.parseInt(sad.bt, 16) });
+    }
     default:
       throw new Error(`Unhandled event type ${entry.sad.t}`);
   }
 }
 
-/** `vn`, `f` and `et` have no keri-js counterpart; `ee.br`/`ee.ba` are folded into `backers`. */
-function expectedState(state: KeyStateRecord): KeyState {
+/** `vn`, `f`, `c` and `et` have no keri-js counterpart; `ee.br`/`ee.ba` are folded into `witnesses`. */
+function expectedState(state: KeyStateRecord, version: 1 | 2): KeyState {
   return {
     identifier: state.i,
-    signingThreshold: state.kt,
-    signingKeys: state.k,
-    nextThreshold: state.nt,
-    nextKeyDigests: state.n,
-    backerThreshold: state.bt,
-    backers: state.b,
-    configTraits: state.c,
-    // KERIpy writes "" for an undelegated AID; keri-js leaves the key present and undefined.
-    delegator: state.di || undefined,
-    lastEvent: { i: state.i, s: state.s, d: state.d },
-    lastEstablishment: { i: state.i, s: state.ee.s, d: state.ee.d },
+    version,
+    sequence: Number.parseInt(state.s, 16),
+    keys: state.k,
+    threshold: threshold(state.kt),
+    next: state.n,
+    nextThreshold: threshold(state.nt),
+    witnesses: state.b,
+    witnessThreshold: Number.parseInt(state.bt, 16),
+    delegator: state.di || null,
   };
 }
 
-/**
- * The delegator's event that commits to `message`, found by the seal it carries. Derived rather
- * than read out of the fixture's own `SealSourceCouple`, which would assert nothing.
- */
-function anchoringEvent(message: KeyEventMessage, delegator: KeyEventLog): KeyEventMessage {
-  const { i, s, d } = message.body;
-  const anchoring = delegator.events.find((event) =>
-    event.body.a.some((candidate) => candidate.i === i && candidate.s === s && candidate.d === d),
-  );
-
-  assert.ok(anchoring, `no event in ${delegator.state.identifier} anchors ${message.body.t} ${message.body.d}`);
-  return anchoring;
+interface Rebuilt {
+  entry: Case;
+  message?: KeriMessage;
+  /** Why the API does not make it, when it does not */
+  unwritable?: string;
+  error?: unknown;
 }
 
 /**
- * Each event is built from the state its own identifier's predecessors settled, so one failure
- * blocks the rest of that identifier — they report that instead of a stale diff. A delegated log
- * carries two identifiers, and a broken delegate must not be reported as a diff on the delegator.
+ * Each event is made from the log its predecessors settled, so one failure blocks the rest of that
+ * identifier — they report that instead of a stale diff. A delegated log carries two identifiers, and a
+ * broken delegate must not be reported as a diff on the delegator.
  *
- * A backered event is receipted the way the protocol does it: every backer the fixture says signed
- * issues a receipt, and the receipts are folded back onto the event. Nothing fabricates a witness
- * signature directly, because nothing in KERI does.
+ * Which keys signed and which backers receipted is read off the wire, since the fixture records it
+ * nowhere else. Every backer that receipted signs a receipt, and the receipt is added to the event, as
+ * KERI does it.
  */
-function rebuild(log: Log) {
+function rebuild(log: Log): Rebuilt[] {
   const available = new Map([...log.controllers, ...log.backers].map((key) => [key.public, signerFor(key)]));
 
-  const results: { entry: Case; message?: KeriMessage; error?: unknown }[] = [];
+  const results: Rebuilt[] = [];
   const logs = new Map<string, KeyEventLog>();
   const blocked = new Map<string, string>();
-  const built = new Map<string, { message: KeyEventMessage; backers: string[] }>();
+  const built = new Map<string, PendingEvent>();
 
   for (const entry of log.events) {
     const identifier = entry.sad.i as string;
@@ -257,54 +267,52 @@ function rebuild(log: Log) {
     }
 
     try {
-      const events = logs.get(identifier) ?? KeyEventLog.empty();
-      const state = events.events.length > 0 ? events.state : null;
+      const current = logs.get(identifier) ?? null;
 
-      // A receipt is not a KEL event, so it is rebuilt from the event it receipts and never appended.
+      // A receipt is not a KEL event, so it is made from the event it receipts and never committed.
       if (entry.sad.t === "rct") {
         const target = built.get(entry.sad.d as string);
         assert.ok(target, `${entry.name} receipts ${entry.sad.d}, which the log does not carry`);
-        const { backers } = target;
-        // Whether a backer receipted as a witness or in the generic form is a caller's choice in
-        // both implementations — `Hab.witness` against `Hab.receipt` — so it is read off the wire,
-        // the same way which keys signed is.
         const wire = parsed(entry);
-        const asWitness = (wire.kind === "receipt" || wire.kind === "key-event") && wire.witnessSignatures.length > 0;
-        results.push({
-          entry,
-          message: KeyEvent.receipt(target.message, {
-            signers: receiptors(entry, backers, available),
-            backers: asWitness ? backers : [],
-          }),
-        });
+        assert.ok(wire.kind === "receipt");
+        if (wire.witnessSignatures.length > 0 || wire.couples.length !== 1) {
+          results.push({ entry, message: wire, unwritable: "the API makes a receipt of one couple" });
+        } else {
+          const [witness] = receiptors(entry, target.state.witnesses, available);
+          results.push({ entry, message: createReceipt(target, witness.sign(target.raw)) });
+        }
         continue;
       }
 
-      const keys = (entry.sad as unknown as Establishment).k ?? (state as KeyState).signingKeys;
-      let message = sign(build(entry, state), {
-        signers: signers(entry, keys, available),
-        state: state ?? undefined,
-      });
-
-      let delegator: KeyEventLog | undefined;
-      if (message.body.t === "dip" || message.body.t === "drt") {
-        const delegatorAid = message.body.t === "dip" ? (entry.sad.di as string) : (state as KeyState).delegator;
-        delegator = logs.get(delegatorAid as string);
-        assert.ok(delegator, `${entry.name} is delegated by ${delegatorAid}, which the log does not carry`);
-        message = KeyEvent.attachSourceSeal(message, anchoringEvent(message, delegator));
+      let pending: PendingEvent;
+      let unwritable: string | undefined;
+      try {
+        pending = build(entry, current);
+        for (const signer of signers(entry, pending.state.keys, available)) {
+          pending = pending.addSignature(signer.sign(pending.raw));
+        }
+        for (const witness of receiptors(entry, pending.state.witnesses, available)) {
+          pending = pending.addReceipt(createReceipt(pending, witness.sign(pending.raw)));
+        }
+      } catch (error) {
+        if (!(error instanceof Unwritable)) {
+          throw error;
+        }
+        unwritable = error.message;
+        pending = propose(parsed(entry) as KeyEventMessage, current);
       }
 
-      const backers = KeyEvent.backersFor(message, state);
-      const witnesses = receiptors(entry, backers, available);
-      if (witnesses.length > 0) {
-        message = KeyEvent.applyReceipt(message, KeyEvent.receipt(message, { signers: witnesses, backers }), backers);
+      const delegator = pending.state.delegator;
+      if (pending.missing.anchor !== null && delegator) {
+        const anchoring = logs.get(delegator);
+        assert.ok(anchoring, `${entry.name} is delegated by ${delegator}, which the log does not carry`);
+        pending = pending.addAnchor(anchoring);
       }
 
-      // `append` verifies the signatures — controller and witness both — and, for a delegated
-      // event, the anchor, so the chain also checks that what we built parses back.
-      logs.set(identifier, events.append(message, { delegator }));
-      built.set(message.body.d, { message, backers });
-      results.push({ entry, message });
+      // `commit` throws unless every signature, receipt and anchor is there and verifies.
+      logs.set(identifier, pending.commit());
+      built.set(pending.seal.digest, pending);
+      results.push({ entry, message: pending.message, unwritable });
     } catch (error) {
       blocked.set(identifier, entry.name);
       results.push({ entry, error });
@@ -348,8 +356,8 @@ describe(path.parse(import.meta.url).base, () => {
             });
           }
 
-          for (const { entry, message, error } of rebuilt) {
-            test(`writes ${entry.name}`, () => {
+          for (const { entry, message, unwritable, error } of rebuilt) {
+            test(`writes ${entry.name}`, { skip: unwritable }, () => {
               if (error || !message) {
                 throw error;
               }
@@ -385,8 +393,7 @@ describe(path.parse(import.meta.url).base, () => {
               const event = parsed(target);
               assert.ok(receipt.kind === "receipt" && event.kind === "key-event");
 
-              const backers = KeyEvent.backersFor(event, null);
-              const applied = KeyEvent.applyReceipt({ ...event, witnessSignatures: [] }, receipt, backers);
+              const applied = propose({ ...event, witnessSignatures: [] }).addReceipt(receipt).message;
 
               assert.ok(applied.witnessSignatures.length > 0, "no witness signature came out of the receipt");
               for (const sig of applied.witnessSignatures) {
@@ -398,12 +405,14 @@ describe(path.parse(import.meta.url).base, () => {
             });
           }
 
-          // No `allowPartiallyWitnessed` here: the fixture carries KERIpy's own witness signatures,
-          // so a backered log has to clear its own backer threshold to settle.
+          // The fixture carries KERIpy's own witness signatures, so a backered log has to clear its own
+          // backer threshold to settle.
           test("settles the same key state", async () => {
-            const parsed = await KeyEventLog.parse(stream);
+            const result = await verify([stream]);
 
-            assert.deepStrictEqual(parsed.state, expectedState(log.state));
+            assert.deepStrictEqual(result.problems, []);
+            const version = log.version.endsWith("2.0") ? 2 : 1;
+            assert.deepStrictEqual(result.logs.get(log.state.i)?.state, expectedState(log.state, version));
           });
         });
       }

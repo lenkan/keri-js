@@ -12,7 +12,7 @@ The public API makes **KERI v1** messages, and reads and verifies v1 and v2 mess
 | --- | --- |
 | Event construction (`icp`/`rot`/`ixn`/`dip`/`drt`) | `src/key-events/key-event.ts` |
 | Receipts (`rct`) | `src/key-events/receipt-event.ts` |
-| KEL replay, state transitions, delegator anchors | `src/key-events/log.ts` |
+| Logs, pending events, state transitions, delegator anchors | `src/logs/key-event-log.ts` |
 | Routed messages (`qry`/`rpy`/`exn`) | `src/routed-events/routed-event.ts` |
 | Registry events (`vcp`/`iss`/`rev`) | `src/registries/` |
 | Credentials (ACDC) | `src/credentials/credential.ts` |
@@ -21,7 +21,7 @@ The public API makes **KERI v1** messages, and reads and verifies v1 and v2 mess
 | Body types, derived from those | `src/events/body.ts` |
 | Reading and writing messages with their attachments | `src/events/read.ts`, `src/events/write.ts` |
 | Version string, size and SAID | `src/events/encode.ts`, `src/events/said.ts` |
-| `sign`, for key events and routed messages | `src/signing/main.ts`, `src/key-events/sign.ts`, `src/routed-events/endorse.ts` |
+| Signing routed messages, and verifying their sender | `src/logs/routed-message.ts` |
 | Keys and signers | `src/keys/keys.ts`, `src/keys/signer.ts` |
 | Signatures and thresholds | `src/keys/verify.ts`, `src/keys/threshold.ts` |
 | Cross-protocol verification | `src/logs/verify.ts` |
@@ -97,7 +97,7 @@ Field order: `[v, t, d, i, s, kt, k, nt, n, bt, b, c, a]` (`s = "0"`).
 
 For self-addressing AIDs `i == d`. Both are computed by replacing them with same-length dummy values, serialising, hashing, then substituting the CESR-encoded digest back.
 
-`KeyEvent.incept` makes `i` a SAID for a transferable key, and uses the key itself as `i` for a single non-transferable one. A verifier also accepts a transferable key as `i`, as long as it is the only signing key.
+`incept` makes `i` a SAID for a transferable key, and uses the key itself as `i` for a single non-transferable one. A verifier also accepts a transferable key as `i`, as long as it is the only signing key.
 
 ### Rotation (`rot`)
 
@@ -115,7 +115,7 @@ State-preserving — anchors external data via seals in `a`. Signed by current k
 
 Field order: `[v, t, d, i, s]`.
 
-Body is just a reference to a key event; the signatures are attached via CESR groups, and are over the **receipted event's** bytes, not the receipt's. A witness names itself by its position in the event's `b`, using the `WitnessIdxSigs` group (count code `B` in v1, `L` in v2); anyone else non-transferable names itself by prefix, using `NonTransReceiptCouples` (`C` in v1, `M` in v2) carrying `(prefix, signature)` couples. `KeyEvent.applyReceipt` turns a couple whose prefix is in `b` into an indexed signature. Transferable signers use a `TransIdxSigGroups` seal instead, which this codebase does not read on a receipt.
+Body is just a reference to a key event; the signatures are attached via CESR groups, and are over the **receipted event's** bytes, not the receipt's. A witness names itself by its position in the event's `b`, using the `WitnessIdxSigs` group (count code `B` in v1, `L` in v2); anyone else non-transferable names itself by prefix, using `NonTransReceiptCouples` (`C` in v1, `M` in v2) carrying `(prefix, signature)` couples. `addReceipt` turns a couple whose prefix is in `b` into an indexed signature, and ignores the couples of anyone else. Transferable signers use a `TransIdxSigGroups` seal instead, which this codebase does not read on a receipt.
 
 An exported KEL carries no `rct` at all: the witness signatures ride on the events themselves as `WitnessIdxSigs`. The standalone `rct` is the witness-to-controller hop.
 
@@ -130,7 +130,7 @@ Two attachment groups can carry a *hint* about which delegator event holds the a
 | `SealSourceCouples` | `(snu, digest)` | Delegator event's sequence + SAID. Used when delegator is implied. |
 | `SealSourceTriples` | `(prefix, snu, digest)` | Same, plus explicit delegator prefix. Filtered on `prefix == body.di`. |
 
-Both are `sourceSeals` on the message, where a triple has an `i` and a couple does not. `KeyEventLog.append` requires every attached hint to hold: the delegator event must exist and contain a matching seal. Without a hint, it looks for any event of the delegator that anchors the delegated one, since KERIpy does not always send one. Verification is **opt-in**: pass the delegator's KEL as `delegator`. `KeyEventLog.parse` and `fromMessages` do so themselves when the delegator's events are in the input.
+Both are `sourceSeals` on the message, where a triple has an `i` and a couple does not. A delegated event is pending until the delegator's log anchors it: `addAnchor(log)` looks for any event of the delegator that anchors it, since KERIpy does not always send a hint. `verify` does so itself when the delegator's events are in the input.
 
 ### Routed messages (`qry` / `rpy` / `exn`)
 
@@ -140,7 +140,7 @@ Both are `sourceSeals` on the message, where a triple has an `i` and a couple do
 | `rpy` | `[v, t, d, dt, r, a]` |
 | `exn` | `[v, t, d, i, rp, p, dt, r, q, a, e]` |
 
-They are in no log, so a signature has to say whose keys it is made with. That is an *endorsement*: the identifier, its establishment event, and indexed signatures. `sign(message, { state })` makes it from the key state of the signer, and `RoutedEvent.verify(message, state)` checks it. An endorsement that names another establishment event than the last one is reported as `stale-establishment`, so that a signature from before a rotation cannot be replayed after it.
+They are in no log, so a signature has to say whose keys it is made with. That is an *endorsement*: the identifier, its establishment event, and indexed signatures. `log.exchange`, `log.reply` and `log.query` make a pending message that is signed with the keys of the log, and `verify` checks its sender against the sender's log. An endorsement that names another establishment event than the last one is not accepted, so that a signature from before a rotation cannot be replayed after it.
 
 `e` in an `exn` holds whole messages, such as the credential in an IPEX grant. Their attachments cannot be in the JSON, so they follow the `exn` in `PathedMaterialCouples` groups, each with the path of its message, such as `-e-acdc`.
 
@@ -161,7 +161,7 @@ They are in no log, so a signature has to say whose keys it is made with. That i
 | `PathedMaterialCouples` | `-L` | `-P` | the attachments of an embedded message, in `embeds` |
 | `AttachmentGroup` | `-V` | `-C` | holds the others |
 
-A source seal points at the event that proves the message: a couple on a delegated event or a registry event names the key event that anchors it, and a triple on a credential names its issuance. KERIpy ignores a couple on a credential. `KeyEvent.attachSourceSeal` writes the right one.
+A source seal points at the event that proves the message: a couple on a delegated event or a registry event names the key event that anchors it, and a triple on a credential names its issuance. KERIpy ignores a couple on a credential. `attachSourceSeal` in `src/key-events/` writes the right one.
 
 ## 4. SAID
 
@@ -191,31 +191,30 @@ Seals appear in the `a` field of events and bind external data into the KEL.
 
 ## 6. Per-event processing
 
-Replaying a KEL from `icp` forward yields deterministic state. Per-event flow lives in `KeyEventLog.append` (`src/key-events/log.ts`):
+Replaying a KEL from `icp` forward yields deterministic state. Per-event flow lives in `src/logs/key-event-log.ts`:
 
 1. Validate structure and event type (`icp`/`ixn`/`rot`/`dip`/`drt`).
 2. Verify SAID — recompute and compare `d`. For an inception, `i` must be either that same SAID or the event's only signing key.
 3. For non-inception events, verify sequence continuity (`s == prev.s + 1`) and prior digest chaining (`p == prev.d`). Nothing may follow an event without next keys.
 4. For rotations, verify that the digest of each new key is in the prior `n`.
 5. Verify the signatures against the signing threshold, and those of the backers against the backer threshold. Both are over `raw`, and the body is read from `raw` too, so what is checked is what was signed.
-6. For `dip`/`drt` with a delegator KEL in scope, verify the delegator-anchor seal (see Delegation above).
+6. For `dip`/`drt`, wait for the delegator's anchor (see Delegation above).
 7. Apply state transition.
 
-Resulting state shape:
+Resulting state shape (`KeyState`):
 
 ```ts
 {
   identifier: string,
-  signingKeys: string[],
-  signingThreshold: Threshold,   // hex string, or a list of fractions
-  nextKeyDigests: string[],
+  version: 1 | 2,
+  sequence: number,
+  keys: string[],
+  threshold: Threshold,          // a count, or a list of fractions
+  next: string[],                // digests of the next keys
   nextThreshold: Threshold,
-  backers: string[],
-  backerThreshold: string,       // hex
-  configTraits: string[],
-  delegator?: string,
-  lastEvent: { i, s, d },
-  lastEstablishment: { i, s, d } // what an endorsement names
+  witnesses: string[],
+  witnessThreshold: number,
+  delegator: string | null,
 }
 ```
 

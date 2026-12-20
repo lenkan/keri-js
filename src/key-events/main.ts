@@ -1,33 +1,16 @@
 /**
- * Key events — the messages that make up a Key Event Log, the receipt that
- * endorses one, and the log itself.
- *
- * Re-exported from the package root as the `KeyEvent` namespace. Submodules
- * needing more than this list import `./internal.ts`.
+ * The messages of a key event log, and the receipt of one. `logs` makes them, and decides what they
+ * mean.
  */
-export type {
-  Anchorable,
-  DelegatedInceptArgs,
-  DelegatedRotateArgs,
-  DipEventBody,
-  DrtEventBody,
-  InceptArgs,
-  InceptEventBody,
-  InteractArgs,
-  InteractEventBody,
-  KeyEventBody,
-  KeyState,
-  RotateArgs,
-  RotateEventBody,
-} from "./key-event.ts";
 export {
   attachSourceSeal,
-  backersFor,
-  delegatedIncept,
-  delegatedRotate,
-  incept,
-  interact,
-  rotate,
+  createDelegatedInception,
+  createDelegatedRotation,
+  createInception,
+  createInteraction,
+  createRotation,
+  isKelEventType,
+  type Prior,
+  verifyInception,
 } from "./key-event.ts";
-export { type AppendOptions, KeyEventLog } from "./log.ts";
-export { applyReceipt, type ReceiptArgs, type ReceiptEventBody, receipt } from "./receipt-event.ts";
+export { receipt } from "./receipt-event.ts";

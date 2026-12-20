@@ -4,8 +4,8 @@ import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { decodeUtf8 } from "../src/cesr/main.ts";
 import { parse } from "../src/main.ts";
-import { exchangeV2, queryV2, replyV2 } from "../src/routed-events/internal.ts";
-import * as RoutedEvent from "../src/routed-events/main.ts";
+// The sender of these has no seeds, so they are made with the constructors that the logs use.
+import { exchange, exchangeV2, query, queryV2, reply, replyV2 } from "../src/routed-events/main.ts";
 
 interface Vector {
   // biome-ignore lint/suspicious/noExplicitAny: whatever KERIpy wrote
@@ -34,17 +34,17 @@ describe(basename(import.meta.url), () => {
 
     test("writes the query", () => {
       const { dt, r, rr, q } = qry.sad;
-      assert.equal(decodeUtf8(RoutedEvent.query({ dt, r, rr, q }).raw), qry.raw);
+      assert.equal(decodeUtf8(query({ dt, r, rr, q }).raw), qry.raw);
     });
 
     test("writes the reply", () => {
       const { dt, r, a } = rpy.sad;
-      assert.equal(decodeUtf8(RoutedEvent.reply({ dt, r, a }).raw), rpy.raw);
+      assert.equal(decodeUtf8(reply({ dt, r, a }).raw), rpy.raw);
     });
 
     test("writes the exchange", () => {
       const { i, rp, p, dt, r, q, a } = exn.sad;
-      const message = RoutedEvent.exchange({
+      const message = exchange({
         sender: i,
         recipient: rp,
         p,

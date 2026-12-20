@@ -1,6 +1,6 @@
 import { bodyOf, type Endorsement, type KeriMessage, type RoutedMessage, verifyEventSaid } from "../events/main.ts";
 import { encodeSignature, indexSignatures, isTransferable, verifySignature } from "../keys/main.ts";
-import { exchange, exchangeV2, query, queryV2, reply, replyV2 } from "../routed-events/internal.ts";
+import { exchange, exchangeV2, query, queryV2, reply, replyV2 } from "../routed-events/main.ts";
 import {
   type AddedSignature,
   addIndexed,
