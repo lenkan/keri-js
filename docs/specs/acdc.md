@@ -4,7 +4,7 @@
 
 **Upstream:** https://github.com/trustoverip/kswg-acdc-specification ([spec body](https://github.com/trustoverip/kswg-acdc-specification/blob/main/spec/spec-body.md))
 
-This codebase implements **ACDC v1** (legacy version strings, `vcp`/`iss`/`rev` TEL events). The v2 spec changes several field labels (`rd`/`ri`, `A` aggregate, `bup` blindable updates, `rip`/`upd` TEL types) and adds selective disclosure — those features are **not implemented**. Where this doc references v2 it is flagged.
+This codebase implements **ACDC v1** (legacy version strings, `vcp`/`iss`/`rev` TEL events). The v2 spec changes several field labels (`rd`/`ri`, `A` aggregate, `bup` blindable updates, `rip`/`upd` TEL types) and adds selective disclosure — those features are **not implemented**, and an ACDC v2 message is read as `unknown`. The fields of v1 are declared in `src/events/versions/acdc-v1.ts`. Where this doc references v2 it is flagged.
 
 Builds on [`./cesr.md`](./cesr.md) (encoding) and [`./keri.md`](./keri.md) (KELs, AIDs, seals).
 

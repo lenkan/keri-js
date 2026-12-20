@@ -4,7 +4,7 @@
 
 **Upstream:** https://github.com/trustoverip/kswg-keri-specification ([spec body](https://github.com/trustoverip/kswg-keri-specification/blob/main/spec/spec-body.md))
 
-This codebase makes **KERI v1** messages, and reads and verifies v1 and v2 messages with a JSON body. Witness-agreement specifics live in [`../kawa.md`](../kawa.md).
+The public API makes **KERI v1** messages, and reads and verifies v1 and v2 messages with a JSON body. v2 messages can be made through the `internal.ts` files. Witness-agreement specifics live in [`../kawa.md`](../kawa.md).
 
 ## 1. Where things live
 
@@ -17,7 +17,8 @@ This codebase makes **KERI v1** messages, and reads and verifies v1 and v2 messa
 | Registry events (`vcp`/`iss`/`rev`) | `src/registries/` |
 | Credentials (ACDC) | `src/credentials/credential.ts` |
 | Message types | `src/events/message.ts` |
-| Fields of each message, and checking their types | `src/events/body.ts` |
+| Fields of each message: order, values, which are the SAID | `src/events/versions/` |
+| Body types, derived from those | `src/events/body.ts` |
 | Reading and writing messages with their attachments | `src/events/read.ts`, `src/events/write.ts` |
 | Version string, size and SAID | `src/events/encode.ts`, `src/events/said.ts` |
 | `sign`, for key events and routed messages | `src/signing/main.ts`, `src/key-events/sign.ts`, `src/routed-events/endorse.ts` |
@@ -74,6 +75,22 @@ Compact field labels:
 | `a` | Anchors / seals |
 | `di` | Delegator AID (`dip` only) |
 
+### Versions
+
+`icp`, `dip`, `ixn` and `rct` have the same fields in both versions. The others differ:
+
+| Type | v1 | v2 |
+| --- | --- | --- |
+| `rot`, `drt` | `… br ba a` | `… br ba c a` |
+| `qry`, `rpy` | no sender | `i` after `d` |
+| `exn` | `i rp p dt r q a e` | `i ri x p dt r q a`, where `x` is the SAID of the `xip` |
+| `xip` | – | starts an exchange |
+| `vcp`, `iss`, `rev` | yes | moved to ACDC v2, as `rip`, `bup`, `upd` |
+
+`parse` is as strict as KERIpy: an unknown field, another order, a value of the wrong kind or a version that is not declared makes the message `unknown`, with a `problem` that says why. `verify` reports it.
+
+A log can go from v1 to v2, since KERIpy 2 continues older logs in v2. The `c` of a v2 rotation is written empty and not applied to the key state, as in KERIpy.
+
 ### Inception (`icp`)
 
 Field order: `[v, t, d, i, s, kt, k, nt, n, bt, b, c, a]` (`s = "0"`).
@@ -84,7 +101,7 @@ For self-addressing AIDs `i == d`. Both are computed by replacing them with same
 
 ### Rotation (`rot`)
 
-Field order: `[v, t, d, i, s, p, kt, k, nt, n, bt, br, ba, a]`. There is no `c` in v1.
+Field order: `[v, t, d, i, s, p, kt, k, nt, n, bt, br, ba, a]`, with `c` before `a` in v2.
 
 Rules: `s = previous.s + 1`, `p = previous.d`. New `k` must hash to the previous event's `n`. Signed under the **new** keys' threshold.
 
@@ -117,7 +134,7 @@ Both are `sourceSeals` on the message, where a triple has an `i` and a couple do
 
 ### Routed messages (`qry` / `rpy` / `exn`)
 
-| Type | Field order |
+| Type | Field order in v1 |
 | --- | --- |
 | `qry` | `[v, t, d, dt, r, rr, q]` |
 | `rpy` | `[v, t, d, dt, r, a]` |
