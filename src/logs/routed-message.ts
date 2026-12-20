@@ -4,6 +4,7 @@ import {
   isRouted,
   type KeriMessage,
   type RoutedMessage,
+  saidify,
   verifyEventSaid,
 } from "../events/main.ts";
 import { encodeSignature, indexSignatures, isTransferable, type Signature, verifySignature } from "../keys/main.ts";
@@ -118,6 +119,9 @@ export function verifyMessage(message: RoutedMessage, sender: KeyEventLog | Pend
   }
 
   const signed = ("e" in body ? body.e : {}) as Record<string, unknown>;
+  if (Object.keys(signed).length > 0 && saidify(signed, ["d"]).d !== signed.d) {
+    throw new Error("The SAID of the embedded messages is wrong");
+  }
   for (const [label, embed] of Object.entries(message.embeds)) {
     if (JSON.stringify(bodyOf(embed)) !== JSON.stringify(signed[label])) {
       throw new Error(`The embedded ${label} is not the one that is signed`);

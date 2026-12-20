@@ -81,6 +81,20 @@ def exchange():
     return serder
 
 
+def forward(signed_inception):
+    """An exchange that embeds the signed inception, as `Hab.exchange` writes it. Version 1 only."""
+    from keri.peer import exchanging
+
+    serder, end = exchanging.exchange(
+        route="/fwd",
+        sender=SENDER,
+        payload={},
+        embeds={"evt": bytes(signed_inception)},
+        date=STAMP,
+    )
+    return serder, sign(serder, pipelined=False) + end
+
+
 def entry(serder, stream):
     raw = serder.raw.decode("utf-8")
     return {"sad": serder.ked, "raw": raw, "attachments": bytes(stream)[len(raw) :].decode("utf-8")}
@@ -111,6 +125,9 @@ vectors = {
     # `Hab.exchange` does not put the signatures of an exchange in an attachment group.
     "exn": entry(exn, sign(exn, pipelined=False)),
 }
+
+if not KERIPY_2:
+    vectors["fwd"] = entry(*forward(signed_inception))
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("directory", type=Path, help="where keri-<version>.json is written")

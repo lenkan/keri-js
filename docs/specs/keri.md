@@ -152,7 +152,7 @@ Both are `sourceSeals` on the message, where a triple has an `i` and a couple do
 
 They are in no log, so a signature has to say whose keys it is made with. That is an *endorsement*: the identifier, its establishment event, and indexed signatures. A query names no event, so it is signed with the keys the sender has now. Both are as KERIpy writes them. `log.exchange`, `log.reply` and `log.query` make a pending message that is signed with the keys of the log, and `verify` checks its sender against the sender's log. An endorsement that names another establishment event than the last one is not accepted, so that a signature from before a rotation cannot be replayed after it.
 
-`e` in an `exn` holds whole messages, such as the credential in an IPEX grant. Their attachments cannot be in the JSON, so they follow the `exn` in `PathedMaterialCouples` groups, each with the path of its message, such as `-e-acdc`.
+`e` in an `exn` holds whole messages, such as the credential in an IPEX grant. Their attachments cannot be in the JSON, so they follow the `exn` in `PathedMaterialCouples` groups, each with the path of its message, such as `-e-acdc`. The block has its own SAID `d`, written after the labels and computed over the 44-character `#` placeholder, as KERIpy's `exchanging.exchange` does; `verify` checks it.
 
 ### Attachments
 

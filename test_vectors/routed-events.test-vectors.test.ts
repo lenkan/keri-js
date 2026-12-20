@@ -12,6 +12,7 @@ import {
   type KeyEventLog,
   type PendingMessage,
   parse,
+  verify,
 } from "../src/main.ts";
 
 interface Vector {
@@ -27,6 +28,8 @@ interface Vectors {
   qry: Vector;
   rpy: Vector;
   exn: Vector;
+  /** An exchange that embeds the inception of the sender, in version 1 only */
+  fwd?: Vector;
 }
 
 function load(keripy: string): Vectors {
@@ -69,7 +72,7 @@ async function kindOf({ raw, attachments }: Vector): Promise<string> {
 describe(basename(import.meta.url), () => {
   describe("keripy 1.3.6", () => {
     const vectors = load("1.3.6");
-    const { icp, qry, rpy, exn } = vectors;
+    const { icp, qry, rpy, exn, fwd } = vectors;
     const log = sender(vectors, 1);
 
     test("reads the messages", async () => {
@@ -96,6 +99,20 @@ describe(basename(import.meta.url), () => {
       const { rp, p, r, q, a } = exn.sad;
       const pending = log.exchange({ route: r, recipient: rp, prior: p, query: q, data: a, timestamp: timestamp(exn) });
       assert.deepEqual(written(signed(vectors, pending)), exn);
+    });
+
+    test("writes an exchange that embeds a message", () => {
+      assert.ok(fwd);
+      const { r, a } = fwd.sad;
+      const pending = log.exchange({ route: r, data: a, embeds: { evt: log.messages[0] }, timestamp: timestamp(fwd) });
+      assert.deepEqual(written(signed(vectors, pending)), fwd);
+    });
+
+    test("verifies an exchange that embeds a message", async () => {
+      assert.ok(fwd);
+      const result = await verify([log, fwd.raw + fwd.attachments]);
+      assert.deepEqual(result.problems, []);
+      assert.equal(result.messages[0].route, "/fwd");
     });
   });
 

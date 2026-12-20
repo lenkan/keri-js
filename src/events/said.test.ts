@@ -4,12 +4,6 @@ import { describe, test } from "node:test";
 import { saidify } from "./said.ts";
 
 describe(basename(import.meta.url), () => {
-  test("should return the event unchanged when no labels provided", () => {
-    const event = { d: "placeholder", foo: "bar" };
-    const result = saidify(event);
-    assert.deepStrictEqual(result, { d: "placeholder", foo: "bar" });
-  });
-
   test("should return the event unchanged when labels is empty", () => {
     const event = { d: "placeholder", foo: "bar" };
     const result = saidify(event, []);
@@ -27,6 +21,13 @@ describe(basename(import.meta.url), () => {
     );
 
     assert.strictEqual(result.d, "EI79ZeCJ0lOCeADL-5zxU27RQznIMcKZ5jKyxZO17X3v");
+  });
+
+  test("should hash the placeholder, whatever the labeled field holds", () => {
+    const empty = saidify({ foo: "bar", d: "" }, ["d"]);
+    const placeholder = saidify({ foo: "bar", d: "#".repeat(44) }, ["d"]);
+
+    assert.equal(empty.d, placeholder.d);
   });
 
   test("should be deterministic for the same input", () => {

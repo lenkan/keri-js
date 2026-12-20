@@ -97,18 +97,10 @@ export interface ExchangeV2EventArgs extends Omit<ExchangeEventArgs, "embeds"> {
   exchange?: string;
 }
 
-interface ExchangeEmbedding {
-  d: string;
-  [key: string]: string | Record<string, unknown>;
-}
-
 export function exchange(args: ExchangeEventArgs): RoutedMessage<ExchangeEventBody> {
   const embeds = args.embeds ?? {};
-  const block: ExchangeEmbedding = { d: "" };
-
-  for (const [label, message] of Object.entries(embeds)) {
-    block[label] = message.body;
-  }
+  // KERIpy writes the labels first, and the SAID after them.
+  const block = { ...Object.fromEntries(Object.entries(embeds).map(([label, { body }]) => [label, body])), d: "" };
 
   const body = encodeEvent<ExchangeEventBody>({
     v: KERI_VERSION_STRINGS[1],

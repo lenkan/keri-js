@@ -1,12 +1,11 @@
 import { decodeUtf8, encodePrimitive, salts, VersionString } from "../cesr/main.ts";
 import type { VerifyResult } from "../keys/main.ts";
 import { serialize } from "./message.ts";
-import { saidify } from "./said.ts";
+import { DUMMY_SAID, saidify } from "./said.ts";
 import type { MessageDefinition } from "./versions/field.ts";
 import { checkFields, definitionOf, saidLabels } from "./versions/resolve.ts";
 
-/** Placeholder occupying a SAID field while the digest over the event is computed. */
-export const DUMMY_SAID = "#".repeat(44);
+export { DUMMY_SAID };
 
 export type KeriVersion = 1 | 2;
 

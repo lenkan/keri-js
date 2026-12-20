@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
-import { encode, parse, type RoutedMessage } from "../events/main.ts";
+import { encode, encodeEvent, parse, type RoutedMessage, routedMessage } from "../events/main.ts";
 import { generateKeyPair } from "../keys/main.ts";
 import { incept, type KeyEventLog, verifyMessage } from "./main.ts";
 
@@ -131,6 +131,18 @@ describe(basename(import.meta.url), () => {
       alice = rotation.addSignature(second.sign(rotation.raw)).commit();
 
       assert.throws(() => verifyMessage(signed.message, alice), /latest establishment/);
+    });
+
+    test("should throw on an exchange whose embedded messages have the wrong SAID", () => {
+      const alice = createLog();
+      const { body } = alice.exchange({ route: "/fwd", embeds: { evt: alice.messages[0] } }).message;
+      assert.ok("e" in body);
+      const wrong = encodeEvent({ ...body, d: "", e: { ...body.e, d: alice.identifier } });
+
+      assert.throws(
+        () => verifyMessage(routedMessage(wrong, { evt: alice.messages[0] }), alice),
+        /SAID of the embedded/,
+      );
     });
 
     test("should throw on an exchange from another sender", async () => {

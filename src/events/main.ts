@@ -63,5 +63,5 @@ export {
   serialize,
 } from "./message.ts";
 export { parse } from "./read.ts";
-export { type SaidArgs, saidify } from "./said.ts";
+export { saidify } from "./said.ts";
 export { type Encodable, encode, encodeAttachments } from "./write.ts";
