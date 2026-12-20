@@ -1,5 +1,5 @@
 import { decodeUtf8, encodeUtf8 } from "../cesr/main.ts";
-import { encode } from "../events/main.ts";
+import { encode } from "../main.ts";
 import type { MailboxReply } from "./witness.ts";
 
 const RETRY_MS = 5000;

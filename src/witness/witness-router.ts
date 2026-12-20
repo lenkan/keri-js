@@ -1,7 +1,8 @@
 import { decodeUtf8 } from "../cesr/main.ts";
-import { encode, formatDate, type KeriMessage, parse } from "../events/main.ts";
+import { encode, type KeriMessage, parse } from "../main.ts";
 import { type Logger, logger } from "./logger.ts";
 import { createMailboxResponse } from "./sse.ts";
+import { keriTimestamp } from "./timestamp.ts";
 import type { MailboxReply, Witness, WitnessEvent } from "./witness.ts";
 import { WitnessError } from "./witness-error.ts";
 
@@ -16,7 +17,7 @@ function withFirstSeen(message: KeriMessage, timestamp: Date): KeriMessage {
 
   return {
     ...message,
-    firstSeen: { fn: message.body.s, dt: formatDate(timestamp) },
+    firstSeen: { fn: message.body.s, dt: keriTimestamp(timestamp) },
   };
 }
 

@@ -52,8 +52,7 @@ test("KERIpy collects a receipt from each of two witnesses", async () => {
 
   const aid = await keripy.aid();
 
-  // Each witness stores only its own signature: KERIpy posts the cross-receipts
-  // back with no couples attached, so the merge never has anything to merge.
+  // KERIpy forwards each witness the receipt of the other, so both hold both.
   for (const witness of [wan, wil]) {
     const response = await fetch(`${witness.url}/oobi/${aid}`);
     assert.equal(response.status, 200);
@@ -63,6 +62,7 @@ test("KERIpy collects a receipt from each of two witnesses", async () => {
     assert.equal(parsed.length, 1);
     assert.ok(parsed[0]?.kind === "key-event");
     assert.equal(parsed[0].body.i, aid);
+    assert.equal(parsed[0].witnessSignatures.length, 2);
   }
 
   // KERIpy's own KEL is where reaching toad=2 shows: it addresses each backer

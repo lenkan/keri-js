@@ -80,6 +80,8 @@ export interface KeyState {
   identifier: string;
   version: 1 | 2;
   sequence: number;
+  /** The SAID of the last event */
+  digest: string;
   keys: string[];
   threshold: Threshold;
   next: string[];
@@ -543,6 +545,7 @@ function inceptionState(body: KeyEventBody & { t: "icp" | "dip" }): KeyState {
     identifier: body.i,
     version: versionOf(body),
     sequence: 0,
+    digest: body.d,
     keys: body.k,
     threshold: threshold(body.kt),
     next: body.n,
@@ -559,13 +562,14 @@ function continuationState(body: KeyEventBody, prior: KeyState): KeyState {
   const sequence = prior.sequence + 1;
 
   if (body.t !== "rot" && body.t !== "drt") {
-    return { ...prior, sequence };
+    return { ...prior, sequence, digest: body.d };
   }
 
   return {
     ...prior,
     version: versionOf(body),
     sequence,
+    digest: body.d,
     keys: body.k,
     threshold: threshold(body.kt),
     next: body.n,

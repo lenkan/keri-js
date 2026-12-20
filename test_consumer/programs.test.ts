@@ -53,6 +53,7 @@ describe("programs", () => {
         identifier: inception.identifier,
         version: 1,
         sequence: 2,
+        digest: rotation.seal.digest,
         keys: [second.publicKey],
         threshold: 1,
         next: [third.publicKeyDigest],

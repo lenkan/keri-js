@@ -70,6 +70,8 @@ export interface KeyState {
   identifier: string;
   version: 1 | 2;
   sequence: number;
+  /** The SAID of the last event */
+  digest: string;
   keys: string[];
   threshold: Threshold;
   next: string[];

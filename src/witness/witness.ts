@@ -13,6 +13,7 @@ import {
   type ReceiptMessage,
   type ReplyEventBody,
   type RoutedMessage,
+  type SignedMessage,
   type Signer,
   verifyMessage,
 } from "../main.ts";
@@ -79,12 +80,11 @@ function isRoute<K extends RoutedMessage["kind"]>(
   return message.kind === kind && (message as RoutedMessage).body.r === r;
 }
 
-function verificationError(message: RoutedMessage, log: PendingEvent): string | null {
+function verified(message: RoutedMessage, log: PendingEvent): SignedMessage | Error {
   try {
-    verifyMessage(message, log);
-    return null;
+    return verifyMessage(message, log);
   } catch (error) {
-    return error instanceof Error ? error.message : String(error);
+    return error instanceof Error ? error : new Error(String(error));
   }
 }
 
@@ -286,13 +286,8 @@ export class Witness {
    * POSTs it here.
    */
   async #storeMailboxRole(message: RoutedMessage<ReplyEventBody>): Promise<void> {
-    const { a } = message.body;
-    const cid = a.cid as string | undefined;
-
-    if (a.eid !== this.aid || a.role !== "mailbox") {
-      this.#log.debug("ignoring end role: not a mailbox role for this witness", { role: a.role, eid: a.eid });
-      return;
-    }
+    // Who it claims to be from, which says whose keys to verify it with
+    const cid = message.body.a.cid as string | undefined;
 
     if (cid === undefined) {
       this.#log.warn("ignoring end role: missing a.cid");
@@ -305,9 +300,15 @@ export class Witness {
       return;
     }
 
-    const error = verificationError(message, log);
-    if (error !== null) {
-      this.#log.warn("ignoring end role: reply verification failed", { cid, error });
+    const signed = verified(message, log);
+    if (signed instanceof Error) {
+      this.#log.warn("ignoring end role: reply verification failed", { cid, error: signed.message });
+      return;
+    }
+
+    const { eid, role } = signed.data;
+    if (eid !== this.aid || role !== "mailbox") {
+      this.#log.debug("ignoring end role: not a mailbox role for this witness", { role, eid });
       return;
     }
 
@@ -363,13 +364,10 @@ export class Witness {
    * that one field, and these carry IPEX credential delivery.
    */
   async #queryMailbox(message: RoutedMessage<QueryEventBody>): Promise<MailboxReply[]> {
-    const { i, topics } = message.body.q as {
-      i?: string;
-      topics?: Record<string, number>;
-    };
-
-    if (!i || !topics) {
-      this.#log.warn("ignoring query: missing q.i or q.topics");
+    // Whose mailbox it claims to read, which says whose keys to verify it with
+    const i = message.body.q.i as string | undefined;
+    if (!i) {
+      this.#log.warn("ignoring query: missing q.i");
       return [];
     }
 
@@ -379,9 +377,15 @@ export class Witness {
       return [];
     }
 
-    const error = verificationError(message, log);
-    if (error !== null) {
-      this.#log.warn("ignoring query: not signed by the mailbox owner", { aid: i, error });
+    const signed = verified(message, log);
+    if (signed instanceof Error) {
+      this.#log.warn("ignoring query: not signed by the mailbox owner", { aid: i, error: signed.message });
+      return [];
+    }
+
+    const topics = signed.query.topics as Record<string, number> | undefined;
+    if (!topics) {
+      this.#log.warn("ignoring query: missing q.topics");
       return [];
     }
 

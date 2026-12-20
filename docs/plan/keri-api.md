@@ -57,13 +57,18 @@ is `src/main.ts`.
    are a `Couple`.
 9. `createRegistry`'s `nonce` and `encodeAttachments` are in `keri.d.ts`.
 
-**Smaller things.**
+**Smaller things.** All done.
 
-10. `KeyState` has no digest of the last event. A caller that wants a seal of it reads `messages`.
-11. The witness reads message bodies (`q.i`, `a.cid`) where `SignedMessage` already has `query` and
-    `data`. It could use those.
-12. `verifyMessage` takes a pending event as the sender, which `verify` never does. The witness needs it,
-    since it keeps logs that are not fully receipted. That is the answer to the open question about it.
+10. `KeyState.digest` is the SAID of the last event.
+11. The witness reads the body only for whose keys to verify with, and the rest from the
+    `SignedMessage`.
+12. The witness reaches `keri` through `../main.ts` only, with its own formatter for a first-seen time.
+13. The interop warning was our witness: it grouped a v1 receipt, and KERIpy's controller forwards a
+    receipt to the other witnesses after stripping one count code. A v1 receipt is now not grouped, as
+    KERIpy's habitat writes it, the fixtures are regenerated so, and the interop test checks that each
+    witness holds both receipts.
+14. `verifyMessage` takes a pending event as the sender, which `verify` never does. The witness needs
+    it, since it keeps logs that are not fully receipted.
 
 ## Where we started
 

@@ -229,6 +229,7 @@ function expectedState(state: KeyStateRecord, version: 1 | 2): KeyState {
     identifier: state.i,
     version,
     sequence: Number.parseInt(state.s, 16),
+    digest: state.d,
     keys: state.k,
     threshold: threshold(state.kt),
     next: state.n,

@@ -127,7 +127,12 @@ class Log:
         wigers = [backers[index].sign(event.raw, index) for index in indices]
         cigars = [receiptor.sign(event.raw) for receiptor in receiptors]
 
-        self.record(name, serder, attach(serder, wigers=wigers, cigars=cigars))
+        if KERIPY_2:
+            self.record(name, serder, attach(serder, wigers=wigers, cigars=cigars))
+        else:
+            # Without an attachment group, as `Hab.receipt` writes it. KERIpy's controller strips one
+            # count code off the receipt a witness sends back, and expects the couples after it.
+            self.record(name, serder, messagize(serder=serder, wigers=wigers, cigars=cigars))
 
     def record(self, name, serder, stream):
         # Sliced as bytes before decoding: `len(serder.raw)` counts bytes, and the first non-ASCII

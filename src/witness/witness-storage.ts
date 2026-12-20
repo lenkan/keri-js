@@ -1,14 +1,14 @@
 import { decodePrimitive, decodeUtf8, indexedSignatures } from "../cesr/main.ts";
 import {
   encode,
-  formatDate,
   type KeriMessage,
   type KeyEventMessage,
   parse,
   type ReplyEventBody,
   type RoutedMessage,
-} from "../events/main.ts";
+} from "../main.ts";
 import type { Store } from "./store.ts";
+import { keriTimestamp } from "./timestamp.ts";
 
 /** Newest entries retained per (pre, topic). See `#prune`. */
 const MAILBOX_RETENTION = 1000;
@@ -125,7 +125,7 @@ async function reassemble(parts: EventParts): Promise<KeyEventMessage | null> {
     signatures: parts.sigs,
     witnessSignatures: parts.wigs,
     sourceSeals: [],
-    firstSeen: { fn: Number.parseInt(parts.sn, 16).toString(16), dt: formatDate(new Date(parts.dt ?? 0)) },
+    firstSeen: { fn: Number.parseInt(parts.sn, 16).toString(16), dt: keriTimestamp(new Date(parts.dt ?? 0)) },
   };
 }
 

@@ -118,6 +118,8 @@ Field order: `[v, t, d, i, s]`.
 
 Body is just a reference to a key event; the signatures are attached via CESR groups, and are over the **receipted event's** bytes, not the receipt's. A witness names itself by its position in the event's `b`, using the `WitnessIdxSigs` group (count code `B` in v1, `L` in v2); anyone else non-transferable names itself by prefix, using `NonTransReceiptCouples` (`C` in v1, `M` in v2) carrying `(prefix, signature)` couples. `addReceipt` turns a couple whose prefix is in `b` into an indexed signature, and ignores the couples of anyone else. Transferable signers use a `TransIdxSigGroups` seal instead, which this codebase does not read on a receipt.
 
+In v1 the attachments of an `rct` and an `exn` are not in an attachment group, as KERIpy's habitat writes them. KERIpy's controller depends on it for a receipt: it strips one count code off the receipt a witness returns, and forwards the rest to the other witnesses.
+
 An exported KEL carries no `rct` at all: the witness signatures ride on the events themselves as `WitnessIdxSigs`. The standalone `rct` is the witness-to-controller hop.
 
 ### Delegation (`dip` / `drt`)
@@ -141,7 +143,7 @@ Both are `sourceSeals` on the message, where a triple has an `i` and a couple do
 | `rpy` | `[v, t, d, dt, r, a]` |
 | `exn` | `[v, t, d, i, rp, p, dt, r, q, a, e]` |
 
-They are in no log, so a signature has to say whose keys it is made with. That is an *endorsement*: the identifier, its establishment event, and indexed signatures. A query names no event, so it is signed with the keys the sender has now, and in v1 the signatures of an `exn` are not in an attachment group. Both are as KERIpy writes them. `log.exchange`, `log.reply` and `log.query` make a pending message that is signed with the keys of the log, and `verify` checks its sender against the sender's log. An endorsement that names another establishment event than the last one is not accepted, so that a signature from before a rotation cannot be replayed after it.
+They are in no log, so a signature has to say whose keys it is made with. That is an *endorsement*: the identifier, its establishment event, and indexed signatures. A query names no event, so it is signed with the keys the sender has now. Both are as KERIpy writes them. `log.exchange`, `log.reply` and `log.query` make a pending message that is signed with the keys of the log, and `verify` checks its sender against the sender's log. An endorsement that names another establishment event than the last one is not accepted, so that a signature from before a rotation cannot be replayed after it.
 
 `e` in an `exn` holds whole messages, such as the credential in an IPEX grant. Their attachments cannot be in the JSON, so they follow the `exn` in `PathedMaterialCouples` groups, each with the path of its message, such as `-e-acdc`.
 
@@ -209,6 +211,7 @@ Resulting state shape (`KeyState`):
   identifier: string,
   version: 1 | 2,
   sequence: number,
+  digest: string,                // the SAID of the last event
   keys: string[],
   threshold: Threshold,          // a count, or a list of fractions
   next: string[],                // digests of the next keys
@@ -216,6 +219,8 @@ Resulting state shape (`KeyState`):
   witnesses: string[],
   witnessThreshold: number,
   delegator: string | null,
+  establishmentOnly: boolean,    // EO
+  doNotDelegate: boolean,        // DND
 }
 ```
 

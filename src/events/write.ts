@@ -173,9 +173,10 @@ function wrap(groups: Out[], major: 1 | 2): Out[] {
 export function encodeAttachments(message: KeriMessage): string {
   const major = majorOf(message);
   const groups = groupsOf(message, major);
-  // KERIpy 1.x does not group the attachments of an exchange.
-  const exchange = major === 1 && message.kind === "exchange";
-  return decodeUtf8(encoders[major].encode((exchange ? groups : wrap(groups, major)) as never));
+  // KERIpy 1.x does not group the attachments of a receipt or an exchange, and its controller
+  // depends on it for a receipt.
+  const bare = major === 1 && (message.kind === "receipt" || message.kind === "exchange");
+  return decodeUtf8(encoders[major].encode((bare ? groups : wrap(groups, major)) as never));
 }
 
 /** A message, or anything that has messages, such as a log */
