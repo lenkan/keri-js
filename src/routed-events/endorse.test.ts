@@ -64,7 +64,7 @@ describe(basename(import.meta.url), () => {
       const rpy = endorse(unsigned, { signers: [key], state: log.state });
 
       assert.deepEqual(rpy.endorsements, []);
-      assert.deepEqual(rpy.couples, [{ publicKey: log.state.identifier, signature: key.sign(rpy.raw) }]);
+      assert.deepEqual(rpy.couples, [key.sign(rpy.raw)]);
     });
 
     test("should leave the message it is given as it was", () => {

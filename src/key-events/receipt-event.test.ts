@@ -126,7 +126,7 @@ describe(basename(import.meta.url), () => {
       assert.equal(decodePrimitive(indexedSignatures, sig).index, 1);
       assert.deepEqual(
         decodePrimitive(indexedSignatures, sig).value,
-        decodePrimitive(signatures, witnesses[1].sign(event.raw)).value,
+        decodePrimitive(signatures, witnesses[1].sign(event.raw).signature).value,
       );
     });
 

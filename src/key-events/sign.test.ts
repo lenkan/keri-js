@@ -82,7 +82,7 @@ describe(basename(import.meta.url), () => {
       const event = incept({ signingKeys: [key.publicKey], nextKeyDigests: [next.publicKeyDigest] });
 
       const signed = signKeyEvent(event, {
-        signatures: [{ publicKey: key.publicKey, signature: key.sign(event.raw) }],
+        signatures: [key.sign(event.raw)],
       });
 
       const result = verifyThreshold(event.raw, {

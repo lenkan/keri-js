@@ -15,6 +15,6 @@ export {
   isEstablishment,
   isKelEventType,
 } from "./key-event.ts";
-export { type AnchorTarget, findSealAnchor, type SealAnchorFailure } from "./log.ts";
+export { type AnchorTarget, findSealAnchor, type SealAnchorFailure, verifyInception } from "./log.ts";
 export * from "./main.ts";
 export { type SignKeyEventOptions, signKeyEvent } from "./sign.ts";

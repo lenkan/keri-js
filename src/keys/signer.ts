@@ -13,8 +13,8 @@ export interface Signer {
   /** CESR-encoded public key. */
   readonly publicKey: string;
 
-  /** CESR-encoded signature over `payload`, unindexed. */
-  sign(payload: Uint8Array): string;
+  /** Unindexed, together with the key, so that it can be added as it is. */
+  sign(payload: Uint8Array): Signature;
 }
 
 /** An unindexed signature paired with the key that produced it. */
@@ -30,11 +30,12 @@ export interface Ed25519SignerOptions {
 
 export function ed25519Signer(privateKey: Uint8Array, options?: Ed25519SignerOptions): Signer {
   const code = options?.nonTransferable ? "B" : "D";
+  const publicKey = encodePrimitive(keys, { code, value: ed25519.getPublicKey(privateKey) });
 
   return {
-    publicKey: encodePrimitive(keys, { code, value: ed25519.getPublicKey(privateKey) }),
-    sign(payload: Uint8Array): string {
-      return encodePrimitive(signatures, { code: "0B", value: ed25519.sign(payload, privateKey) });
+    publicKey,
+    sign(payload: Uint8Array): Signature {
+      return { publicKey, signature: encodeSignature(publicKey, ed25519.sign(payload, privateKey)) };
     },
   };
 }
@@ -58,10 +59,23 @@ export function collectSignatures(message: { readonly raw: Uint8Array }, options
     throw new Error("Nothing to sign with: pass signers, signatures, or both");
   }
 
-  return [
-    ...signers.map((signer) => ({ publicKey: signer.publicKey, signature: signer.sign(message.raw) })),
-    ...signatures,
-  ];
+  return [...signers.map((signer) => signer.sign(message.raw)), ...signatures];
+}
+
+/** The signature codes of each key code */
+const SIGNATURE_CODES: Readonly<Record<string, "0B">> = { B: "0B", D: "0B" };
+
+/** A signature in CESR, also when it is the plain bytes that WebCrypto or a KMS gives. */
+export function encodeSignature(publicKey: string, signature: string | Uint8Array): string {
+  if (typeof signature === "string") {
+    return signature;
+  }
+
+  const code = SIGNATURE_CODES[decodePrimitive(keys, publicKey).code];
+  if (!code) {
+    throw new Error(`Unsupported key: ${publicKey}`);
+  }
+  return encodePrimitive(signatures, { code, value: signature });
 }
 
 /** The indexed codes of each signature code, for an index of one character and for a larger one */

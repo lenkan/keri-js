@@ -5,12 +5,13 @@
  * what it is signing, and `verifyThreshold` does not know which log the keys came
  * from. Attaching a signature to a message is each protocol's own job.
  */
-export { nextKeyDigest } from "./digest.ts";
+export { digest, nextKeyDigest } from "./digest.ts";
 export { type GenerateKeyPairOptions, generateKeyPair, isTransferable, type KeyPair } from "./keys.ts";
 export {
   collectSignatures,
   type Ed25519SignerOptions,
   ed25519Signer,
+  encodeSignature,
   indexSignatures,
   type Signature,
   type Signer,

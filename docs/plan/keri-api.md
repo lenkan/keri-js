@@ -4,9 +4,16 @@ Written 2026-12-20 at `3ee76d0`. Replaces `cesr-group-tables.md`.
 
 ## Status, 2026-12-20
 
-Steps 1 and 2 are done. The witness fixes are on `main` (`69010b5`, `a1b54dc`), and the programs are in
-`keri-api/`. "Decided in review" has the decisions, and what is only proposed. Next is step 3, when the
-controller sketch is agreed on. Nothing in `keri-api/` is implemented: `keri.d.ts` only declares it.
+Steps 1 and 2 are done, and the controller sketch is agreed on. Step 3 has started: pending key events
+are in `src/logs/`, with programs 1-4 as tests in both versions (`src/logs/programs.test.ts`).
+
+- `src/logs/` is not on the package surface. `KeyEventLog`, `KeyState`, `InceptArgs` and `verify` are
+  taken by the old API, so it moves to the root when that is removed (step 6).
+- `Signer.sign` gives `{ publicKey, signature }`. The old API uses it too.
+- Until `verify` returns logs (step 5), the tests load a stream with `propose`, one event at a time.
+- Left in step 3: `exchange`, `reply` and `query` on a log, and moving the witness. The witness reaches
+  `keri` through `../main.ts`, so it can move only when `src/logs/` is exported, or if it is allowed to
+  import `../logs/main.ts` until then.
 
 `test:interop` needs a `.venv` with `requirements.txt`, see the README.
 

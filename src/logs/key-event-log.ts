@@ -1,0 +1,700 @@
+import { decodePrimitive, indexedSignatures, VersionString } from "../cesr/main.ts";
+import {
+  bodyOf,
+  type KeyEventBody,
+  type KeyEventMessage,
+  type ReceiptMessage,
+  type SourceSeal,
+  verifyEventSaid,
+} from "../events/main.ts";
+import {
+  createDelegatedInception,
+  createDelegatedRotation,
+  createInception,
+  createInteraction,
+  createRotation,
+  type KeyState as LegacyKeyState,
+  receipt,
+  verifyInception,
+} from "../key-events/internal.ts";
+import {
+  encodeSignature,
+  indexSignatures,
+  nextKeyDigest,
+  parseThreshold,
+  verifySignature,
+  verifySignatures,
+} from "../keys/main.ts";
+
+/** A count, or one weight per key, such as ["1/2", "1/2", "1/2"] */
+export type Threshold = number | string[];
+
+export interface EventSeal {
+  identifier: string;
+  sequence: number;
+  digest: string;
+}
+
+/** What a key event anchors: an event in some other log, or the digest of anything */
+export type Seal = EventSeal | { digest: string };
+
+export interface InceptArgs {
+  /** 1 when left out */
+  version?: 1 | 2;
+  keys: string[];
+  threshold?: Threshold;
+  /** Digests of the next keys */
+  next: string[];
+  nextThreshold?: Threshold;
+  witnesses?: string[];
+  witnessThreshold?: number;
+  delegator?: string;
+}
+
+export interface RotateArgs {
+  keys: string[];
+  threshold?: Threshold;
+  next: string[];
+  nextThreshold?: Threshold;
+  /** The whole new set. Unchanged when left out. */
+  witnesses?: string[];
+  witnessThreshold?: number;
+  anchors?: Seal[];
+}
+
+export interface KeyState {
+  identifier: string;
+  version: 1 | 2;
+  sequence: number;
+  keys: string[];
+  threshold: Threshold;
+  next: string[];
+  nextThreshold: Threshold;
+  witnesses: string[];
+  witnessThreshold: number;
+  delegator: string | null;
+}
+
+/** A signature over `raw`. The plain bytes that WebCrypto or a KMS gives are encoded by the algorithm of the key. */
+export interface AddedSignature {
+  publicKey: string;
+  signature: string | Uint8Array;
+}
+
+/** Every event in it has the signatures, receipts and delegator's anchor that it needs. */
+export interface KeyEventLog {
+  readonly identifier: string;
+  readonly state: KeyState;
+  /** The log that its events are anchored in, when it is delegated */
+  readonly delegator: KeyEventLog | null;
+  readonly messages: readonly KeyEventMessage[];
+
+  rotate(args: RotateArgs): PendingEvent;
+  interact(args: { anchors: Seal[] }): PendingEvent;
+
+  /** Receipts that arrive after the commit. A receipt names its event. */
+  addReceipt(...receipts: ReceiptMessage[]): KeyEventLog;
+  /** Signatures that arrive after the commit, on a copy of an event that is in the log */
+  merge(event: KeyEventMessage): KeyEventLog;
+}
+
+/** The next event of a log, until it has everything it needs. The events before it can be pending too. */
+export interface PendingEvent {
+  readonly identifier: string;
+  readonly raw: Uint8Array;
+  readonly seal: EventSeal;
+  /** This event */
+  readonly message: KeyEventMessage;
+  /** The log, up to and including this event */
+  readonly messages: readonly KeyEventMessage[];
+  /** The key state as it will be when this is committed */
+  readonly state: KeyState;
+  readonly anchors: readonly Seal[];
+
+  /** This event and the ones before it */
+  readonly complete: boolean;
+  readonly missing: {
+    /** Keys that can still sign. Empty when the threshold is met. */
+    signatures: string[];
+    /** Witnesses that can still sign. Empty when the threshold is met. */
+    receipts: string[];
+    /** The delegator, until it has anchored this */
+    anchor: string | null;
+  };
+
+  // Each of them throws when what is added is not valid, or does not belong here.
+  addSignature(signature: AddedSignature): PendingEvent;
+  addReceipt(...receipts: ReceiptMessage[]): PendingEvent;
+  /** The log of the delegator, where the anchor is looked up */
+  addAnchor(delegator: KeyEventLog): PendingEvent;
+  /** A copy of this event, with signatures and receipts that someone else has collected */
+  merge(event: KeyEventMessage): PendingEvent;
+
+  /** Throws if something is missing. */
+  commit(): KeyEventLog;
+}
+
+interface Entry {
+  readonly body: KeyEventBody;
+  /** With the evidence collected so far */
+  readonly message: KeyEventMessage;
+  /** After this event */
+  readonly state: KeyState;
+  /** The log that anchors this event, once it is found */
+  readonly delegator: KeyEventLog | null;
+}
+
+type Entries = readonly Entry[];
+
+// Logs and pending events are only made here, so one that is not in this map was not verified.
+const chains = new WeakMap<object, Entries>();
+
+function entriesOf(log: KeyEventLog | PendingEvent): Entries {
+  const entries = chains.get(log);
+  if (!entries) {
+    throw new Error("Not a log or pending event made by keri");
+  }
+  return entries;
+}
+
+function committedEntriesOf(log: KeyEventLog): Entries {
+  if (!(log instanceof Log)) {
+    throw new Error("Not a committed log made by keri");
+  }
+  return entriesOf(log);
+}
+
+export function incept(args: InceptArgs): PendingEvent {
+  const version = args.version ?? 1;
+  const legacy = {
+    signingKeys: args.keys,
+    signingThreshold: bodyThreshold(args.threshold),
+    nextKeyDigests: args.next,
+    nextThreshold: bodyThreshold(args.nextThreshold),
+    backers: args.witnesses,
+    backerThreshold: args.witnessThreshold,
+  };
+
+  const message = args.delegator
+    ? createDelegatedInception(version, { ...legacy, delegator: args.delegator })
+    : createInception(version, legacy);
+
+  return new Pending(follow([], message));
+}
+
+/**
+ * An event made by someone else, as the next one in `log`, or as an inception without it. Signatures in
+ * the message are verified and kept. An event that the log already has is accepted again.
+ */
+export function propose(message: KeyEventMessage, log?: KeyEventLog | PendingEvent | null): PendingEvent {
+  const entries = log ? entriesOf(log) : [];
+  const { d } = bodyOf(message);
+  const position = entries.findIndex((entry) => entry.body.d === d);
+
+  if (position !== -1) {
+    return new Pending(mergeInto(entries.slice(0, position + 1), message));
+  }
+
+  const followed = follow(entries, message);
+  const delegator = delegatorOf(entries);
+  return new Pending(delegator ? tryAnchor(followed, delegator) : followed);
+}
+
+/** A receipt of an event, for a witness to send back */
+export function createReceipt(event: PendingEvent, signature: AddedSignature): ReceiptMessage {
+  const entry = lastOf(entriesOf(event));
+  const encoded = encodeSignature(signature.publicKey, signature.signature);
+
+  const result = verifySignature(entry.message.raw, signature.publicKey, encoded);
+  if (!result.ok) {
+    throw new Error(`Invalid signature by ${signature.publicKey}: ${result.error}`);
+  }
+
+  return receipt(entry.message, {
+    signatures: [{ publicKey: signature.publicKey, signature: encoded }],
+    backers: entry.state.witnesses,
+  });
+}
+
+class Log implements KeyEventLog {
+  constructor(entries: Entries) {
+    chains.set(this, entries);
+  }
+
+  get identifier(): string {
+    return this.state.identifier;
+  }
+
+  get state(): KeyState {
+    return lastOf(entriesOf(this)).state;
+  }
+
+  get delegator(): KeyEventLog | null {
+    return delegatorOf(entriesOf(this));
+  }
+
+  get messages(): readonly KeyEventMessage[] {
+    return entriesOf(this).map((entry) => entry.message);
+  }
+
+  rotate(args: RotateArgs): PendingEvent {
+    const entries = entriesOf(this);
+    const { state } = lastOf(entries);
+    const removed = args.witnesses ? state.witnesses.filter((witness) => !args.witnesses?.includes(witness)) : [];
+    const added = args.witnesses ? args.witnesses.filter((witness) => !state.witnesses.includes(witness)) : [];
+    const legacy = {
+      signingKeys: args.keys,
+      signingThreshold: bodyThreshold(args.threshold),
+      nextKeyDigests: args.next,
+      nextThreshold: bodyThreshold(args.nextThreshold),
+      removeBackers: removed,
+      addBackers: added,
+      // Left out, the threshold would be worked out again from the witnesses, and could change.
+      backerThreshold: args.witnessThreshold ?? (args.witnesses ? undefined : state.witnessThreshold),
+      data: (args.anchors ?? []).map(bodySeal),
+    };
+
+    const message = state.delegator
+      ? createDelegatedRotation(state.version, legacyState(entries), legacy)
+      : createRotation(state.version, legacyState(entries), legacy);
+
+    return new Pending(follow(entries, message));
+  }
+
+  interact(args: { anchors: Seal[] }): PendingEvent {
+    const entries = entriesOf(this);
+    const { state } = lastOf(entries);
+    const message = createInteraction(state.version, legacyState(entries), { data: args.anchors.map(bodySeal) });
+    return new Pending(follow(entries, message));
+  }
+
+  addReceipt(...receipts: ReceiptMessage[]): KeyEventLog {
+    return new Log(receipts.reduce(withReceipt, entriesOf(this)));
+  }
+
+  merge(event: KeyEventMessage): KeyEventLog {
+    return new Log(mergeInto(entriesOf(this), event));
+  }
+}
+
+class Pending implements PendingEvent {
+  constructor(entries: Entries) {
+    chains.set(this, entries);
+  }
+
+  get #entry(): Entry {
+    return lastOf(entriesOf(this));
+  }
+
+  get identifier(): string {
+    return this.state.identifier;
+  }
+
+  get raw(): Uint8Array {
+    return this.#entry.message.raw;
+  }
+
+  get seal(): EventSeal {
+    const { state, body } = this.#entry;
+    return { identifier: state.identifier, sequence: state.sequence, digest: body.d };
+  }
+
+  get message(): KeyEventMessage {
+    return this.#entry.message;
+  }
+
+  get messages(): readonly KeyEventMessage[] {
+    return entriesOf(this).map((entry) => entry.message);
+  }
+
+  get state(): KeyState {
+    return this.#entry.state;
+  }
+
+  get anchors(): readonly Seal[] {
+    return this.#entry.body.a.flatMap(sealOf);
+  }
+
+  get complete(): boolean {
+    return entriesOf(this).every(isComplete);
+  }
+
+  get missing(): PendingEvent["missing"] {
+    return missingOf(this.#entry);
+  }
+
+  addSignature(signature: AddedSignature): PendingEvent {
+    const entries = entriesOf(this);
+    const entry = lastOf(entries);
+    const { keys } = entry.state;
+    const encoded = encodeSignature(signature.publicKey, signature.signature);
+
+    if (!keys.includes(signature.publicKey)) {
+      throw new Error(`${signature.publicKey} is not a signing key of this event`);
+    }
+
+    const result = verifySignature(entry.message.raw, signature.publicKey, encoded);
+    if (!result.ok) {
+      throw new Error(`Invalid signature by ${signature.publicKey}: ${result.error}`);
+    }
+
+    const [indexed] = indexSignatures([{ publicKey: signature.publicKey, signature: encoded }], keys);
+    const message = { ...entry.message, signatures: addIndexed(entry.message.signatures, indexed) };
+    return new Pending(entries.with(-1, { ...entry, message }));
+  }
+
+  addReceipt(...receipts: ReceiptMessage[]): PendingEvent {
+    return new Pending(receipts.reduce(withReceipt, entriesOf(this)));
+  }
+
+  addAnchor(delegator: KeyEventLog): PendingEvent {
+    const entries = entriesOf(this);
+    committedEntriesOf(delegator);
+
+    if (!entries.some(needsAnchor)) {
+      throw new Error("Nothing here needs an anchor");
+    }
+
+    const anchored = tryAnchor(entries, delegator);
+    if (anchored.filter(needsAnchor).length === entries.filter(needsAnchor).length) {
+      throw new Error(`${delegator.identifier} has not anchored ${this.seal.digest}`);
+    }
+
+    return new Pending(anchored);
+  }
+
+  merge(event: KeyEventMessage): PendingEvent {
+    return new Pending(mergeInto(entriesOf(this), event));
+  }
+
+  commit(): KeyEventLog {
+    const entries = entriesOf(this);
+
+    for (const entry of entries) {
+      const { signatures, receipts, anchor } = missingOf(entry);
+      if (signatures.length > 0) {
+        throw new Error(`Event ${entry.body.d} needs a signature from one of ${signatures.join(", ")}`);
+      }
+      if (receipts.length > 0) {
+        throw new Error(`Event ${entry.body.d} needs a receipt from one of ${receipts.join(", ")}`);
+      }
+      if (anchor !== null) {
+        throw new Error(`Event ${entry.body.d} needs an anchor from ${anchor}`);
+      }
+    }
+
+    return new Log(entries);
+  }
+}
+
+/** Checks that `message` can follow `entries`, and adds it with the signatures it has. */
+function follow(entries: Entries, message: KeyEventMessage): Entries {
+  if (message.kind !== "key-event") {
+    throw new Error(`A ${message.kind} message is not a key event`);
+  }
+
+  const body = bodyOf(message);
+  const prior = entries.at(-1);
+  let state: KeyState;
+
+  if (body.t === "icp" || body.t === "dip") {
+    if (prior) {
+      throw new Error(`${prior.state.identifier} is incepted already`);
+    }
+    verifyInception(body);
+    state = inceptionState(body);
+  } else {
+    if (!prior) {
+      throw new Error(`A ${body.t} needs the log that it follows`);
+    }
+    verifyContinuation(body, prior);
+    state = continuationState(body, prior.state);
+  }
+
+  const entry: Entry = {
+    body,
+    message: { kind: "key-event", body, raw: message.raw, signatures: [], witnessSignatures: [], sourceSeals: [] },
+    state,
+    delegator: null,
+  };
+
+  return mergeInto([...entries, entry], message);
+}
+
+function verifyContinuation(body: KeyEventBody, prior: Entry): void {
+  const said = verifyEventSaid(body);
+  if (!said.ok) {
+    throw new Error(said.error);
+  }
+
+  const { state } = prior;
+  if (body.i !== state.identifier) {
+    throw new Error(`Event belongs to ${body.i}, not ${state.identifier}`);
+  }
+
+  if (versionOf(body) !== state.version) {
+    throw new Error(`The log is in version ${state.version}, and the event is not`);
+  }
+
+  if (state.next.length === 0) {
+    throw new Error(`${state.identifier} has no next keys, so nothing can follow its last event`);
+  }
+
+  const expected = (state.sequence + 1).toString(16);
+  if (body.s !== expected) {
+    throw new Error(`Expected sequence number ${expected}, got ${body.s}`);
+  }
+
+  if (!("p" in body) || body.p !== prior.body.d) {
+    throw new Error(`Expected prior event ${prior.body.d}`);
+  }
+
+  if (body.t === "rot" || body.t === "drt") {
+    if ((body.t === "drt") !== (state.delegator !== null)) {
+      throw new Error(`Cannot apply ${body.t} to ${state.delegator === null ? "an undelegated" : "a delegated"} log`);
+    }
+
+    // Reserve and partial rotations, where `k` keeps keys that were not exposed, are not supported.
+    for (const key of body.k) {
+      if (!state.next.includes(nextKeyDigest(key))) {
+        throw new Error(`Rotation key ${key} was not committed to by the prior establishment event`);
+      }
+    }
+  }
+}
+
+function inceptionState(body: KeyEventBody & { t: "icp" | "dip" }): KeyState {
+  return {
+    identifier: body.i,
+    version: versionOf(body),
+    sequence: 0,
+    keys: body.k,
+    threshold: threshold(body.kt),
+    next: body.n,
+    nextThreshold: threshold(body.nt),
+    witnesses: body.b,
+    witnessThreshold: Number.parseInt(body.bt, 16),
+    delegator: body.t === "dip" ? body.di : null,
+  };
+}
+
+function continuationState(body: KeyEventBody, prior: KeyState): KeyState {
+  const sequence = prior.sequence + 1;
+
+  if (body.t !== "rot" && body.t !== "drt") {
+    return { ...prior, sequence };
+  }
+
+  return {
+    ...prior,
+    sequence,
+    keys: body.k,
+    threshold: threshold(body.kt),
+    next: body.n,
+    nextThreshold: threshold(body.nt),
+    witnesses: prior.witnesses.filter((witness) => !body.br.includes(witness)).concat(body.ba),
+    witnessThreshold: Number.parseInt(body.bt, 16),
+  };
+}
+
+/** Adds the signatures in a copy of an event that is in `entries`, verifying each of them. */
+function mergeInto(entries: Entries, message: KeyEventMessage): Entries {
+  const { d } = bodyOf(message);
+  const position = entries.findIndex((entry) => entry.body.d === d);
+  if (position === -1) {
+    throw new Error(`Event ${d} is not in this log`);
+  }
+
+  const entry = entries[position];
+  const { raw } = entry.message;
+  let { signatures, witnessSignatures } = entry.message;
+
+  for (const signature of message.signatures) {
+    verifyIndexed(raw, entry.state.keys, signature, "signing key");
+    signatures = addIndexed(signatures, signature);
+  }
+
+  for (const signature of message.witnessSignatures) {
+    verifyIndexed(raw, entry.state.witnesses, signature, "witness");
+    witnessSignatures = addIndexed(witnessSignatures, signature);
+  }
+
+  return entries.with(position, { ...entry, message: { ...entry.message, signatures, witnessSignatures } });
+}
+
+function withReceipt(entries: Entries, message: ReceiptMessage): Entries {
+  if (message.kind !== "receipt") {
+    throw new Error(`A ${message.kind} message is not a receipt`);
+  }
+
+  const { d } = bodyOf(message);
+  const position = entries.findIndex((entry) => entry.body.d === d);
+  if (position === -1) {
+    throw new Error(`The receipt is for ${d}, which is not in this log`);
+  }
+
+  const entry = entries[position];
+  const { raw } = entry.message;
+  const { witnesses } = entry.state;
+  let { witnessSignatures } = entry.message;
+
+  for (const signature of message.witnessSignatures) {
+    verifyIndexed(raw, witnesses, signature, "witness");
+    witnessSignatures = addIndexed(witnessSignatures, signature);
+  }
+
+  for (const couple of message.couples) {
+    if (!witnesses.includes(couple.publicKey)) {
+      throw new Error(`${couple.publicKey} is not a witness of ${d}`);
+    }
+
+    const result = verifySignature(raw, couple.publicKey, couple.signature);
+    if (!result.ok) {
+      throw new Error(`Invalid receipt by ${couple.publicKey}: ${result.error}`);
+    }
+
+    const [indexed] = indexSignatures([couple], witnesses);
+    witnessSignatures = addIndexed(witnessSignatures, indexed);
+  }
+
+  return entries.with(position, { ...entry, message: { ...entry.message, witnessSignatures } });
+}
+
+/** Anchors every event in `entries` that `delegator` has anchored, and leaves the rest. */
+function tryAnchor(entries: Entries, delegator: KeyEventLog): Entries {
+  return entries.map((entry) => {
+    if (!needsAnchor(entry) || entry.state.delegator !== delegator.identifier) {
+      return entry;
+    }
+
+    const target = { i: entry.state.identifier, s: entry.body.s, d: entry.body.d };
+    const anchoring = committedEntriesOf(delegator).find(({ body }) =>
+      body.a.some((seal) => seal.i === target.i && seal.s === target.s && seal.d === target.d),
+    );
+
+    if (!anchoring) {
+      return entry;
+    }
+
+    const seal: SourceSeal = { s: anchoring.body.s, d: anchoring.body.d };
+    return { ...entry, delegator, message: { ...entry.message, sourceSeals: [seal] } };
+  });
+}
+
+function needsAnchor(entry: Entry): boolean {
+  return entry.delegator === null && (entry.body.t === "dip" || entry.body.t === "drt");
+}
+
+function isComplete(entry: Entry): boolean {
+  const { signatures, receipts, anchor } = missingOf(entry);
+  return signatures.length === 0 && receipts.length === 0 && anchor === null;
+}
+
+function missingOf(entry: Entry): PendingEvent["missing"] {
+  const { state, message } = entry;
+  // A threshold of zero is valid, and the parser rejects it, since it is not valid for keys.
+  const witnessed = state.witnesses.length === 0 || state.witnessThreshold === 0;
+
+  return {
+    signatures: unsigned(state.keys, state.threshold, message.signatures),
+    receipts: witnessed ? [] : unsigned(state.witnesses, state.witnessThreshold, message.witnessSignatures),
+    anchor: needsAnchor(entry) ? state.delegator : null,
+  };
+}
+
+/** The members that have not signed, or none when the threshold is met */
+function unsigned(members: string[], threshold: Threshold, signatures: readonly string[]): string[] {
+  const signed = new Set(signatures.map(indexOf));
+  const { weights, required } = parseThreshold(toBody(threshold), members.length);
+  const sum = members.reduce((total, _, index) => total + (signed.has(index) ? weights[index] : 0), 0);
+
+  return sum >= required ? [] : members.filter((_, index) => !signed.has(index));
+}
+
+function verifyIndexed(raw: Uint8Array, members: string[], signature: string, role: string): void {
+  const index = indexOf(signature);
+  if (index >= members.length) {
+    throw new Error(`A signature is indexed ${index}, and there are ${members.length} of ${role}s`);
+  }
+
+  if (!verifySignatures(raw, { keys: members, threshold: "1", sigs: [signature] }).ok) {
+    throw new Error(`Invalid signature by ${role} ${members[index]}`);
+  }
+}
+
+/** One signature for each index. A replayed stream would otherwise double them. */
+function addIndexed(signatures: readonly string[], signature: string): string[] {
+  const index = indexOf(signature);
+  return signatures.some((existing) => indexOf(existing) === index) ? [...signatures] : [...signatures, signature];
+}
+
+function indexOf(signature: string): number {
+  return decodePrimitive(indexedSignatures, signature).index;
+}
+
+function delegatorOf(entries: Entries): KeyEventLog | null {
+  return entries.findLast((entry) => entry.delegator !== null)?.delegator ?? null;
+}
+
+function lastOf(entries: Entries): Entry {
+  const entry = entries.at(-1);
+  if (!entry) {
+    throw new Error("The log is empty");
+  }
+  return entry;
+}
+
+function versionOf(body: { v: string }): 1 | 2 {
+  const version = VersionString.parse(body.v);
+  return version.legacy ? 1 : 2;
+}
+
+/** KERI writes a count in hex: ten is "a" */
+function threshold(value: string | string[]): Threshold {
+  return typeof value === "string" ? Number.parseInt(value, 16) : value;
+}
+
+function toBody(value: Threshold): string | string[] {
+  return typeof value === "number" ? value.toString(16) : value;
+}
+
+function bodyThreshold(value: Threshold | undefined): string | string[] | undefined {
+  return value === undefined ? undefined : toBody(value);
+}
+
+function bodySeal(seal: Seal): Record<string, string> {
+  return "identifier" in seal
+    ? { i: seal.identifier, s: seal.sequence.toString(16), d: seal.digest }
+    : { d: seal.digest };
+}
+
+function sealOf(seal: Record<string, unknown>): Seal[] {
+  const { i, s, d } = seal;
+  if (typeof d !== "string") {
+    return [];
+  }
+  if (typeof i === "string" && typeof s === "string") {
+    return [{ identifier: i, sequence: Number.parseInt(s, 16), digest: d }];
+  }
+  return Object.keys(seal).length === 1 ? [{ digest: d }] : [];
+}
+
+/** For the functions in key-events that make the messages */
+function legacyState(entries: Entries): LegacyKeyState {
+  const { state, body } = lastOf(entries);
+  const last = { i: state.identifier, s: body.s, d: body.d };
+
+  return {
+    identifier: state.identifier,
+    signingThreshold: toBody(state.threshold),
+    signingKeys: state.keys,
+    nextThreshold: toBody(state.nextThreshold),
+    nextKeyDigests: state.next,
+    backerThreshold: state.witnessThreshold.toString(16),
+    backers: state.witnesses,
+    configTraits: [],
+    delegator: state.delegator ?? undefined,
+    lastEvent: last,
+    lastEstablishment: last,
+  };
+}

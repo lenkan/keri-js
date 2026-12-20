@@ -31,7 +31,7 @@ describe("keri", () => {
     assert.deepEqual(log.state.signingKeys, [current.publicKey]);
 
     const detached = current.sign(icp.raw);
-    assert.deepEqual(verifySignature(icp.raw, current.publicKey, detached), { ok: true });
+    assert.deepEqual(verifySignature(icp.raw, current.publicKey, detached.signature), { ok: true });
   });
 
   // The root's verbs compose, so a signed inception reaches its log in one expression.
@@ -54,7 +54,7 @@ describe("keri", () => {
     const payload = new TextEncoder().encode("payload");
 
     assert.equal(adopted.publicKey, key.publicKey);
-    assert.deepEqual(verifySignature(payload, key.publicKey, adopted.sign(payload)), { ok: true });
+    assert.deepEqual(verifySignature(payload, key.publicKey, adopted.sign(payload).signature), { ok: true });
   });
 
   test("builds an ACDC and reads back its disclosed claims", () => {

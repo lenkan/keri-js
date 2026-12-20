@@ -31,7 +31,11 @@ export function generateKeyPair(options?: GenerateKeyPairOptions): KeyPair {
 
   const signer = ed25519Signer(privateKey, { nonTransferable: options?.nonTransferable });
 
-  return { ...signer, privateKey, publicKeyDigest: nextKeyDigest(signer.publicKey) };
+  return {
+    ...signer,
+    privateKey,
+    publicKeyDigest: nextKeyDigest(signer.publicKey),
+  };
 }
 
 /** The codes whose name ends with an `N` */

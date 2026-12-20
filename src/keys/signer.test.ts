@@ -18,7 +18,7 @@ describe(basename(import.meta.url), () => {
     test("should produce a signature that verifies against the key", () => {
       const { publicKey, privateKey } = generateKeyPair();
       const signature = ed25519Signer(privateKey).sign(payload);
-      const sigs = indexSignatures([{ publicKey, signature }], [publicKey]);
+      const sigs = indexSignatures([signature], [publicKey]);
       const result = verifyThreshold(payload, { keys: [publicKey], sigs, threshold: "1" });
       assert.deepEqual(result.ok, true);
     });
@@ -27,7 +27,7 @@ describe(basename(import.meta.url), () => {
       const { privateKey } = generateKeyPair();
       const signer = ed25519Signer(privateKey);
       const other = new TextEncoder().encode("other message");
-      assert.notStrictEqual(signer.sign(payload), signer.sign(other));
+      assert.notDeepEqual(signer.sign(payload), signer.sign(other));
     });
   });
 
@@ -110,7 +110,7 @@ describe(basename(import.meta.url), () => {
   describe("generateKeyPair", () => {
     test("should sign directly, without a separate signer", () => {
       const key = generateKeyPair();
-      assert.equal(key.sign(payload), ed25519Signer(key.privateKey).sign(payload));
+      assert.deepEqual(key.sign(payload), ed25519Signer(key.privateKey).sign(payload));
     });
   });
 });

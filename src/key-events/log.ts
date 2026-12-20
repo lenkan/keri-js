@@ -268,7 +268,7 @@ function verifySaid(body: KeyEventBody): void {
 }
 
 /** Binds the identifier to the event: either as its SAID, or as the one key that signs it. */
-function verifyInception(body: InceptEventBody | DipEventBody): void {
+export function verifyInception(body: InceptEventBody | DipEventBody): void {
   if (body.s !== "0") {
     throw new Error(`Inception event must have sequence number 0, got ${body.s}`);
   }
