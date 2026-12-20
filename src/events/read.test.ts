@@ -219,7 +219,7 @@ describe(basename(import.meta.url), () => {
       const [icp] = await readAll(await readFixture("cesr_20"));
       assert.ok(icp.kind === "key-event");
       assert.equal(icp.signatures.length, 1);
-      assert.equal(icp.body.v, "KERICAAJSONAAEq.");
+      assert.equal(icp.body.v, "KERICAACAAJSONAAEt.");
     });
   });
 

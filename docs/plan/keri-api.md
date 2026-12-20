@@ -252,8 +252,8 @@ them. It is the first real consumer, so it is the test of the design.
 **7. Release**, when everything above is done. Until then only `dev` versions are published, from `main`.
 Run all suites first, since `publish.yml` only builds. A `v*` tag publishes.
 
-**Any time:** replace `fixtures/cesr_20.cesr`. The signature on its second event is invalid. Use a
-signed stream from KERIpy 2.1.0.dev3, and verify it in a test.
+**Done:** `fixtures/cesr_20.cesr` is replaced, and `verify` reads it in a test. It is `kli init`,
+`incept`, `interact`, `rotate` and `export` with KERIpy 2.1.0.dev3, one key, no witnesses.
 
 ## Done when
 

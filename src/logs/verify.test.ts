@@ -76,6 +76,15 @@ describe(basename(import.meta.url), () => {
       assert.equal(result.logs.size, 1);
     });
 
+    test("should give the log in a version 2 stream from KERIpy", async () => {
+      const result = await verify([await readFixture("cesr_20")]);
+
+      assert.deepEqual(result.problems, []);
+      const [log] = result.logs.values();
+      assert.equal(log.state.version, 2);
+      assert.equal(log.state.sequence, 2);
+    });
+
     test("should give a delegated log, and its delegator, in a stream from KERIpy", async () => {
       const result = await verify([await readFixture("delegated")]);
 
