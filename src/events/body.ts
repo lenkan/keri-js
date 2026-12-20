@@ -10,28 +10,28 @@ export { isFieldMap } from "./versions/field.ts";
 type V1 = (typeof keriV1)["messages"];
 type V2 = (typeof keriV2)["messages"];
 
-export type InceptEventBody = BodyOf<V1["icp"]> | BodyOf<V2["icp"]>;
-export type DipEventBody = BodyOf<V1["dip"]> | BodyOf<V2["dip"]>;
-export type InteractEventBody = BodyOf<V1["ixn"]> | BodyOf<V2["ixn"]>;
-export type RotateEventBody = BodyOf<V1["rot"]> | BodyOf<V2["rot"]>;
-export type DrtEventBody = BodyOf<V1["drt"]> | BodyOf<V2["drt"]>;
+export type InceptEventBody = BodyOf<V1["inception"]> | BodyOf<V2["inception"]>;
+export type DipEventBody = BodyOf<V1["delegatedInception"]> | BodyOf<V2["delegatedInception"]>;
+export type InteractEventBody = BodyOf<V1["interaction"]> | BodyOf<V2["interaction"]>;
+export type RotateEventBody = BodyOf<V1["rotation"]> | BodyOf<V2["rotation"]>;
+export type DrtEventBody = BodyOf<V1["delegatedRotation"]> | BodyOf<V2["delegatedRotation"]>;
 export type KeyEventBody = InceptEventBody | DipEventBody | InteractEventBody | RotateEventBody | DrtEventBody;
 
-export type ReceiptEventBody = BodyOf<V1["rct"]> | BodyOf<V2["rct"]>;
+export type ReceiptEventBody = BodyOf<V1["receipt"]> | BodyOf<V2["receipt"]>;
 
-export type QueryEventBody = BodyOf<V1["qry"]> | BodyOf<V2["qry"]>;
-export type ReplyEventBody = BodyOf<V1["rpy"]> | BodyOf<V2["rpy"]>;
-export type ExchangeEventBody = BodyOf<V1["exn"]> | BodyOf<V2["exn"]>;
+export type QueryEventBody = BodyOf<V1["query"]> | BodyOf<V2["query"]>;
+export type ReplyEventBody = BodyOf<V1["reply"]> | BodyOf<V2["reply"]>;
+export type ExchangeEventBody = BodyOf<V1["exchange"]> | BodyOf<V2["exchange"]>;
 /** Starts an exchange. Only in version 2. */
-export type ExchangeInceptEventBody = BodyOf<V2["xip"]>;
+export type ExchangeInceptEventBody = BodyOf<V2["exchangeInception"]>;
 export type RoutedEventBody = ExchangeEventBody | ExchangeInceptEventBody | QueryEventBody | ReplyEventBody;
 
-export type RegistryInceptEventBody = BodyOf<V1["vcp"]>;
-export type IssueEventBody = BodyOf<V1["iss"]>;
-export type RevokeEventBody = BodyOf<V1["rev"]>;
+export type RegistryInceptEventBody = BodyOf<V1["registryInception"]>;
+export type IssueEventBody = BodyOf<V1["issuance"]>;
+export type RevokeEventBody = BodyOf<V1["revocation"]>;
 export type RegistryEventBody = RegistryInceptEventBody | IssueEventBody | RevokeEventBody;
 
-export type CredentialBody = BodyOf<(typeof acdcV1)["messages"][""]>;
+export type CredentialBody = BodyOf<(typeof acdcV1)["messages"]["credential"]>;
 
 export type CheckedBody =
   | { readonly kind: "key-event"; readonly body: KeyEventBody }

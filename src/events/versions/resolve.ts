@@ -18,12 +18,13 @@ export function definitionOf(body: FieldMap): MessageDefinition {
     throw new Error(`${protocol} version ${major} is not supported`);
   }
 
-  const type = body.t ?? "";
-  if (typeof type !== "string" || !Object.hasOwn(version.messages, type)) {
-    throw new Error(`${protocol} version ${major} has no message of type ${JSON.stringify(type)}`);
+  const definition = Object.values(version.messages).find(({ fields }) => fields.t?.value === body.t);
+  if (!definition) {
+    const type = body.t === undefined ? "without a type" : `of type ${JSON.stringify(body.t)}`;
+    throw new Error(`${protocol} version ${major} has no message ${type}`);
   }
 
-  return version.messages[type];
+  return definition;
 }
 
 /** The fields that hold the SAID of the message, or that will when they are empty. */

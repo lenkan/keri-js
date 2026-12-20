@@ -39,7 +39,7 @@ export const keriV1 = {
   protocol: "KERI",
   major: 1,
   messages: {
-    icp: {
+    inception: {
       kind: "key-event",
       fields: {
         v: versionString,
@@ -57,7 +57,7 @@ export const keriV1 = {
         a: seals,
       },
     },
-    rot: {
+    rotation: {
       kind: "key-event",
       fields: {
         v: versionString,
@@ -76,7 +76,7 @@ export const keriV1 = {
         a: seals,
       },
     },
-    ixn: {
+    interaction: {
       kind: "key-event",
       fields: {
         v: versionString,
@@ -88,7 +88,7 @@ export const keriV1 = {
         a: seals,
       },
     },
-    dip: {
+    delegatedInception: {
       kind: "key-event",
       fields: {
         v: versionString,
@@ -107,7 +107,7 @@ export const keriV1 = {
         di: delegator,
       },
     },
-    drt: {
+    delegatedRotation: {
       kind: "key-event",
       fields: {
         v: versionString,
@@ -126,7 +126,7 @@ export const keriV1 = {
         a: seals,
       },
     },
-    rct: {
+    receipt: {
       kind: "receipt",
       fields: {
         v: versionString,
@@ -136,7 +136,7 @@ export const keriV1 = {
         s: sequenceNumber,
       },
     },
-    qry: {
+    query: {
       kind: "routed",
       fields: {
         v: versionString,
@@ -148,7 +148,7 @@ export const keriV1 = {
         q: query,
       },
     },
-    rpy: {
+    reply: {
       kind: "routed",
       fields: {
         v: versionString,
@@ -159,7 +159,7 @@ export const keriV1 = {
         a: attributes,
       },
     },
-    exn: {
+    exchange: {
       kind: "routed",
       fields: {
         v: versionString,
@@ -175,7 +175,7 @@ export const keriV1 = {
         e: embeds,
       },
     },
-    vcp: {
+    registryInception: {
       kind: "registry",
       fields: {
         v: versionString,
@@ -190,7 +190,7 @@ export const keriV1 = {
         n: nonce,
       },
     },
-    iss: {
+    issuance: {
       kind: "registry",
       fields: {
         v: versionString,
@@ -202,7 +202,7 @@ export const keriV1 = {
         dt: timestamp,
       },
     },
-    rev: {
+    revocation: {
       kind: "registry",
       fields: {
         v: versionString,

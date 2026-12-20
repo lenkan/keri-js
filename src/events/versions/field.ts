@@ -5,6 +5,8 @@ export interface Field<T = unknown> {
   readonly name: string;
   /** Whether the value is the digest of the message. `derived` is only so when it holds a digest. */
   readonly said?: "always" | "derived";
+  /** The only value it can hold */
+  readonly value?: T;
   readonly is: (value: unknown) => value is T;
 }
 
@@ -23,7 +25,7 @@ export interface MessageDefinition {
 export interface ProtocolVersion {
   readonly protocol: string;
   readonly major: number;
-  /** By type. A message without a type is under the empty string. */
+  /** By a name of our own, that is not in the message */
   readonly messages: Readonly<Record<string, MessageDefinition>>;
 }
 
@@ -123,7 +125,7 @@ export function optional<T>(field: Field<T>): OptionalField<T> {
 }
 
 export function type<T extends string>(value: T): Field<T> {
-  return { name: "type", is: (other): other is T => other === value };
+  return { name: "type", value, is: (other): other is T => other === value };
 }
 
 export const versionString = text("version string");

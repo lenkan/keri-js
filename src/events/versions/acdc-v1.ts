@@ -37,7 +37,7 @@ export const acdcV1 = {
   protocol: "ACDC",
   major: 1,
   messages: {
-    "": {
+    credential: {
       kind: "credential",
       fields: {
         v: versionString,

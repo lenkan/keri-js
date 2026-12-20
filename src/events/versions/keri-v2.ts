@@ -37,7 +37,7 @@ export const keriV2 = {
   protocol: "KERI",
   major: 2,
   messages: {
-    icp: {
+    inception: {
       kind: "key-event",
       fields: {
         v: versionString,
@@ -55,7 +55,7 @@ export const keriV2 = {
         a: seals,
       },
     },
-    rot: {
+    rotation: {
       kind: "key-event",
       fields: {
         v: versionString,
@@ -75,7 +75,7 @@ export const keriV2 = {
         a: seals,
       },
     },
-    ixn: {
+    interaction: {
       kind: "key-event",
       fields: {
         v: versionString,
@@ -87,7 +87,7 @@ export const keriV2 = {
         a: seals,
       },
     },
-    dip: {
+    delegatedInception: {
       kind: "key-event",
       fields: {
         v: versionString,
@@ -106,7 +106,7 @@ export const keriV2 = {
         di: delegator,
       },
     },
-    drt: {
+    delegatedRotation: {
       kind: "key-event",
       fields: {
         v: versionString,
@@ -126,7 +126,7 @@ export const keriV2 = {
         a: seals,
       },
     },
-    rct: {
+    receipt: {
       kind: "receipt",
       fields: {
         v: versionString,
@@ -136,7 +136,7 @@ export const keriV2 = {
         s: sequenceNumber,
       },
     },
-    qry: {
+    query: {
       kind: "routed",
       fields: {
         v: versionString,
@@ -149,7 +149,7 @@ export const keriV2 = {
         q: query,
       },
     },
-    rpy: {
+    reply: {
       kind: "routed",
       fields: {
         v: versionString,
@@ -161,7 +161,7 @@ export const keriV2 = {
         a: attributes,
       },
     },
-    xip: {
+    exchangeInception: {
       kind: "routed",
       fields: {
         v: versionString,
@@ -176,7 +176,7 @@ export const keriV2 = {
         a: attributes,
       },
     },
-    exn: {
+    exchange: {
       kind: "routed",
       fields: {
         v: versionString,

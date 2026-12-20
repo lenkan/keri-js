@@ -40,9 +40,17 @@ function describeOurs(fields: Fields): string {
   );
 }
 
+/** KERIpy has a message without a type under the empty string. */
+function typesOf(version: ProtocolVersion): string[] {
+  return Object.values(version.messages).map(({ fields }) => String(fields.t?.value ?? ""));
+}
+
 /** Differences are listed as `type: ours -> theirs` */
 function diff(version: ProtocolVersion, dump: Dump): string[] {
-  const ours = new Map(Object.entries(version.messages).map(([type, { fields }]) => [type, describeOurs(fields)]));
+  const types = typesOf(version);
+  const ours = new Map(
+    Object.values(version.messages).map(({ fields }, index) => [types[index], describeOurs(fields)]),
+  );
   const theirs = new Map(
     Object.entries(dump.protocols[version.protocol][version.major]).map(([type, message]) => [
       type,
@@ -106,8 +114,14 @@ describe(basename(import.meta.url), () => {
   test("should have strict fields in every message that we declare", async () => {
     const { protocols } = await dump("2.1.0.dev3");
     const declared = [keriV1, keriV2, acdcV1].flatMap((version: ProtocolVersion) =>
-      Object.keys(version.messages).map((type) => protocols[version.protocol][version.major][type]),
+      typesOf(version).map((type) => protocols[version.protocol][version.major][type]),
     );
     assert.ok(declared.every((message) => message.strict));
+  });
+
+  test("should declare each type once in a version", () => {
+    assert.equal(new Set(typesOf(keriV1)).size, Object.keys(keriV1.messages).length);
+    assert.equal(new Set(typesOf(keriV2)).size, Object.keys(keriV2.messages).length);
+    assert.equal(new Set(typesOf(acdcV1)).size, Object.keys(acdcV1.messages).length);
   });
 });
