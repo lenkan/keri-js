@@ -386,7 +386,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should have KERI constant", () => {
-      assert.strictEqual(VersionString.KERI, "KERICAAJSONAAAA.");
+      assert.strictEqual(VersionString.KERI, "KERICAACAAJSONAAAA.");
     });
 
     test("should have ACDC_LEGACY constant", () => {
@@ -394,7 +394,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should have ACDC constant", () => {
-      assert.strictEqual(VersionString.ACDC, "ACDCBAAJSONAAAA.");
+      assert.strictEqual(VersionString.ACDC, "ACDCCAACAAJSONAAAA.");
     });
   });
 
