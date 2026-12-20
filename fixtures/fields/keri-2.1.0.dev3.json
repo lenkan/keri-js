@@ -1,0 +1,841 @@
+{
+  "keripy": "2.1.0.dev3",
+  "protocols": {
+    "KERI": {
+      "1": {
+        "icp": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "i",
+            "s",
+            "kt",
+            "k",
+            "nt",
+            "n",
+            "bt",
+            "b",
+            "c",
+            "a"
+          ],
+          "optional": [],
+          "saids": [
+            "d",
+            "i"
+          ],
+          "strict": true
+        },
+        "rot": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "i",
+            "s",
+            "p",
+            "kt",
+            "k",
+            "nt",
+            "n",
+            "bt",
+            "br",
+            "ba",
+            "a"
+          ],
+          "optional": [],
+          "saids": [
+            "d"
+          ],
+          "strict": true
+        },
+        "ixn": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "i",
+            "s",
+            "p",
+            "a"
+          ],
+          "optional": [],
+          "saids": [
+            "d"
+          ],
+          "strict": true
+        },
+        "dip": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "i",
+            "s",
+            "kt",
+            "k",
+            "nt",
+            "n",
+            "bt",
+            "b",
+            "c",
+            "a",
+            "di"
+          ],
+          "optional": [],
+          "saids": [
+            "d",
+            "i"
+          ],
+          "strict": true
+        },
+        "drt": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "i",
+            "s",
+            "p",
+            "kt",
+            "k",
+            "nt",
+            "n",
+            "bt",
+            "br",
+            "ba",
+            "a"
+          ],
+          "optional": [],
+          "saids": [
+            "d"
+          ],
+          "strict": true
+        },
+        "rct": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "i",
+            "s"
+          ],
+          "optional": [],
+          "saids": [],
+          "strict": true
+        },
+        "qry": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "dt",
+            "r",
+            "rr",
+            "q"
+          ],
+          "optional": [],
+          "saids": [
+            "d"
+          ],
+          "strict": true
+        },
+        "rpy": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "dt",
+            "r",
+            "a"
+          ],
+          "optional": [],
+          "saids": [
+            "d"
+          ],
+          "strict": true
+        },
+        "pro": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "dt",
+            "r",
+            "rr",
+            "q"
+          ],
+          "optional": [],
+          "saids": [
+            "d"
+          ],
+          "strict": true
+        },
+        "bar": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "dt",
+            "r",
+            "a"
+          ],
+          "optional": [],
+          "saids": [
+            "d"
+          ],
+          "strict": true
+        },
+        "exn": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "i",
+            "rp",
+            "p",
+            "dt",
+            "r",
+            "q",
+            "a",
+            "e"
+          ],
+          "optional": [],
+          "saids": [
+            "d"
+          ],
+          "strict": true
+        },
+        "vcp": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "i",
+            "ii",
+            "s",
+            "c",
+            "bt",
+            "b",
+            "n"
+          ],
+          "optional": [],
+          "saids": [
+            "d",
+            "i"
+          ],
+          "strict": true
+        },
+        "vrt": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "i",
+            "p",
+            "s",
+            "bt",
+            "br",
+            "ba"
+          ],
+          "optional": [],
+          "saids": [
+            "d"
+          ],
+          "strict": true
+        },
+        "iss": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "i",
+            "s",
+            "ri",
+            "dt"
+          ],
+          "optional": [],
+          "saids": [
+            "d"
+          ],
+          "strict": true
+        },
+        "rev": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "i",
+            "s",
+            "ri",
+            "p",
+            "dt"
+          ],
+          "optional": [],
+          "saids": [
+            "d"
+          ],
+          "strict": true
+        },
+        "bis": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "i",
+            "ii",
+            "s",
+            "ra",
+            "dt"
+          ],
+          "optional": [],
+          "saids": [
+            "d"
+          ],
+          "strict": true
+        },
+        "brv": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "i",
+            "s",
+            "p",
+            "ra",
+            "dt"
+          ],
+          "optional": [],
+          "saids": [
+            "d"
+          ],
+          "strict": true
+        }
+      },
+      "2": {
+        "icp": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "i",
+            "s",
+            "kt",
+            "k",
+            "nt",
+            "n",
+            "bt",
+            "b",
+            "c",
+            "a"
+          ],
+          "optional": [],
+          "saids": [
+            "d",
+            "i"
+          ],
+          "strict": true
+        },
+        "rot": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "i",
+            "s",
+            "p",
+            "kt",
+            "k",
+            "nt",
+            "n",
+            "bt",
+            "br",
+            "ba",
+            "c",
+            "a"
+          ],
+          "optional": [],
+          "saids": [
+            "d"
+          ],
+          "strict": true
+        },
+        "ixn": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "i",
+            "s",
+            "p",
+            "a"
+          ],
+          "optional": [],
+          "saids": [
+            "d"
+          ],
+          "strict": true
+        },
+        "dip": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "i",
+            "s",
+            "kt",
+            "k",
+            "nt",
+            "n",
+            "bt",
+            "b",
+            "c",
+            "a",
+            "di"
+          ],
+          "optional": [],
+          "saids": [
+            "d",
+            "i"
+          ],
+          "strict": true
+        },
+        "drt": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "i",
+            "s",
+            "p",
+            "kt",
+            "k",
+            "nt",
+            "n",
+            "bt",
+            "br",
+            "ba",
+            "c",
+            "a"
+          ],
+          "optional": [],
+          "saids": [
+            "d"
+          ],
+          "strict": true
+        },
+        "rct": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "i",
+            "s"
+          ],
+          "optional": [],
+          "saids": [],
+          "strict": true
+        },
+        "qry": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "i",
+            "dt",
+            "r",
+            "rr",
+            "q"
+          ],
+          "optional": [],
+          "saids": [
+            "d"
+          ],
+          "strict": true
+        },
+        "rpy": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "i",
+            "dt",
+            "r",
+            "a"
+          ],
+          "optional": [],
+          "saids": [
+            "d"
+          ],
+          "strict": true
+        },
+        "pro": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "i",
+            "dt",
+            "r",
+            "rr",
+            "q"
+          ],
+          "optional": [],
+          "saids": [
+            "d"
+          ],
+          "strict": true
+        },
+        "bar": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "i",
+            "dt",
+            "r",
+            "a"
+          ],
+          "optional": [],
+          "saids": [
+            "d"
+          ],
+          "strict": true
+        },
+        "xip": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "u",
+            "i",
+            "ri",
+            "dt",
+            "r",
+            "q",
+            "a"
+          ],
+          "optional": [],
+          "saids": [
+            "d"
+          ],
+          "strict": true
+        },
+        "exn": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "i",
+            "ri",
+            "x",
+            "p",
+            "dt",
+            "r",
+            "q",
+            "a"
+          ],
+          "optional": [],
+          "saids": [
+            "d"
+          ],
+          "strict": true
+        }
+      }
+    },
+    "ACDC": {
+      "1": {
+        "": {
+          "fields": [
+            "v",
+            "d",
+            "u",
+            "i",
+            "ri",
+            "s",
+            "a",
+            "A",
+            "e",
+            "r"
+          ],
+          "optional": [
+            "u",
+            "ri",
+            "a",
+            "A",
+            "e",
+            "r"
+          ],
+          "saids": [
+            "d"
+          ],
+          "strict": true
+        },
+        "ace": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "u",
+            "i",
+            "ri",
+            "s",
+            "a",
+            "A",
+            "e",
+            "r"
+          ],
+          "optional": [
+            "u",
+            "ri",
+            "a",
+            "A",
+            "e",
+            "r"
+          ],
+          "saids": [
+            "d"
+          ],
+          "strict": false
+        }
+      },
+      "2": {
+        "": {
+          "fields": [
+            "v",
+            "d",
+            "u",
+            "i",
+            "rd",
+            "s",
+            "a",
+            "A",
+            "e",
+            "r"
+          ],
+          "optional": [
+            "u",
+            "rd",
+            "a",
+            "A",
+            "e",
+            "r"
+          ],
+          "saids": [
+            "d"
+          ],
+          "strict": true
+        },
+        "acm": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "u",
+            "i",
+            "rd",
+            "s",
+            "a",
+            "A",
+            "e",
+            "r"
+          ],
+          "optional": [
+            "t",
+            "u",
+            "rd",
+            "a",
+            "A",
+            "e",
+            "r"
+          ],
+          "saids": [
+            "d"
+          ],
+          "strict": true
+        },
+        "ace": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "u",
+            "i",
+            "ri",
+            "s",
+            "a",
+            "A",
+            "e",
+            "r"
+          ],
+          "optional": [
+            "u",
+            "ri",
+            "a",
+            "A",
+            "e",
+            "r"
+          ],
+          "saids": [
+            "d"
+          ],
+          "strict": false
+        },
+        "act": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "u",
+            "i",
+            "rd",
+            "s",
+            "a",
+            "e",
+            "r"
+          ],
+          "optional": [],
+          "saids": [
+            "d"
+          ],
+          "strict": true
+        },
+        "acg": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "u",
+            "i",
+            "rd",
+            "s",
+            "A",
+            "e",
+            "r"
+          ],
+          "optional": [],
+          "saids": [
+            "d"
+          ],
+          "strict": true
+        },
+        "sch": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "s"
+          ],
+          "optional": [],
+          "saids": [
+            "d"
+          ],
+          "strict": true
+        },
+        "att": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "a"
+          ],
+          "optional": [],
+          "saids": [
+            "d"
+          ],
+          "strict": true
+        },
+        "agg": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "A"
+          ],
+          "optional": [],
+          "saids": [
+            "d"
+          ],
+          "strict": true
+        },
+        "edg": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "e"
+          ],
+          "optional": [],
+          "saids": [
+            "d"
+          ],
+          "strict": true
+        },
+        "rul": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "r"
+          ],
+          "optional": [],
+          "saids": [
+            "d"
+          ],
+          "strict": true
+        },
+        "rip": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "u",
+            "i",
+            "n",
+            "dt"
+          ],
+          "optional": [],
+          "saids": [
+            "d"
+          ],
+          "strict": true
+        },
+        "bup": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "rd",
+            "n",
+            "p",
+            "dt",
+            "b"
+          ],
+          "optional": [],
+          "saids": [
+            "d"
+          ],
+          "strict": true
+        },
+        "upd": {
+          "fields": [
+            "v",
+            "t",
+            "d",
+            "rd",
+            "n",
+            "p",
+            "dt",
+            "td",
+            "ts"
+          ],
+          "optional": [],
+          "saids": [
+            "d"
+          ],
+          "strict": true
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,55 @@
+import {
+  type FieldMap,
+  issuer,
+  nonce,
+  optional,
+  type ProtocolVersion,
+  registry,
+  said,
+  schema,
+  section,
+  versionString,
+} from "./field.ts";
+
+export interface CredentialSubject {
+  /** Subject SAID */
+  d: string;
+  /** Issuee AID */
+  i?: string;
+  /** Issuance timestamp */
+  dt?: string;
+  [key: string]: string | undefined;
+}
+
+export interface CredentialRules {
+  /** Rules SAID */
+  d: string;
+  [key: string]: string | FieldMap | undefined;
+}
+
+export interface CredentialEdges {
+  /** Edges SAID */
+  d: string;
+  [key: string]: string | FieldMap | undefined;
+}
+
+export const acdcV1 = {
+  protocol: "ACDC",
+  major: 1,
+  messages: {
+    "": {
+      kind: "credential",
+      fields: {
+        v: versionString,
+        d: said,
+        u: optional(nonce),
+        i: issuer,
+        ri: registry,
+        s: schema,
+        a: section<CredentialSubject>("attributes"),
+        e: optional(section<CredentialEdges>("edges")),
+        r: section<CredentialRules>("rules"),
+      },
+    },
+  },
+} as const satisfies ProtocolVersion;
