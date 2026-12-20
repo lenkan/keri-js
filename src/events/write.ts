@@ -60,14 +60,14 @@ function witnessSignatures(signatures: readonly string[]): Out[] {
   ];
 }
 
-function sourceSeals(seals: readonly SourceSeal[]): Out[] {
+function sourceSeals(seals: readonly SourceSeal[], major: 1 | 2): Out[] {
   const triples = seals.flatMap(({ i, s, d }) =>
     i === undefined
       ? []
-      : [{ prefix: decodePrimitive(prefixes, i), snu: fromHex(s), digest: decodePrimitive(digests, d) }],
+      : [{ prefix: decodePrimitive(prefixes, i), snu: fromHex(s, major), digest: decodePrimitive(digests, d) }],
   );
   const couples = seals.flatMap(({ i, s, d }) =>
-    i === undefined ? [{ snu: fromHex(s), digest: decodePrimitive(digests, d) }] : [],
+    i === undefined ? [{ snu: fromHex(s, major), digest: decodePrimitive(digests, d) }] : [],
   );
 
   return [
@@ -92,13 +92,13 @@ function receiptCouples(couples: readonly Signature[]): Out[] {
   ];
 }
 
-function endorsementGroups(endorsements: readonly Endorsement[]): Out[] {
+function endorsementGroups(endorsements: readonly Endorsement[], major: 1 | 2): Out[] {
   const pinned = endorsements.flatMap(({ i, establishment, signatures }) =>
     establishment
       ? [
           {
             prefix: decodePrimitive(prefixes, i),
-            snu: fromHex(establishment.s),
+            snu: fromHex(establishment.s, major),
             digest: decodePrimitive(digests, establishment.d),
             sigs: controllerSignatures(signatures),
           },
@@ -115,13 +115,13 @@ function endorsementGroups(endorsements: readonly Endorsement[]): Out[] {
   ];
 }
 
-function firstSeen(seen: { fn: string; dt: string } | undefined): Out[] {
+function firstSeen(seen: { fn: string; dt: string } | undefined, major: 1 | 2): Out[] {
   return seen
     ? [
         {
           type: "group",
           name: "FirstSeenReplayCouples",
-          items: [{ fnu: fromHex(seen.fn), dt: { code: "1AAG", value: seen.dt } }],
+          items: [{ fnu: fromHex(seen.fn, major), dt: { code: "1AAG", value: seen.dt } }],
         },
       ]
     : [];
@@ -133,17 +133,17 @@ function groupsOf(message: KeriMessage, major: 1 | 2): Out[] {
       return [
         ...(message.signatures.length > 0 ? [controllerSignatures(message.signatures)] : []),
         ...witnessSignatures(message.witnessSignatures),
-        ...sourceSeals(message.sourceSeals),
-        ...firstSeen(message.firstSeen),
+        ...sourceSeals(message.sourceSeals, major),
+        ...firstSeen(message.firstSeen, major),
       ];
     case "receipt":
       return [...witnessSignatures(message.witnessSignatures), ...receiptCouples(message.couples)];
     case "registry":
     case "credential":
-      return sourceSeals(message.sourceSeals);
+      return sourceSeals(message.sourceSeals, major);
     case "routed":
       return [
-        ...endorsementGroups(message.endorsements),
+        ...endorsementGroups(message.endorsements, major),
         ...receiptCouples(message.couples),
         ...Object.entries(message.embeds).flatMap(([label, embed]): Out[] => {
           const attachments = wrap(groupsOf(embed, major), major);

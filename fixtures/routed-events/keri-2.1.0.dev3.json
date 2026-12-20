@@ -1,0 +1,56 @@
+{
+  "qry": {
+    "sad": {
+      "v": "KERICAACAAJSONAAEF.",
+      "t": "qry",
+      "d": "EL4kff-rSpfoDTx5ZM_Vi2upF3aLtDO21vdTkxKgabdt",
+      "i": "EFAWQA1ktXrt5BFptVJrx6zKT8n6UIqU1XDP0tSB6yUS",
+      "dt": "2025-04-17T21:53:17.019676+00:00",
+      "r": "logs",
+      "rr": "/reply",
+      "q": {
+        "i": "EIDJUg2eR8YGZssffpuqQyiXcRVz2_Gw_fcAVWpUMie1"
+      }
+    },
+    "raw": "{\"v\":\"KERICAACAAJSONAAEF.\",\"t\":\"qry\",\"d\":\"EL4kff-rSpfoDTx5ZM_Vi2upF3aLtDO21vdTkxKgabdt\",\"i\":\"EFAWQA1ktXrt5BFptVJrx6zKT8n6UIqU1XDP0tSB6yUS\",\"dt\":\"2025-04-17T21:53:17.019676+00:00\",\"r\":\"logs\",\"rr\":\"/reply\",\"q\":{\"i\":\"EIDJUg2eR8YGZssffpuqQyiXcRVz2_Gw_fcAVWpUMie1\"}}"
+  },
+  "rpy": {
+    "sad": {
+      "v": "KERICAACAAJSONAAEv.",
+      "t": "rpy",
+      "d": "EC9lxXB0f-ZHucXNTMooMwDV69oJMLVKFed7ynQaKXds",
+      "i": "EFAWQA1ktXrt5BFptVJrx6zKT8n6UIqU1XDP0tSB6yUS",
+      "dt": "2025-04-17T21:53:17.019676+00:00",
+      "r": "/loc/scheme",
+      "a": {
+        "eid": "EFAWQA1ktXrt5BFptVJrx6zKT8n6UIqU1XDP0tSB6yUS",
+        "scheme": "http",
+        "url": "http://localhost:5642/"
+      }
+    },
+    "raw": "{\"v\":\"KERICAACAAJSONAAEv.\",\"t\":\"rpy\",\"d\":\"EC9lxXB0f-ZHucXNTMooMwDV69oJMLVKFed7ynQaKXds\",\"i\":\"EFAWQA1ktXrt5BFptVJrx6zKT8n6UIqU1XDP0tSB6yUS\",\"dt\":\"2025-04-17T21:53:17.019676+00:00\",\"r\":\"/loc/scheme\",\"a\":{\"eid\":\"EFAWQA1ktXrt5BFptVJrx6zKT8n6UIqU1XDP0tSB6yUS\",\"scheme\":\"http\",\"url\":\"http://localhost:5642/\"}}"
+  },
+  "exn": {
+    "sad": {
+      "v": "KERICAACAAJSONAAGR.",
+      "t": "exn",
+      "d": "EFWHUYITGU_Cx2HjipwLZVXtMZc_hRc8S2YFsDd9oapl",
+      "i": "EFAWQA1ktXrt5BFptVJrx6zKT8n6UIqU1XDP0tSB6yUS",
+      "ri": "EIDJUg2eR8YGZssffpuqQyiXcRVz2_Gw_fcAVWpUMie1",
+      "x": "ENPXp1vQzRF6JwIuS-mp2U8Uf1MoADoP_GqQ62VsDZWY",
+      "p": "EBfdlu8R27Fbx-ehrqwImnK-8Cm79sqbAQ4MmvEAYqao",
+      "dt": "2025-04-17T21:53:17.019676+00:00",
+      "r": "/challenge/response",
+      "q": {
+        "a": "b"
+      },
+      "a": {
+        "words": [
+          "one",
+          "two"
+        ]
+      }
+    },
+    "raw": "{\"v\":\"KERICAACAAJSONAAGR.\",\"t\":\"exn\",\"d\":\"EFWHUYITGU_Cx2HjipwLZVXtMZc_hRc8S2YFsDd9oapl\",\"i\":\"EFAWQA1ktXrt5BFptVJrx6zKT8n6UIqU1XDP0tSB6yUS\",\"ri\":\"EIDJUg2eR8YGZssffpuqQyiXcRVz2_Gw_fcAVWpUMie1\",\"x\":\"ENPXp1vQzRF6JwIuS-mp2U8Uf1MoADoP_GqQ62VsDZWY\",\"p\":\"EBfdlu8R27Fbx-ehrqwImnK-8Cm79sqbAQ4MmvEAYqao\",\"dt\":\"2025-04-17T21:53:17.019676+00:00\",\"r\":\"/challenge/response\",\"q\":{\"a\":\"b\"},\"a\":{\"words\":[\"one\",\"two\"]}}"
+  }
+}
