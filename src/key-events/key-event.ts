@@ -3,11 +3,12 @@ import {
   type CredentialMessage,
   type DipEventBody,
   type DrtEventBody,
-  DUMMY_VERSION,
   encodeEvent,
   type InceptEventBody,
   type InteractEventBody,
   type IssueEventBody,
+  KERI_VERSION_STRINGS,
+  type KeriVersion,
   type KeyEventBody,
   type KeyEventMessage,
   keyEventMessage,
@@ -169,152 +170,157 @@ export function backersFor(event: { readonly body: KeyEventBody }, state: KeySta
   return state.backers;
 }
 
-export function incept(args: InceptArgs): KeyEventMessage<InceptEventBody> {
+function inceptionFields(args: InceptArgs) {
   const keys = args.signingKeys;
   if (keys.length === 0) {
     throw new Error("No keys provided in inception event");
   }
 
   const backers = args.backers ?? [];
-  const transferable = keys.length > 1 || isTransferable(keys[0]);
-  const labels = transferable ? ["d", "i"] : ["d"];
 
-  const body = encodeEvent<InceptEventBody>(
-    {
-      v: DUMMY_VERSION,
-      t: "icp" as const,
-      d: "",
-      i: transferable ? "" : keys[0],
-      s: "0",
-      kt: args.signingThreshold ?? toThreshold(keys.length),
-      k: keys,
-      nt: args.nextThreshold ?? toThreshold(args.nextKeyDigests.length),
-      n: args.nextKeyDigests,
-      bt: backerThreshold(args.backerThreshold, backers),
-      b: backers,
-      c: args.configTraits ?? ([] as string[]),
-      a: [] as Record<string, unknown>[],
-    },
-    { labels },
-  );
-
-  return keyEventMessage(body);
+  return {
+    s: "0",
+    kt: args.signingThreshold ?? toThreshold(keys.length),
+    k: keys,
+    nt: args.nextThreshold ?? toThreshold(args.nextKeyDigests.length),
+    n: args.nextKeyDigests,
+    bt: backerThreshold(args.backerThreshold, backers),
+    b: backers,
+    c: args.configTraits ?? [],
+    a: [],
+  };
 }
 
-export function interact(state: KeyState, args: InteractArgs = {}): KeyEventMessage<InteractEventBody> {
-  const body = encodeEvent<InteractEventBody>(
-    {
-      v: DUMMY_VERSION,
-      t: "ixn" as const,
+export function createInception(version: KeriVersion, args: InceptArgs): KeyEventMessage<InceptEventBody> {
+  const fields = inceptionFields(args);
+  const [key] = args.signingKeys;
+  const transferable = args.signingKeys.length > 1 || isTransferable(key);
+
+  return keyEventMessage(
+    encodeEvent<InceptEventBody>({
+      v: KERI_VERSION_STRINGS[version],
+      t: "icp",
       d: "",
-      i: state.identifier,
-      s: (parseInt(state.lastEvent.s, 16) + 1).toString(16),
-      p: state.lastEvent.d,
+      i: transferable ? "" : key,
+      ...fields,
+    }),
+  );
+}
+
+export function createDelegatedInception(
+  version: KeriVersion,
+  args: DelegatedInceptArgs,
+): KeyEventMessage<DipEventBody> {
+  return keyEventMessage(
+    encodeEvent<DipEventBody>({
+      v: KERI_VERSION_STRINGS[version],
+      t: "dip",
+      d: "",
+      i: "",
+      ...inceptionFields(args),
+      di: args.delegator,
+    }),
+  );
+}
+
+function continuationFields(state: KeyState) {
+  return {
+    i: state.identifier,
+    s: (parseInt(state.lastEvent.s, 16) + 1).toString(16),
+    p: state.lastEvent.d,
+  };
+}
+
+export function createInteraction(
+  version: KeriVersion,
+  state: KeyState,
+  args: InteractArgs,
+): KeyEventMessage<InteractEventBody> {
+  return keyEventMessage(
+    encodeEvent<InteractEventBody>({
+      v: KERI_VERSION_STRINGS[version],
+      t: "ixn",
+      d: "",
+      ...continuationFields(state),
       a: seals(args),
-    },
-    { labels: ["d"] },
+    }),
   );
-
-  return keyEventMessage(body);
 }
 
-export function rotate(state: KeyState, args: RotateArgs): KeyEventMessage<RotateEventBody> {
-  const keyDigest = state.nextKeyDigests[0];
-  if (!keyDigest) {
+function rotationFields(version: KeriVersion, state: KeyState, args: RotateArgs) {
+  if (!state.nextKeyDigests[0]) {
     throw new Error(`State for id ${state.identifier} does not contain pre-committed next key digest`);
   }
 
-  const body = encodeEvent<RotateEventBody>(
-    {
-      v: DUMMY_VERSION,
-      t: "rot" as const,
-      d: "",
-      i: state.identifier,
-      s: (parseInt(state.lastEvent.s, 16) + 1).toString(16),
-      p: state.lastEvent.d,
-      kt: args.signingThreshold ?? toThreshold(args.signingKeys.length),
-      k: args.signingKeys,
-      nt: args.nextThreshold ?? toThreshold(args.nextKeyDigests.length),
-      n: args.nextKeyDigests,
-      bt: backerThreshold(
-        args.backerThreshold,
-        applyBackerChanges(state.backers, args.removeBackers ?? [], args.addBackers ?? []),
-      ),
-      br: args.removeBackers ?? ([] as string[]),
-      ba: args.addBackers ?? ([] as string[]),
-      a: seals(args),
-    },
-    { labels: ["d"] },
-  );
+  const removed = args.removeBackers ?? [];
+  const added = args.addBackers ?? [];
 
-  return keyEventMessage(body);
+  return {
+    ...continuationFields(state),
+    kt: args.signingThreshold ?? toThreshold(args.signingKeys.length),
+    k: args.signingKeys,
+    nt: args.nextThreshold ?? toThreshold(args.nextKeyDigests.length),
+    n: args.nextKeyDigests,
+    bt: backerThreshold(args.backerThreshold, applyBackerChanges(state.backers, removed, added)),
+    br: removed,
+    ba: added,
+    ...(version === 2 && { c: [] }),
+    a: seals(args),
+  };
 }
 
-export function delegatedIncept(args: DelegatedInceptArgs): KeyEventMessage<DipEventBody> {
-  const keys = args.signingKeys;
-  if (keys.length === 0) {
-    throw new Error("No keys provided in inception event");
-  }
-
-  const backers = args.backers ?? [];
-
-  const body = encodeEvent<DipEventBody>(
-    {
-      v: DUMMY_VERSION,
-      t: "dip" as const,
+export function createRotation(
+  version: KeriVersion,
+  state: KeyState,
+  args: RotateArgs,
+): KeyEventMessage<RotateEventBody> {
+  return keyEventMessage(
+    encodeEvent<RotateEventBody>({
+      v: KERI_VERSION_STRINGS[version],
+      t: "rot",
       d: "",
-      i: "",
-      s: "0",
-      kt: args.signingThreshold ?? toThreshold(keys.length),
-      k: keys,
-      nt: args.nextThreshold ?? toThreshold(args.nextKeyDigests.length),
-      n: args.nextKeyDigests,
-      bt: backerThreshold(args.backerThreshold, backers),
-      b: backers,
-      c: args.configTraits ?? ([] as string[]),
-      a: [] as Record<string, unknown>[],
-      di: args.delegator,
-    },
-    { labels: ["d", "i"] },
+      ...rotationFields(version, state, args),
+    }),
   );
-
-  return keyEventMessage(body);
 }
 
-export function delegatedRotate(state: KeyState, args: DelegatedRotateArgs): KeyEventMessage<DrtEventBody> {
+export function createDelegatedRotation(
+  version: KeriVersion,
+  state: KeyState,
+  args: DelegatedRotateArgs,
+): KeyEventMessage<DrtEventBody> {
   if (state.delegator === undefined) {
     throw new Error(`State for id ${state.identifier} has no delegator; cannot delegated-rotate`);
   }
 
-  const keyDigest = state.nextKeyDigests[0];
-  if (!keyDigest) {
-    throw new Error(`State for id ${state.identifier} does not contain pre-committed next key digest`);
-  }
-
-  const body = encodeEvent<DrtEventBody>(
-    {
-      v: DUMMY_VERSION,
-      t: "drt" as const,
+  return keyEventMessage(
+    encodeEvent<DrtEventBody>({
+      v: KERI_VERSION_STRINGS[version],
+      t: "drt",
       d: "",
-      i: state.identifier,
-      s: (parseInt(state.lastEvent.s, 16) + 1).toString(16),
-      p: state.lastEvent.d,
-      kt: args.signingThreshold ?? toThreshold(args.signingKeys.length),
-      k: args.signingKeys,
-      nt: args.nextThreshold ?? toThreshold(args.nextKeyDigests.length),
-      n: args.nextKeyDigests,
-      bt: backerThreshold(
-        args.backerThreshold,
-        applyBackerChanges(state.backers, args.removeBackers ?? [], args.addBackers ?? []),
-      ),
-      br: args.removeBackers ?? ([] as string[]),
-      ba: args.addBackers ?? ([] as string[]),
-      a: seals(args),
-    },
-    { labels: ["d"] },
+      ...rotationFields(version, state, args),
+    }),
   );
+}
 
-  return keyEventMessage(body);
+export function incept(args: InceptArgs): KeyEventMessage<InceptEventBody> {
+  return createInception(1, args);
+}
+
+export function interact(state: KeyState, args: InteractArgs = {}): KeyEventMessage<InteractEventBody> {
+  return createInteraction(1, state, args);
+}
+
+export function rotate(state: KeyState, args: RotateArgs): KeyEventMessage<RotateEventBody> {
+  return createRotation(1, state, args);
+}
+
+export function delegatedIncept(args: DelegatedInceptArgs): KeyEventMessage<DipEventBody> {
+  return createDelegatedInception(1, args);
+}
+
+export function delegatedRotate(state: KeyState, args: DelegatedRotateArgs): KeyEventMessage<DrtEventBody> {
+  return createDelegatedRotation(1, state, args);
 }
 
 /** The `t` values that belong in a Key Event Log. `rct` is not one — a receipt is *about* an event. */

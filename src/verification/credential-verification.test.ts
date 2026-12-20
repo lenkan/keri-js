@@ -340,7 +340,7 @@ describe(basename(import.meta.url), () => {
       // Break the referenced credential without changing the SAID it is indexed by.
       const messages = issuer.messages.map((message) =>
         message.body.d === qvi.body.d
-          ? { ...credentialMessage({ ...qvi.body, ri: "EOtherRegistry" }), sourceSeals: qvi.sourceSeals }
+          ? { ...credentialMessage({ ...qvi.body, ri: OTHER_SCHEMA }), sourceSeals: qvi.sourceSeals }
           : message,
       );
       const result = verifyCredential(new EventIndex(messages), le.body.d);
@@ -356,11 +356,12 @@ describe(basename(import.meta.url), () => {
       const issuer = newIssuer();
       const { credential: first } = issuer.issue();
       const { credential: second } = issuer.issue({ edges: { back: { n: first.body.d } } });
+      const { r, ...rest } = first.body;
 
       const messages = issuer.messages.map((message) =>
         message.body.d === first.body.d
           ? {
-              ...credentialMessage({ ...first.body, e: { d: "x", fwd: { n: second.body.d } } }),
+              ...credentialMessage({ ...rest, e: { d: "x", fwd: { n: second.body.d } }, r }),
               sourceSeals: first.sourceSeals,
             }
           : message,

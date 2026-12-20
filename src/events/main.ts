@@ -14,6 +14,7 @@ export type {
   DipEventBody,
   DrtEventBody,
   ExchangeEventBody,
+  ExchangeInceptEventBody,
   InceptEventBody,
   InteractEventBody,
   IssueEventBody,
@@ -27,16 +28,15 @@ export type {
   RotateEventBody,
   RoutedEventBody,
 } from "./body.ts";
-export { isCredentialBody, isKeyEventBody, isReceiptBody, isRegistryBody, isRoutedBody } from "./body.ts";
 export {
+  ACDC_VERSION_STRING,
   DUMMY_SAID,
-  DUMMY_VERSION,
-  type EncodeEventArgs,
   encodeEvent,
   formatDate,
+  KERI_VERSION_STRINGS,
+  type KeriVersion,
   randomNonce,
   timestamp,
-  type VerifyEventSaidArgs,
   verifyEventSaid,
 } from "./encode.ts";
 export type {

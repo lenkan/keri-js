@@ -10,10 +10,9 @@ import {
   parse as parseFrames,
   prefixes,
   signatures,
-  VersionString,
 } from "../cesr/main.ts";
 import type { Signature } from "../keys/main.ts";
-import { isCredentialBody, isKeyEventBody, isReceiptBody, isRegistryBody, isRoutedBody } from "./body.ts";
+import { type CheckedBody, checkBody, isFieldMap } from "./body.ts";
 import { toHex } from "./codec.ts";
 import type { Endorsement, KeriMessage, SourceSeal } from "./message.ts";
 import { serialize } from "./message.ts";
@@ -122,10 +121,6 @@ function readAttachments(content: readonly Content[]): Attachments {
   return result;
 }
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function readEmbeds(
   entries: Record<string, unknown>,
   attachments: Attachments,
@@ -134,15 +129,13 @@ function readEmbeds(
   const embeds: Record<string, KeriMessage> = {};
 
   for (const [label, embed] of Object.entries(entries)) {
-    if (!isObject(embed) || typeof embed.v !== "string" || depth >= MAX_EMBED_DEPTH) {
+    if (!isFieldMap(embed) || typeof embed.v !== "string" || depth >= MAX_EMBED_DEPTH) {
       continue;
     }
 
     try {
-      const { protocol } = VersionString.parse(embed.v);
       embeds[label] = readMessage(
         serialize({ ...embed, v: embed.v }),
-        protocol,
         attachments.pathed.get(`-e-${label}`) ?? [],
         depth + 1,
       );
@@ -154,58 +147,50 @@ function readEmbeds(
   return embeds;
 }
 
-function readMessage(raw: Uint8Array, protocol: string, content: readonly Content[], depth = 0): KeriMessage {
+function readMessage(raw: Uint8Array, content: readonly Content[], depth = 0): KeriMessage {
   const body: unknown = JSON.parse(decodeUtf8(raw));
-  if (!isObject(body)) {
+  if (!isFieldMap(body)) {
     throw new Error("Expected a message body to be an object");
   }
 
   const attachments = readAttachments(content);
 
-  if (protocol === "ACDC") {
-    return isCredentialBody(body)
-      ? { kind: "credential", body, raw, sourceSeals: attachments.sourceSeals }
-      : { kind: "unknown", body, raw };
+  let checked: CheckedBody;
+  try {
+    checked = checkBody(body);
+  } catch (error) {
+    return { kind: "unknown", body, raw, problem: error instanceof Error ? error.message : String(error) };
   }
 
-  if (isKeyEventBody(body)) {
-    return {
-      kind: "key-event",
-      body,
-      raw,
-      signatures: attachments.signatures,
-      witnessSignatures: attachments.witnessSignatures,
-      sourceSeals: attachments.sourceSeals,
-      ...(attachments.firstSeen && { firstSeen: attachments.firstSeen }),
-    };
+  switch (checked.kind) {
+    case "key-event":
+      return {
+        ...checked,
+        raw,
+        signatures: attachments.signatures,
+        witnessSignatures: attachments.witnessSignatures,
+        sourceSeals: attachments.sourceSeals,
+        ...(attachments.firstSeen && { firstSeen: attachments.firstSeen }),
+      };
+    case "receipt":
+      return {
+        ...checked,
+        raw,
+        witnessSignatures: attachments.witnessSignatures,
+        couples: attachments.couples,
+      };
+    case "registry":
+    case "credential":
+      return { ...checked, raw, sourceSeals: attachments.sourceSeals };
+    case "routed":
+      return {
+        ...checked,
+        raw,
+        endorsements: attachments.endorsements,
+        couples: attachments.couples,
+        embeds: "e" in checked.body ? readEmbeds(checked.body.e, attachments, depth) : {},
+      };
   }
-
-  if (isReceiptBody(body)) {
-    return {
-      kind: "receipt",
-      body,
-      raw,
-      witnessSignatures: attachments.witnessSignatures,
-      couples: attachments.couples,
-    };
-  }
-
-  if (isRegistryBody(body)) {
-    return { kind: "registry", body, raw, sourceSeals: attachments.sourceSeals };
-  }
-
-  if (isRoutedBody(body)) {
-    return {
-      kind: "routed",
-      body,
-      raw,
-      endorsements: attachments.endorsements,
-      couples: attachments.couples,
-      embeds: body.t === "exn" ? readEmbeds(body.e, attachments, depth) : {},
-    };
-  }
-
-  return { kind: "unknown", body, raw };
 }
 
 /**
@@ -219,7 +204,7 @@ export async function* parse(input: ParseInput): AsyncGenerator<KeriMessage> {
   for await (const frame of parseFrames(input)) {
     if (frame.type === "body") {
       if (body) {
-        yield readMessage(body.raw, body.version.protocol, content);
+        yield readMessage(body.raw, content);
       }
       body = frame;
       content = [];
@@ -232,6 +217,6 @@ export async function* parse(input: ParseInput): AsyncGenerator<KeriMessage> {
   }
 
   if (body) {
-    yield readMessage(body.raw, body.version.protocol, content);
+    yield readMessage(body.raw, content);
   }
 }

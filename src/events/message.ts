@@ -2,11 +2,8 @@ import { decodeUtf8, encodeUtf8, VersionString } from "../cesr/main.ts";
 import type { Signature } from "../keys/main.ts";
 import {
   type CredentialBody,
-  isCredentialBody,
-  isKeyEventBody,
-  isReceiptBody,
-  isRegistryBody,
-  isRoutedBody,
+  checkBody,
+  isFieldMap,
   type KeyEventBody,
   type ReceiptEventBody,
   type RegistryEventBody,
@@ -67,6 +64,7 @@ export interface CredentialMessage extends Message<CredentialBody> {
 /** Anything that is not a well formed message of a kind above. */
 export interface UnknownMessage extends Message {
   readonly kind: "unknown";
+  readonly problem: string;
 }
 
 export type KeriMessage =
@@ -110,20 +108,8 @@ export function credentialMessage(body: CredentialBody): CredentialMessage {
  */
 export function bodyOf<M extends KeriMessage>(message: M): M["body"] {
   const body: unknown = JSON.parse(decodeUtf8(message.raw));
-  const fields = typeof body === "object" && body !== null && !Array.isArray(body) ? body : null;
 
-  const valid =
-    fields !== null &&
-    {
-      "key-event": isKeyEventBody,
-      receipt: isReceiptBody,
-      routed: isRoutedBody,
-      registry: isRegistryBody,
-      credential: isCredentialBody,
-      unknown: () => true,
-    }[message.kind](fields as Record<string, unknown>);
-
-  if (!valid) {
+  if (!isFieldMap(body) || (message.kind !== "unknown" && checkBody(body).kind !== message.kind)) {
     throw new Error(`The bytes of the message are not a ${message.kind} message`);
   }
 

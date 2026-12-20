@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
+import { AID, OTHER_SAID, SAID } from "../../test_utils/samples.ts";
 import { signWith as sign } from "../../test_utils/signing.ts";
 import { create as createCredential } from "../credentials/main.ts";
 import { generateKeyPair, type KeyPair } from "../keys/main.ts";
@@ -600,13 +601,13 @@ describe(basename(import.meta.url), () => {
       const key1 = generateKeyPair({ insecureSeed: "k1" });
       const log = inceptLog(key0, key1);
       const vcp = registryIncept({ ii: log.state.identifier });
-      const iss = issue({ i: "ECredential", ri: vcp.body.i });
+      const iss = issue({ i: SAID, ri: vcp.body.i });
 
       const anchoring = interact(log.state, { anchors: [vcp, iss], data: [{ hello: "world" }] });
 
       assert.deepEqual(anchoring.body.a, [
         { i: vcp.body.i, s: "0", d: vcp.body.d },
-        { i: "ECredential", s: "0", d: iss.body.d },
+        { i: SAID, s: "0", d: iss.body.d },
         { hello: "world" },
       ]);
     });
@@ -625,8 +626,8 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should attach a source triple naming the issuance event to a credential", () => {
-      const acdc = createCredential({ i: "EIssuer", ri: "ERegistry", s: "ESchema", a: {} });
-      const iss = issue({ i: acdc.body.d, ri: "ERegistry" });
+      const acdc = createCredential({ i: AID, ri: OTHER_SAID, s: SAID, a: {} });
+      const iss = issue({ i: acdc.body.d, ri: OTHER_SAID });
 
       const proven = attachSourceSeal(acdc, iss);
 

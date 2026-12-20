@@ -1,4 +1,5 @@
 import {
+  ACDC_VERSION_STRING,
   type CredentialBody,
   type CredentialEdges,
   type CredentialMessage,
@@ -6,7 +7,6 @@ import {
   type CredentialSubject,
   credentialMessage,
   DUMMY_SAID,
-  DUMMY_VERSION,
   encodeEvent,
   formatDate,
   saidify,
@@ -78,7 +78,7 @@ export function credentialIssuee(body: CredentialBody): string | null {
  * failure to the section that changed, which a single top level mismatch cannot.
  */
 export function verifyCredentialSaid(body: CredentialBody): CredentialSaidResult {
-  return { body: verifyEventSaid(body, { labels: ["d"] }), sections: verifySectionSaids(body) };
+  return { body: verifyEventSaid(body), sections: verifySectionSaids(body) };
 }
 
 function verifySectionSaids(body: CredentialBody): VerifyResult | null {
@@ -118,20 +118,17 @@ export function createCredential(data: CredentialArgs): CredentialMessage {
     Object.entries(data.a).map(([name, value]) => [name, value instanceof Date ? formatDate(value) : value]),
   );
 
-  const body = encodeEvent<CredentialBody>(
-    {
-      v: DUMMY_VERSION,
-      d: DUMMY_SAID,
-      ...(data.u && { u: data.u }),
-      i: data.i,
-      ri: data.ri,
-      s: data.s,
-      a: saidify({ d: DUMMY_SAID, ...claims }, ["d"]),
-      ...(data.e && { e: saidify({ d: DUMMY_SAID, ...data.e }, ["d"]) }),
-      r: saidify({ d: DUMMY_SAID, ...data.r }, ["d"]),
-    },
-    { labels: ["d"], protocol: "ACDC" },
-  );
+  const body = encodeEvent<CredentialBody>({
+    v: ACDC_VERSION_STRING,
+    d: "",
+    ...(data.u && { u: data.u }),
+    i: data.i,
+    ri: data.ri,
+    s: data.s,
+    a: saidify({ d: DUMMY_SAID, ...claims }, ["d"]),
+    ...(data.e && { e: saidify({ d: DUMMY_SAID, ...data.e }, ["d"]) }),
+    r: saidify({ d: DUMMY_SAID, ...data.r }, ["d"]),
+  });
 
   return credentialMessage(body);
 }

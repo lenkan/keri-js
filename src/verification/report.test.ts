@@ -39,8 +39,8 @@ describe(basename(import.meta.url), () => {
 
   test("should verify events of version 2", async () => {
     const { key, icp } = makeInception();
-    const keripy = keyEventMessage(encodeEvent(icp.body, { labels: ["d", "i"], version: "KERICAAJSONAAAA." }));
-    const spec = keyEventMessage(encodeEvent(icp.body, { labels: ["d", "i"], version: "KERICAACAAJSONAAAA." }));
+    const keripy = keyEventMessage(encodeEvent({ ...icp.body, v: "KERICAAJSONAAAA." }));
+    const spec = keyEventMessage(encodeEvent({ ...icp.body, v: "KERICAACAAJSONAAAA." }));
 
     const report = await verify([
       encode([{ ...keripy, signatures: signWith(keripy, [key]) }]),
@@ -99,7 +99,7 @@ describe(basename(import.meta.url), () => {
 
       const report = await verify([icp, vcp, iss, broken[0]]);
       assert.equal(report.credentials.length, 0);
-      assert.match(report.problems.join("\n"), /Malformed ACDC message/);
+      assert.match(report.problems.join("\n"), /Malformed ACDC message E.{43}: Missing field r, the rules/);
     });
 
     test("should not report messages of other types", async () => {

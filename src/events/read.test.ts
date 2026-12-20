@@ -3,7 +3,17 @@ import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { chunk } from "../../test_utils/chunk.ts";
 import { readFixture } from "../../test_utils/fixture.ts";
-import { bodies, indexedSig, KEY, messageOf, readAll, SAID, SIGNATURE } from "../../test_utils/samples.ts";
+import {
+  AID,
+  bodies,
+  bodiesV2,
+  indexedSig,
+  KEY,
+  messageOf,
+  readAll,
+  SAID,
+  SIGNATURE,
+} from "../../test_utils/samples.ts";
 import { streamOf } from "../../test_utils/stream.ts";
 import { decodeUtf8, Encoder, encodeBase64Int, encodeUtf8, VersionString } from "../cesr/main.ts";
 import { type KeriMessage, parse, serialize } from "./main.ts";
@@ -392,6 +402,70 @@ describe(basename(import.meta.url), () => {
     });
   });
 
+  describe("versions", () => {
+    async function problemOf(body: { v: string; [key: string]: unknown }): Promise<string | undefined> {
+      const message = await messageOf(body);
+      return message.kind === "unknown" ? message.problem : undefined;
+    }
+
+    test("should read the key events and receipts of version 2", async () => {
+      const { icp, dip, ixn, rot, drt, rct } = bodiesV2();
+
+      assert.equal((await messageOf(icp)).kind, "key-event");
+      assert.equal((await messageOf(dip)).kind, "key-event");
+      assert.equal((await messageOf(ixn)).kind, "key-event");
+      assert.equal((await messageOf(rot)).kind, "key-event");
+      assert.equal((await messageOf(drt)).kind, "key-event");
+      assert.equal((await messageOf(rct)).kind, "receipt");
+    });
+
+    test("should read the routed messages of version 2", async () => {
+      const { qry, rpy, xip, exn } = bodiesV2();
+
+      assert.equal((await messageOf(qry)).kind, "routed");
+      assert.equal((await messageOf(rpy)).kind, "routed");
+      assert.equal((await messageOf(xip)).kind, "routed");
+      assert.equal((await messageOf(exn)).kind, "routed");
+    });
+
+    test("should not read fields of version 2 in version 1", async () => {
+      const v = "KERI10JSON000000_";
+      const { rot, rpy, exn, xip } = bodiesV2();
+
+      assert.equal(await problemOf({ ...rot, v }), "Unexpected field c");
+      assert.equal(await problemOf({ ...rpy, v }), "Unexpected field i");
+      assert.equal(await problemOf({ ...exn, v }), "Unexpected field ri");
+      assert.equal(await problemOf({ ...xip, v }), 'KERI version 1 has no message of type "xip"');
+    });
+
+    test("should not read fields of version 1 in version 2", async () => {
+      const v = "KERICAACAAJSONAAAA.";
+      const { rot, rpy, exn, vcp } = bodies();
+
+      assert.equal(await problemOf({ ...rot, v }), "Missing field c, the configuration traits");
+      assert.equal(await problemOf({ ...rpy, v }), "Missing field i, the sender");
+      assert.equal(await problemOf({ ...exn, v }), "Unexpected field rp");
+      assert.equal(await problemOf({ ...vcp, v }), 'KERI version 2 has no message of type "vcp"');
+    });
+
+    test("should not read a version that is not declared", async () => {
+      const { rot, acdc } = bodies();
+
+      assert.equal(await problemOf({ ...rot, v: "KERI90JSON000000_" }), "KERI version 9 is not supported");
+      assert.equal(await problemOf({ ...acdc, v: "ACDCCAACAAJSONAAAA." }), "ACDC version 2 is not supported");
+    });
+
+    test("should say what is wrong with the fields", async () => {
+      const { icp, ixn } = bodies();
+      const { t, d, ...rest } = ixn;
+
+      assert.equal(await problemOf({ ...icp, x: 1 }), "Unexpected field x");
+      assert.equal(await problemOf({ ...icp, kt: undefined }), "Missing field kt, the signing threshold");
+      assert.equal(await problemOf({ ...icp, n: [AID] }), "Invalid value of field n, the next key digests");
+      assert.equal(await problemOf({ ...rest, d, t }), "Field i is out of order, expected v t d i s p a");
+    });
+  });
+
   describe("streams", () => {
     const icp = text(bodies().icp);
     const ixn = text(bodies().ixn);
@@ -558,7 +632,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should only read embeds of an exchange", async () => {
-      const [reply] = await readAll(serialize({ ...bodies().rpy, e: { x: bodies().ixn } }));
+      const [reply] = await readAll(serialize({ ...bodies().rpy, a: { x: bodies().ixn } }));
       assert.ok(reply.kind === "routed");
       assert.deepEqual(reply.embeds, {});
     });

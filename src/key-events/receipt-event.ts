@@ -1,7 +1,6 @@
 import { decodePrimitive, indexedSignatures } from "../cesr/main.ts";
 import {
   bodyOf,
-  DUMMY_VERSION,
   encodeEvent,
   type KeyEventMessage,
   type ReceiptEventBody,
@@ -40,15 +39,14 @@ export interface ReceiptArgs {
  *
  * Takes the event rather than its `d`/`i`/`s` because those three fields are exactly what a receipt
  * copies from it — and because the signatures are over the event's bytes, not the receipt's. Omit
- * `args` for an unsigned receipt.
+ * `args` for an unsigned receipt. It has the version of the event, so that whoever made the event can
+ * read it.
  *
  * Note `rct` is not itself a KEL event type — a receipt is *about* a key event.
  */
 export function receipt(event: KeyEventMessage, args?: ReceiptArgs): ReceiptMessage {
-  const { d, i, s } = bodyOf(event);
-  const message = receiptMessage(
-    encodeEvent<ReceiptEventBody>({ v: DUMMY_VERSION, t: "rct", d, i, s }, { labels: [] }),
-  );
+  const { v, d, i, s } = bodyOf(event);
+  const message = receiptMessage(encodeEvent<ReceiptEventBody>({ v, t: "rct", d, i, s }));
 
   if (args === undefined) {
     return message;

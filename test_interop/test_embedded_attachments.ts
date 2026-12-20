@@ -80,10 +80,7 @@ async function exchangeWithEmbed(signatures: number): Promise<Uint8Array> {
     sourceSeals: [],
   };
 
-  const body = encodeEvent(
-    { ...bodies().exn, d: "", e: { evt: JSON.parse(decodeUtf8(embedded.raw)) } },
-    { labels: ["d"] },
-  );
+  const body = encodeEvent({ ...bodies().exn, d: "", e: { evt: JSON.parse(decodeUtf8(embedded.raw)) } });
   const exchange = {
     ...(await messageOf(body)),
     endorsements: [{ i: AID, establishment: { s: "0", d: SAID }, signatures: [indexedSig(0)] }],

@@ -96,6 +96,39 @@ export function bodies() {
   };
 }
 
+const V2 = "KERICAACAAJSONAAAA.";
+
+/** One well formed body of every type in version 2. The SAIDs are not computed. */
+export function bodiesV2() {
+  const { icp, dip, ixn, rot, rct } = bodies();
+  const { a: seals, ...rotation } = { ...rot, v: V2 };
+  const dt = "2024-01-01T00:00:00.000000+00:00";
+
+  return {
+    icp: { ...icp, v: V2 },
+    dip: { ...dip, v: V2 },
+    ixn: { ...ixn, v: V2 },
+    rot: { ...rotation, c: [], a: seals },
+    drt: { ...rotation, t: "drt", c: [], a: seals },
+    rct: { ...rct, v: V2 },
+    qry: { v: V2, t: "qry", d: SAID, i: AID, dt, r: "mbx", rr: "", q: { i: AID } },
+    rpy: { v: V2, t: "rpy", d: SAID, i: AID, dt, r: "/loc/scheme", a: { eid: AID } },
+    xip: {
+      v: V2,
+      t: "xip",
+      d: SAID,
+      u: "0AAAAAAAAAAAAAAAAAAAAAAB",
+      i: AID,
+      ri: "",
+      dt,
+      r: "/ipex/apply",
+      q: {},
+      a: {},
+    },
+    exn: { v: V2, t: "exn", d: SAID, i: AID, ri: AID, x: SAID, p: OTHER_SAID, dt, r: "/ipex/offer", q: {}, a: {} },
+  };
+}
+
 export function readAll(input: ParseInput): Promise<KeriMessage[]> {
   return Array.fromAsync(parse(input));
 }

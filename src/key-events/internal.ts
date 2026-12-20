@@ -6,7 +6,15 @@
  * reaching past it.
  */
 
-export { isEstablishment, isKelEventType } from "./key-event.ts";
+export {
+  createDelegatedInception,
+  createDelegatedRotation,
+  createInception,
+  createInteraction,
+  createRotation,
+  isEstablishment,
+  isKelEventType,
+} from "./key-event.ts";
 export { type AnchorTarget, findSealAnchor, type SealAnchorFailure } from "./log.ts";
 export * from "./main.ts";
 export { type SignKeyEventOptions, signKeyEvent } from "./sign.ts";

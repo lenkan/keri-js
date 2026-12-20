@@ -30,6 +30,7 @@ export type {
   DrtEventBody,
   Endorsement,
   ExchangeEventBody,
+  ExchangeInceptEventBody,
   InceptEventBody,
   InteractEventBody,
   IssueEventBody,
