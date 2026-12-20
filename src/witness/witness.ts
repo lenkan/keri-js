@@ -1,6 +1,7 @@
 import {
   createReceipt,
   type ExchangeEventBody,
+  type ExchangeInceptEventBody,
   ed25519Signer,
   incept,
   type KeriMessage,
@@ -11,7 +12,6 @@ import {
   type QueryEventBody,
   type ReceiptMessage,
   type ReplyEventBody,
-  type RoutedEventBody,
   type RoutedMessage,
   type Signer,
   verifyMessage,
@@ -71,12 +71,12 @@ const MAILBOX_TOPICS = new Set([
   "notification",
 ]);
 
-function isRoute<T extends RoutedEventBody["t"]>(
+function isRoute<K extends RoutedMessage["kind"]>(
   message: KeriMessage,
-  t: T,
+  kind: K,
   r: string,
-): message is RoutedMessage<Extract<RoutedEventBody, { t: T }>> {
-  return message.kind === "routed" && message.body.t === t && message.body.r === r;
+): message is Extract<KeriMessage, { kind: K }> {
+  return message.kind === kind && (message as RoutedMessage).body.r === r;
 }
 
 function verificationError(message: RoutedMessage, log: PendingEvent): string | null {
@@ -215,16 +215,16 @@ export class Witness {
       return [];
     }
 
-    if (isRoute(message, "exn", "/fwd")) {
+    if (isRoute(message, "exchange", "/fwd")) {
       await this.#storeForward(message);
       return [];
     }
 
-    if (isRoute(message, "qry", "mbx")) {
+    if (isRoute(message, "query", "mbx")) {
       return this.#queryMailbox(message);
     }
 
-    if (isRoute(message, "rpy", MAILBOX_ROLE_ROUTE)) {
+    if (isRoute(message, "reply", MAILBOX_ROLE_ROUTE)) {
       await this.#storeMailboxRole(message);
       return [];
     }
@@ -322,7 +322,7 @@ export class Witness {
   }
 
   /** Stores the inner message of an `exn /fwd` under the recipient and topic it names. */
-  async #storeForward(message: RoutedMessage<ExchangeEventBody>): Promise<void> {
+  async #storeForward(message: RoutedMessage<ExchangeEventBody | ExchangeInceptEventBody>): Promise<void> {
     const { q } = message.body;
     const pre = q.pre as string | undefined;
     const topic = q.topic as string | undefined;
@@ -467,6 +467,6 @@ export class Witness {
 
   /** This witness's own `/loc/scheme`, which a peer needs to dial the mailbox it just learned about. */
   get location(): KeriMessage[] {
-    return this.events.map((event) => event.message).filter((message) => isRoute(message, "rpy", "/loc/scheme"));
+    return this.events.map((event) => event.message).filter((message) => isRoute(message, "reply", "/loc/scheme"));
   }
 }

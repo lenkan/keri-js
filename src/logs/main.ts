@@ -3,7 +3,6 @@
  * which is how received messages become either.
  */
 export type {
-  AddedSignature,
   EventSeal,
   InceptArgs,
   KeyEventLog,

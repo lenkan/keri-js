@@ -22,6 +22,7 @@ import {
   indexSignatures,
   nextKeyDigest,
   parseThreshold,
+  type Signature,
   verifySignature,
   verifySignatures,
 } from "../keys/main.ts";
@@ -90,12 +91,6 @@ export interface KeyState {
   doNotDelegate: boolean;
 }
 
-/** A signature over `raw`. The plain bytes that WebCrypto or a KMS gives are encoded by the algorithm of the key. */
-export interface AddedSignature {
-  publicKey: string;
-  signature: string | Uint8Array;
-}
-
 /** Every event in it has the signatures, receipts and delegator's anchor that it needs. */
 export interface KeyEventLog {
   readonly identifier: string;
@@ -120,7 +115,7 @@ export interface KeyEventLog {
 /** The next event of a log, until it has everything it needs. The events before it can be pending too. */
 export interface PendingEvent {
   readonly identifier: string;
-  readonly raw: Uint8Array;
+  readonly raw: Uint8Array<ArrayBuffer>;
   readonly seal: EventSeal;
   /** This event */
   readonly message: KeyEventMessage;
@@ -142,7 +137,7 @@ export interface PendingEvent {
   };
 
   // Each of them throws when what is added is not valid, or does not belong here.
-  addSignature(signature: AddedSignature): PendingEvent;
+  addSignature(signature: Signature): PendingEvent;
   addReceipt(...receipts: ReceiptMessage[]): PendingEvent;
   /** The log of the delegator, where the anchor is looked up */
   addAnchor(delegator: KeyEventLog): PendingEvent;
@@ -264,7 +259,7 @@ export function settle(event: PendingEvent): { log: KeyEventLog | null; pending:
 }
 
 /** A receipt of an event, for a witness to send back */
-export function createReceipt(event: PendingEvent, signature: AddedSignature): ReceiptMessage {
+export function createReceipt(event: PendingEvent, signature: Signature): ReceiptMessage {
   const entry = lastOf(entriesOf(event));
   const encoded = encodeSignature(signature.publicKey, signature.signature);
 
@@ -363,7 +358,7 @@ class Pending implements PendingEvent {
     return this.state.identifier;
   }
 
-  get raw(): Uint8Array {
+  get raw(): Uint8Array<ArrayBuffer> {
     return this.#entry.message.raw;
   }
 
@@ -396,7 +391,7 @@ class Pending implements PendingEvent {
     return missingOf(this.#entry);
   }
 
-  addSignature(signature: AddedSignature): PendingEvent {
+  addSignature(signature: Signature): PendingEvent {
     const entries = entriesOf(this);
     const entry = lastOf(entries);
     const { keys } = entry.state;

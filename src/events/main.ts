@@ -40,6 +40,7 @@ export {
   verifyEventSaid,
 } from "./encode.ts";
 export type {
+  Couple,
   CredentialMessage,
   Endorsement,
   KeriMessage,
@@ -54,6 +55,7 @@ export type {
 export {
   bodyOf,
   credentialMessage,
+  isRouted,
   keyEventMessage,
   receiptMessage,
   registryMessage,

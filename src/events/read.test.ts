@@ -190,7 +190,7 @@ describe(basename(import.meta.url), () => {
 
     test("should read the endorsements and embeds of an exchange", async () => {
       const [grant] = await readAll(await readFixture("grant"));
-      assert.ok(grant.kind === "routed");
+      assert.ok(grant.kind === "exchange");
       assert.equal(grant.endorsements.length, 1);
       assert.deepEqual(grant.endorsements[0].establishment, {
         s: "0",
@@ -199,7 +199,7 @@ describe(basename(import.meta.url), () => {
       assert.deepEqual(Object.keys(grant.embeds), ["evt"]);
 
       const { evt } = grant.embeds;
-      assert.ok(evt.kind === "routed");
+      assert.ok(evt.kind === "exchange");
       assert.deepEqual(
         Object.entries(evt.embeds).map(([label, embed]) => [label, embed.kind]),
         [
@@ -248,16 +248,16 @@ describe(basename(import.meta.url), () => {
       assert.equal((await messageOf(bodies().rct)).kind, "receipt");
     });
 
-    test("should read a qry as a routed", async () => {
-      assert.equal((await messageOf(bodies().qry)).kind, "routed");
+    test("should read a qry as a query", async () => {
+      assert.equal((await messageOf(bodies().qry)).kind, "query");
     });
 
-    test("should read an rpy as a routed", async () => {
-      assert.equal((await messageOf(bodies().rpy)).kind, "routed");
+    test("should read an rpy as a reply", async () => {
+      assert.equal((await messageOf(bodies().rpy)).kind, "reply");
     });
 
-    test("should read an exn as a routed", async () => {
-      assert.equal((await messageOf(bodies().exn)).kind, "routed");
+    test("should read an exn as an exchange", async () => {
+      assert.equal((await messageOf(bodies().exn)).kind, "exchange");
     });
 
     test("should read a vcp as a registry", async () => {
@@ -422,10 +422,10 @@ describe(basename(import.meta.url), () => {
     test("should read the routed messages of version 2", async () => {
       const { qry, rpy, xip, exn } = bodiesV2();
 
-      assert.equal((await messageOf(qry)).kind, "routed");
-      assert.equal((await messageOf(rpy)).kind, "routed");
-      assert.equal((await messageOf(xip)).kind, "routed");
-      assert.equal((await messageOf(exn)).kind, "routed");
+      assert.equal((await messageOf(qry)).kind, "query");
+      assert.equal((await messageOf(rpy)).kind, "reply");
+      assert.equal((await messageOf(xip)).kind, "exchange");
+      assert.equal((await messageOf(exn)).kind, "exchange");
     });
 
     test("should not read fields of version 2 in version 1", async () => {
@@ -546,7 +546,7 @@ describe(basename(import.meta.url), () => {
 
     test("should read a reply with its couples", async () => {
       const [reply] = await readAll(`${text(bodies().rpy)}-CAB${KEY}${SIGNATURE}`);
-      assert.ok(reply.kind === "routed");
+      assert.ok(reply.kind === "reply");
       assert.deepEqual(reply.couples, [{ publicKey: KEY, signature: SIGNATURE }]);
     });
 
@@ -555,7 +555,7 @@ describe(basename(import.meta.url), () => {
       const spaced = bodyWith(rest);
       const [message] = await readAll(spaced);
 
-      assert.equal(message.kind, "routed");
+      assert.equal(message.kind, "reply");
       assert.equal(decodeUtf8(message.raw), spaced);
     });
 
@@ -617,7 +617,7 @@ describe(basename(import.meta.url), () => {
         },
       };
       const [message] = await readAll(serialize(body));
-      assert.ok(message.kind === "routed");
+      assert.ok(message.kind === "exchange");
       assert.deepEqual(Object.keys(message.embeds), ["bad"]);
       assert.equal(message.embeds.bad.kind, "unknown");
     });
@@ -625,7 +625,7 @@ describe(basename(import.meta.url), () => {
     test("should read embedded messages of any protocol", async () => {
       const body = { ...bodies().exn, e: { acdc: bodies().acdc, ixn: bodies().ixn } };
       const [message] = await readAll(serialize(body));
-      assert.ok(message.kind === "routed");
+      assert.ok(message.kind === "exchange");
       assert.equal(message.embeds.acdc.kind, "credential");
       assert.equal(message.embeds.ixn.kind, "key-event");
       assert.deepEqual(message.embeds.ixn.body, JSON.parse(decodeUtf8(serialize(bodies().ixn))));
@@ -633,7 +633,7 @@ describe(basename(import.meta.url), () => {
 
     test("should only read embeds of an exchange", async () => {
       const [reply] = await readAll(serialize({ ...bodies().rpy, a: { x: bodies().ixn } }));
-      assert.ok(reply.kind === "routed");
+      assert.ok(reply.kind === "reply");
       assert.deepEqual(reply.embeds, {});
     });
 
@@ -641,7 +641,7 @@ describe(basename(import.meta.url), () => {
       let depth = 0;
       for (
         let message: KeriMessage | undefined = (await readAll(serialize(nestedExchange(12))))[0];
-        message?.kind === "routed";
+        message?.kind === "exchange";
       ) {
         depth++;
         message = message.embeds.x;

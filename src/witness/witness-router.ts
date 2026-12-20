@@ -124,7 +124,7 @@ export function createRouter(witness: Witness, options: RouterOptions = {}): (re
     let queried = false;
 
     for await (const event of parse(stream)) {
-      queried ||= event.kind === "routed" && event.body.t === "qry" && event.body.r === "mbx";
+      queried ||= event.kind === "query" && event.body.r === "mbx";
       replies.push(...(await witness.handleMessage(event)));
       count++;
     }

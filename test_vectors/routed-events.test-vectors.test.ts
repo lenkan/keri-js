@@ -73,9 +73,9 @@ describe(basename(import.meta.url), () => {
     const log = sender(vectors, 1);
 
     test("reads the messages", async () => {
-      assert.equal(await kindOf(qry), "routed");
-      assert.equal(await kindOf(rpy), "routed");
-      assert.equal(await kindOf(exn), "routed");
+      assert.equal(await kindOf(qry), "query");
+      assert.equal(await kindOf(rpy), "reply");
+      assert.equal(await kindOf(exn), "exchange");
     });
 
     test("writes the inception of the sender", () => {
@@ -105,9 +105,9 @@ describe(basename(import.meta.url), () => {
     const log = sender(vectors, 2);
 
     test("reads the messages", async () => {
-      assert.equal(await kindOf(qry), "routed");
-      assert.equal(await kindOf(rpy), "routed");
-      assert.equal(await kindOf(exn), "routed");
+      assert.equal(await kindOf(qry), "query");
+      assert.equal(await kindOf(rpy), "reply");
+      assert.equal(await kindOf(exn), "exchange");
     });
 
     test("writes the inception of the sender", () => {

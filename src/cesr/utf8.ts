@@ -1,4 +1,4 @@
-export function encodeUtf8(text: string): Uint8Array {
+export function encodeUtf8(text: string): Uint8Array<ArrayBuffer> {
   const encoder = new TextEncoder();
   return encoder.encode(text);
 }

@@ -18,7 +18,7 @@ export interface OptionalField<T = unknown> extends Field<T> {
 export type Fields = Readonly<Record<string, Field>>;
 
 export interface MessageDefinition {
-  readonly kind: "key-event" | "receipt" | "routed" | "registry" | "credential";
+  readonly kind: "key-event" | "receipt" | "query" | "reply" | "exchange" | "registry" | "credential";
   readonly fields: Fields;
 }
 

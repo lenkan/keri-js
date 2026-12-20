@@ -36,7 +36,9 @@ export type CredentialBody = BodyOf<(typeof acdcV1)["messages"]["credential"]>;
 export type CheckedBody =
   | { readonly kind: "key-event"; readonly body: KeyEventBody }
   | { readonly kind: "receipt"; readonly body: ReceiptEventBody }
-  | { readonly kind: "routed"; readonly body: RoutedEventBody }
+  | { readonly kind: "query"; readonly body: QueryEventBody }
+  | { readonly kind: "reply"; readonly body: ReplyEventBody }
+  | { readonly kind: "exchange"; readonly body: ExchangeEventBody | ExchangeInceptEventBody }
   | { readonly kind: "registry"; readonly body: RegistryEventBody }
   | { readonly kind: "credential"; readonly body: CredentialBody };
 

@@ -10,6 +10,7 @@ export { type GenerateKeyPairOptions, generateKeyPair, isTransferable, type KeyP
 export {
   type Ed25519SignerOptions,
   ed25519Signer,
+  encodePublicKey,
   encodeSignature,
   indexSignatures,
   type Signature,

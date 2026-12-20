@@ -44,17 +44,18 @@ keys, receipts and anchor an event needs, received data goes through `verify` or
 
 Leave 2 and 3.
 
-**Where the code and `keri.d.ts` disagree.** One of them changes before the release.
+**Where the code and `keri.d.ts` disagreed.** All done. `keri.d.ts` goes with this plan; the surface
+is `src/main.ts`.
 
-5. `kind` is `"routed"` on a message, and `"query" | "reply" | "exchange"` in `keri.d.ts`. The second
-   is better (rule 4), and `SignedMessage.kind` already uses it.
-6. `keri` exports more than `keri.d.ts`: `saidify`, `encodeAttachments`, `verifySignature`, the
-   option types and about 25 body types. The witness test needs `encodeAttachments` for a header.
-   The body types are fine to keep, the rest should go or be named in `keri.d.ts`.
-7. `encodePublicKey` is in `keri.d.ts` and not implemented. Rule 5 needs it: a key from WebCrypto or a
-   KMS cannot be used without it.
-8. `addSignature` takes `AddedSignature` in the code and `Signature` in `keri.d.ts`. One name.
-9. `createRegistry` has `nonce`, and `KeyState` has `version` and `sequence`. Add them to `keri.d.ts`.
+5. A message's `kind` is `"query"`, `"reply"` or `"exchange"`, not `"routed"`, and checking it narrows
+   the body.
+6. `saidify` and `verifySignature` are gone from `keri`. `saidify` hashed whatever `d` it was given,
+   the bug `createCredential` had. `encodeAttachments` stays, for the witness's header.
+7. `encodePublicKey` makes a key from the bytes WebCrypto or a KMS gives. A consumer test signs a log
+   with a WebCrypto key, and `raw` is a `Uint8Array<ArrayBuffer>` so that WebCrypto takes it.
+8. `Signature` is what is added, text or bytes, and `AddedSignature` is gone. The couples in a message
+   are a `Couple`.
+9. `createRegistry`'s `nonce` and `encodeAttachments` are in `keri.d.ts`.
 
 **Smaller things.**
 

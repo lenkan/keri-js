@@ -14,13 +14,14 @@ export interface Signer {
   readonly publicKey: string;
 
   /** Unindexed, together with the key, so that it can be added as it is. */
-  sign(payload: Uint8Array): Signature;
+  sign(payload: Uint8Array): Signature & { signature: string };
 }
 
 /** An unindexed signature paired with the key that produced it. */
 export interface Signature {
   publicKey: string;
-  signature: string;
+  /** CESR text, or the plain bytes that WebCrypto or a KMS gives. The key says which algorithm it is. */
+  signature: string | Uint8Array;
 }
 
 export interface Ed25519SignerOptions {
@@ -29,15 +30,19 @@ export interface Ed25519SignerOptions {
 }
 
 export function ed25519Signer(privateKey: Uint8Array, options?: Ed25519SignerOptions): Signer {
-  const code = options?.nonTransferable ? "B" : "D";
-  const publicKey = encodePrimitive(keys, { code, value: ed25519.getPublicKey(privateKey) });
+  const publicKey = encodePublicKey(ed25519.getPublicKey(privateKey), options);
 
   return {
     publicKey,
-    sign(payload: Uint8Array): Signature {
+    sign(payload) {
       return { publicKey, signature: encodeSignature(publicKey, ed25519.sign(payload, privateKey)) };
     },
   };
+}
+
+/** An Ed25519 public key in CESR, from the plain bytes that WebCrypto or a KMS gives */
+export function encodePublicKey(bytes: Uint8Array, options?: Ed25519SignerOptions): string {
+  return encodePrimitive(keys, { code: options?.nonTransferable ? "B" : "D", value: bytes });
 }
 
 /** The signature codes of each key code */
@@ -80,7 +85,7 @@ function indexSignature(signature: string, index: number): string {
  * `verifySignatures` resolves it back from. Argument order carries no meaning,
  * so a subset of the keys, in any order, indexes correctly.
  */
-export function indexSignatures(signatures: Signature[], keys: string[]): string[] {
+export function indexSignatures(signatures: { publicKey: string; signature: string }[], keys: string[]): string[] {
   return signatures.map(({ publicKey, signature }) => {
     const idx = keys.indexOf(publicKey);
     if (idx === -1) {

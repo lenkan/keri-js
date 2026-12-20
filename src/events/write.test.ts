@@ -234,7 +234,7 @@ describe(basename(import.meta.url), () => {
       );
       assert.equal(encodeAttachments(exchange), "");
       const [read] = await readAll(encode([exchange]));
-      assert.ok(read.kind === "routed" && read.embeds.evt.kind === "key-event");
+      assert.ok(read.kind === "exchange" && read.embeds.evt.kind === "key-event");
     });
 
     test("should write several messages one after another", async () => {

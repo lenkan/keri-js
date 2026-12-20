@@ -1,8 +1,14 @@
-import { bodyOf, type Endorsement, type KeriMessage, type RoutedMessage, verifyEventSaid } from "../events/main.ts";
-import { encodeSignature, indexSignatures, isTransferable, verifySignature } from "../keys/main.ts";
+import {
+  bodyOf,
+  type Endorsement,
+  isRouted,
+  type KeriMessage,
+  type RoutedMessage,
+  verifyEventSaid,
+} from "../events/main.ts";
+import { encodeSignature, indexSignatures, isTransferable, type Signature, verifySignature } from "../keys/main.ts";
 import { exchange, exchangeV2, query, queryV2, reply, replyV2 } from "../routed-events/main.ts";
 import {
-  type AddedSignature,
   addIndexed,
   type KeyEventLog,
   type PendingEvent,
@@ -36,13 +42,13 @@ export interface QueryArgs {
 }
 
 export interface PendingMessage {
-  readonly raw: Uint8Array;
+  readonly raw: Uint8Array<ArrayBuffer>;
   readonly message: RoutedMessage;
   readonly messages: readonly KeriMessage[];
   /** Keys that can still sign. Empty when the threshold is met. */
   readonly missing: { signatures: string[] };
   /** Throws when it is not valid, or not by one of the keys */
-  addSignature(signature: AddedSignature): PendingMessage;
+  addSignature(signature: Signature): PendingMessage;
   /** A copy of this message, with signatures that someone else has collected */
   merge(message: RoutedMessage): PendingMessage;
   /** Throws if a signature is missing. */
@@ -95,8 +101,8 @@ export function createQuery(speaker: Speaker, args: QueryArgs): PendingMessage {
 
 /** Throws if it is not signed by the current keys of `sender`. */
 export function verifyMessage(message: RoutedMessage, sender: KeyEventLog | PendingEvent): SignedMessage {
-  if (message.kind !== "routed") {
-    throw new Error(`A ${message.kind} message is not a routed message`);
+  if (!isRouted(message)) {
+    throw new Error(`A ${(message as KeriMessage).kind} message is not a query, a reply or an exchange`);
   }
 
   const speaker = speakerOf(sender);
@@ -134,7 +140,7 @@ class Pending implements PendingMessage {
     this.message = message;
   }
 
-  get raw(): Uint8Array {
+  get raw(): Uint8Array<ArrayBuffer> {
     return this.message.raw;
   }
 
@@ -152,7 +158,7 @@ class Pending implements PendingMessage {
     return { signatures: unsigned(keys, threshold, this.#endorsement().signatures) };
   }
 
-  addSignature(signature: AddedSignature): PendingMessage {
+  addSignature(signature: Signature): PendingMessage {
     const { identifier, keys } = this.#speaker;
     const encoded = encodeSignature(signature.publicKey, signature.signature);
 
@@ -211,12 +217,11 @@ class Pending implements PendingMessage {
     }
 
     const body = bodyOf(this.message) as Record<string, unknown>;
-    const kinds: Record<string, SignedMessage["kind"]> = { qry: "query", rpy: "reply" };
     const recipient = body.rp || body.ri;
 
     return {
       said: body.d as string,
-      kind: kinds[body.t as string] ?? "exchange",
+      kind: this.message.kind,
       sender: this.#speaker.identifier,
       recipient: typeof recipient === "string" ? recipient : null,
       timestamp: new Date(body.dt as string),

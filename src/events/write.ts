@@ -15,9 +15,8 @@ import {
   v1,
   v2,
 } from "../cesr/main.ts";
-import type { Signature } from "../keys/main.ts";
 import { fromHex, path } from "./codec.ts";
-import type { Endorsement, KeriMessage, SourceSeal } from "./message.ts";
+import type { Couple, Endorsement, KeriMessage, SourceSeal } from "./message.ts";
 
 type V1 = typeof v1;
 type Out = GroupContent<V1>;
@@ -76,7 +75,7 @@ function sourceSeals(seals: readonly SourceSeal[], major: 1 | 2): Out[] {
   ];
 }
 
-function receiptCouples(couples: readonly Signature[]): Out[] {
+function receiptCouples(couples: readonly Couple[]): Out[] {
   if (couples.length === 0) {
     return [];
   }
@@ -141,7 +140,9 @@ function groupsOf(message: KeriMessage, major: 1 | 2): Out[] {
     case "registry":
     case "credential":
       return sourceSeals(message.sourceSeals, major);
-    case "routed":
+    case "query":
+    case "reply":
+    case "exchange":
       return [
         ...endorsementGroups(message.endorsements, major),
         ...receiptCouples(message.couples),
@@ -173,7 +174,7 @@ export function encodeAttachments(message: KeriMessage): string {
   const major = majorOf(message);
   const groups = groupsOf(message, major);
   // KERIpy 1.x does not group the attachments of an exchange.
-  const exchange = major === 1 && message.kind === "routed" && message.body.t === "exn";
+  const exchange = major === 1 && message.kind === "exchange";
   return decodeUtf8(encoders[major].encode((exchange ? groups : wrap(groups, major)) as never));
 }
 

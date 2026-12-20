@@ -1,19 +1,22 @@
 import { decodeUtf8, encodeUtf8, VersionString } from "../cesr/main.ts";
-import type { Signature } from "../keys/main.ts";
 import {
   type CredentialBody,
   checkBody,
+  type ExchangeEventBody,
+  type ExchangeInceptEventBody,
   isFieldMap,
   type KeyEventBody,
+  type QueryEventBody,
   type ReceiptEventBody,
   type RegistryEventBody,
+  type ReplyEventBody,
   type RoutedEventBody,
 } from "./body.ts";
 
 export interface Message<B = Record<string, unknown>> {
   readonly body: B;
   /** Exactly as received, and what is signed */
-  readonly raw: Uint8Array;
+  readonly raw: Uint8Array<ArrayBuffer>;
 }
 
 export interface SourceSeal {
@@ -21,6 +24,12 @@ export interface SourceSeal {
   readonly i?: string;
   readonly s: string;
   readonly d: string;
+}
+
+/** A signature with the key that made it, both in CESR text, as a non-transferable signer attaches it */
+export interface Couple {
+  readonly publicKey: string;
+  readonly signature: string;
 }
 
 export interface Endorsement {
@@ -41,15 +50,25 @@ export interface KeyEventMessage<B extends KeyEventBody = KeyEventBody> extends 
 export interface ReceiptMessage extends Message<ReceiptEventBody> {
   readonly kind: "receipt";
   readonly witnessSignatures: readonly string[];
-  readonly couples: readonly Signature[];
+  readonly couples: readonly Couple[];
 }
 
-export interface RoutedMessage<B extends RoutedEventBody = RoutedEventBody> extends Message<B> {
-  readonly kind: "routed";
+type RoutedKind<B> = B extends { t: "qry" } ? "query" : B extends { t: "rpy" } ? "reply" : "exchange";
+
+interface RoutedMessageOf<B extends RoutedEventBody> extends Message<B> {
+  readonly kind: RoutedKind<B>;
   readonly endorsements: readonly Endorsement[];
-  readonly couples: readonly Signature[];
+  readonly couples: readonly Couple[];
   readonly embeds: Readonly<Record<string, KeriMessage>>;
 }
+
+/** A query, a reply or an exchange: the messages that are addressed by a route */
+export type RoutedMessage<B extends RoutedEventBody = RoutedEventBody> = RoutedEventBody extends B
+  ?
+      | RoutedMessageOf<QueryEventBody>
+      | RoutedMessageOf<ReplyEventBody>
+      | RoutedMessageOf<ExchangeEventBody | ExchangeInceptEventBody>
+  : RoutedMessageOf<B>;
 
 export interface RegistryMessage<B extends RegistryEventBody = RegistryEventBody> extends Message<B> {
   readonly kind: "registry";
@@ -71,7 +90,7 @@ export type KeriMessage =
   KeyEventMessage | ReceiptMessage | RoutedMessage | RegistryMessage | CredentialMessage | UnknownMessage;
 
 /** Writes a body with the size its version string declares. */
-export function serialize(body: { readonly v: string; readonly [key: string]: unknown }): Uint8Array {
+export function serialize(body: { readonly v: string; readonly [key: string]: unknown }): Uint8Array<ArrayBuffer> {
   const version = VersionString.parse(body.v);
   const size = encodeUtf8(JSON.stringify(body)).length;
   return encodeUtf8(JSON.stringify({ ...body, v: new VersionString({ ...version, size }).text }));
@@ -89,7 +108,8 @@ export function routedMessage<B extends RoutedEventBody>(
   body: B,
   embeds: Readonly<Record<string, KeriMessage>> = {},
 ): RoutedMessage<B> {
-  return { kind: "routed", body, raw: serialize(body), endorsements: [], couples: [], embeds };
+  const kind = body.t === "qry" ? "query" : body.t === "rpy" ? "reply" : "exchange";
+  return { kind, body, raw: serialize(body), endorsements: [], couples: [], embeds } as unknown as RoutedMessage<B>;
 }
 
 export function registryMessage<B extends RegistryEventBody>(body: B): RegistryMessage<B> {
@@ -98,6 +118,10 @@ export function registryMessage<B extends RegistryEventBody>(body: B): RegistryM
 
 export function credentialMessage(body: CredentialBody): CredentialMessage {
   return { kind: "credential", body, raw: serialize(body), sourceSeals: [] };
+}
+
+export function isRouted(message: KeriMessage): message is RoutedMessage {
+  return message.kind === "query" || message.kind === "reply" || message.kind === "exchange";
 }
 
 /**

@@ -83,7 +83,7 @@ describe(basename(import.meta.url), () => {
       const response = await context.fetch(request("/oobi", { method: "GET" }));
       const messages = await Array.fromAsync(parse(response.body ?? new Uint8Array()));
 
-      const message = messages.find((m) => m.kind === "routed" && m.body.r === "/loc/scheme");
+      const message = messages.find((m) => m.kind === "reply" && m.body.r === "/loc/scheme");
       assert.partialDeepStrictEqual(message?.body, {
         t: "rpy",
         r: "/loc/scheme",
@@ -96,8 +96,8 @@ describe(basename(import.meta.url), () => {
 
       const messages = await Array.fromAsync(parse(response.body ?? new Uint8Array()));
 
-      const message = messages.find((m) => m.kind === "routed" && m.body.r === "/end/role/add");
-      assert.ok(message?.kind === "routed");
+      const message = messages.find((m) => m.kind === "reply" && m.body.r === "/end/role/add");
+      assert.ok(message?.kind === "reply");
       assert.strictEqual(message.body.t, "rpy");
       assert.strictEqual(message.body.r, "/end/role/add");
     });

@@ -15,6 +15,7 @@
  */
 
 export type {
+  Couple,
   CredentialBody,
   CredentialEdges,
   CredentialMessage,
@@ -47,18 +48,16 @@ export type {
   SourceSeal,
   UnknownMessage,
 } from "./events/main.ts";
-export { encode, encodeAttachments, parse, saidify } from "./events/main.ts";
+export { encode, encodeAttachments, parse } from "./events/main.ts";
 export type {
   Ed25519SignerOptions,
   GenerateKeyPairOptions,
   KeyPair,
   Signature,
   Signer,
-  VerifyResult,
 } from "./keys/main.ts";
-export { digest, ed25519Signer, generateKeyPair, verifySignature } from "./keys/main.ts";
+export { digest, ed25519Signer, encodePublicKey, generateKeyPair } from "./keys/main.ts";
 export type {
-  AddedSignature,
   Credential,
   CredentialArgs,
   EventSeal,

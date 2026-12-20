@@ -277,7 +277,7 @@ export class WitnessStorage {
   async getRole(cid: string, role: string, eid: string): Promise<RoutedMessage<ReplyEventBody> | null> {
     const value = await this.#store.get(roleKey(cid, role, eid));
     const message = value === null ? null : await decodeMessage(value);
-    return message?.kind === "routed" && message.body.t === "rpy" ? { ...message, body: message.body } : null;
+    return message?.kind === "reply" ? message : null;
   }
 
   /**

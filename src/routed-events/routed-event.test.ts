@@ -83,7 +83,7 @@ describe(basename(import.meta.url), () => {
 
     const [read] = await readAll(event.raw);
 
-    assert.ok(read.kind === "routed");
+    assert.ok(read.kind === "exchange");
     assert.deepEqual(read.embeds.foo.raw, embedded.raw);
   });
 });

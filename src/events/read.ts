@@ -11,10 +11,9 @@ import {
   prefixes,
   signatures,
 } from "../cesr/main.ts";
-import type { Signature } from "../keys/main.ts";
 import { type CheckedBody, checkBody, isFieldMap } from "./body.ts";
 import { toHex } from "./codec.ts";
-import type { Endorsement, KeriMessage, SourceSeal } from "./message.ts";
+import type { Couple, Endorsement, KeriMessage, SourceSeal } from "./message.ts";
 import { serialize } from "./message.ts";
 
 type Content = GroupContent;
@@ -38,7 +37,7 @@ interface Attachments {
   signatures: string[];
   witnessSignatures: string[];
   sourceSeals: SourceSeal[];
-  couples: Signature[];
+  couples: Couple[];
   endorsements: Endorsement[];
   firstSeen?: { fn: string; dt: string };
   pathed: Map<string, Content[]>;
@@ -147,7 +146,9 @@ function readEmbeds(
   return embeds;
 }
 
-function readMessage(raw: Uint8Array, content: readonly Content[], depth = 0): KeriMessage {
+function readMessage(bytes: Uint8Array, content: readonly Content[], depth = 0): KeriMessage {
+  // A copy, so that a message does not hold on to the buffer of the stream it came in.
+  const raw = new Uint8Array(bytes);
   const body: unknown = JSON.parse(decodeUtf8(raw));
   if (!isFieldMap(body)) {
     throw new Error("Expected a message body to be an object");
@@ -182,7 +183,9 @@ function readMessage(raw: Uint8Array, content: readonly Content[], depth = 0): K
     case "registry":
     case "credential":
       return { ...checked, raw, sourceSeals: attachments.sourceSeals };
-    case "routed":
+    case "query":
+    case "reply":
+    case "exchange":
       return {
         ...checked,
         raw,

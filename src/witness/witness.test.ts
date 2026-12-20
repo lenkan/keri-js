@@ -3,6 +3,7 @@ import { basename } from "node:path";
 import { describe, mock, test } from "node:test";
 import { signRaw } from "../../test_utils/signing.ts";
 import { keyEventMessage } from "../events/main.ts";
+import { verifySignature } from "../keys/main.ts";
 import {
   createReceipt,
   digest,
@@ -15,7 +16,6 @@ import {
   type PendingEvent,
   type ReceiptMessage,
   type RoutedMessage,
-  verifySignature,
 } from "../main.ts";
 import { MemoryStore } from "./memory-store.ts";
 import type { Store } from "./store.ts";
@@ -127,7 +127,7 @@ describe(basename(import.meta.url), () => {
     });
 
     const [location] = witness.location;
-    assert.ok(location.kind === "routed" && location.body.t === "rpy");
+    assert.ok(location.kind === "reply");
     assert.strictEqual((location.body.a as { url: string }).url, "https://witness.example.com");
   });
 

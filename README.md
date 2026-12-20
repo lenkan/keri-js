@@ -56,8 +56,17 @@ majority, so pass them to build the same event as KERIpy from the same keys.
 `version: 2` makes the inception in KERI v2. Everything after it follows the log.
 
 A key that must be awaited, such as an HSM or a non-extractable WebCrypto `CryptoKey`, signs `raw`
-itself. Add the result as `{ publicKey, signature }`, where the signature can be the plain bytes it
-returns.
+itself. `encodePublicKey` makes its public key from the plain bytes, and the result is added as
+`{ publicKey, signature }`, where the signature can be the plain bytes it returns:
+
+```ts
+const key = await crypto.subtle.generateKey("Ed25519", false, ["sign"]);
+const publicKey = encodePublicKey(new Uint8Array(await crypto.subtle.exportKey("raw", key.publicKey)));
+
+const inception = incept({ keys: [publicKey], next: [nextDigest] });
+const signature = new Uint8Array(await crypto.subtle.sign("Ed25519", key.privateKey, inception.raw));
+const log = inception.addSignature({ publicKey, signature }).commit();
+```
 
 ### Rotate keys and anchor data
 
@@ -157,14 +166,16 @@ for await (const message of parse(stream)) {
 `parse` takes a stream, bytes or a string, and gives each message with what is attached to it. It
 checks the form of a message, not its signatures or its SAID.
 
-| `kind`         | Body                                | Attachments                                                          |
-| -------------- | ----------------------------------- | -------------------------------------------------------------------- |
-| `"key-event"`  | `icp`, `rot`, `ixn`, `dip` or `drt` | `signatures`, `witnessSignatures`, `sourceSeals`, maybe `firstSeen`  |
-| `"receipt"`    | `rct`                               | `witnessSignatures`, `couples`                                       |
-| `"routed"`     | `exn`, `qry` or `rpy`               | `endorsements`, `couples`, and the messages in an exchange: `embeds` |
-| `"registry"`   | `vcp`, `iss` or `rev`               | `sourceSeals`                                                        |
-| `"credential"` | ACDC                                | `sourceSeals`                                                        |
-| `"unknown"`    | Anything else, or malformed         |                                                                      |
+| `kind`         | Body                                | Attachments                                                         |
+| -------------- | ----------------------------------- | ------------------------------------------------------------------- |
+| `"key-event"`  | `icp`, `rot`, `ixn`, `dip` or `drt` | `signatures`, `witnessSignatures`, `sourceSeals`, maybe `firstSeen` |
+| `"receipt"`    | `rct`                               | `witnessSignatures`, `couples`                                      |
+| `"query"`      | `qry`                               | `endorsements`, `couples`                                           |
+| `"reply"`      | `rpy`                               | `endorsements`, `couples`                                           |
+| `"exchange"`   | `exn`, or `xip` in version 2        | `endorsements`, `couples`, and the messages it embeds: `embeds`     |
+| `"registry"`   | `vcp`, `iss` or `rev`               | `sourceSeals`                                                       |
+| `"credential"` | ACDC                                | `sourceSeals`                                                       |
+| `"unknown"`    | Anything else, or malformed         |                                                                     |
 
 `message.raw` holds the bytes exactly as they were received, which is what the signatures are over.
 

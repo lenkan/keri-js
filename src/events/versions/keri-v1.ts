@@ -137,7 +137,7 @@ export const keriV1 = {
       },
     },
     query: {
-      kind: "routed",
+      kind: "query",
       fields: {
         v: versionString,
         t: type("qry"),
@@ -149,7 +149,7 @@ export const keriV1 = {
       },
     },
     reply: {
-      kind: "routed",
+      kind: "reply",
       fields: {
         v: versionString,
         t: type("rpy"),
@@ -160,7 +160,7 @@ export const keriV1 = {
       },
     },
     exchange: {
-      kind: "routed",
+      kind: "exchange",
       fields: {
         v: versionString,
         t: type("exn"),

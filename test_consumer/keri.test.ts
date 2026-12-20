@@ -2,15 +2,16 @@ import assert from "node:assert";
 import { describe, test } from "node:test";
 import * as surface from "keri";
 import {
+  digest,
   ed25519Signer,
   encode,
   encodeAttachments,
+  encodePublicKey,
   generateKeyPair,
   incept,
   parse,
   propose,
   verify,
-  verifySignature,
 } from "keri";
 
 describe("keri", () => {
@@ -21,7 +22,17 @@ describe("keri", () => {
 
     assert.equal(adopted.publicKey, key.publicKey);
     assert.deepEqual(adopted.sign(payload), key.sign(payload));
-    assert.deepEqual(verifySignature(payload, key.publicKey, adopted.sign(payload).signature), { ok: true });
+  });
+
+  test("signs with a key that WebCrypto holds", async () => {
+    const key = (await crypto.subtle.generateKey("Ed25519", false, ["sign"])) as CryptoKeyPair;
+    const publicKey = encodePublicKey(new Uint8Array(await crypto.subtle.exportKey("raw", key.publicKey)));
+
+    const inception = incept({ keys: [publicKey], next: [digest(generateKeyPair().publicKey)] });
+    const signature = new Uint8Array(await crypto.subtle.sign("Ed25519", key.privateKey, inception.raw));
+    const log = inception.addSignature({ publicKey, signature }).commit();
+
+    assert.equal(log.state.keys[0], publicKey);
   });
 
   test("writes a log that parses back, and verifies", async () => {
@@ -57,15 +68,14 @@ describe("keri", () => {
       "ed25519Signer",
       "encode",
       "encodeAttachments",
+      "encodePublicKey",
       "generateKeyPair",
       "incept",
       "issue",
       "parse",
       "propose",
-      "saidify",
       "verify",
       "verifyMessage",
-      "verifySignature",
     ]);
   });
 

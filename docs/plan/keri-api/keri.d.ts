@@ -10,7 +10,7 @@ export interface Signature {
 
 export interface Signer {
   readonly publicKey: string;
-  sign(raw: Uint8Array): Signature;
+  sign(raw: Uint8Array): Signature & { signature: string };
 }
 
 export interface KeyPair extends Signer {
@@ -175,7 +175,8 @@ export interface Issuance {
   revoke(args?: { timestamp?: Date }): PendingTransaction<Issuance>;
 }
 
-export function createRegistry(args: { issuer: string }): PendingTransaction<Registry>;
+/** The nonce makes the identifier of the registry. Random when left out. */
+export function createRegistry(args: { issuer: string; nonce?: string }): PendingTransaction<Registry>;
 export function issue(credential: Credential, args?: { timestamp?: Date }): PendingTransaction<Issuance>;
 
 // ---- Credentials: a document, and nothing about its status
@@ -296,6 +297,8 @@ export function parse(input: Bytes): AsyncGenerator<KeriMessage>;
 export type Encodable = KeriMessage | { readonly messages: readonly KeriMessage[] };
 
 export function encode(items: readonly Encodable[]): Uint8Array<ArrayBuffer>;
+/** For a `CESR-ATTACHMENT` header */
+export function encodeAttachments(message: KeriMessage): string;
 
 // ---- Verify
 

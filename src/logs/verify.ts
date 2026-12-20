@@ -209,7 +209,9 @@ class Run {
           keep(this.#credentials, body.d, message);
           break;
         }
-        case "routed":
+        case "query":
+        case "reply":
+        case "exchange":
           this.#refer(senderOf(message));
           this.#routed.push(message);
           for (const embed of Object.values(message.embeds)) {

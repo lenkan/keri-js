@@ -15,7 +15,7 @@ function createLog(version: 1 | 2 = 1): KeyEventLog {
 
 async function read(stream: Uint8Array): Promise<RoutedMessage> {
   const [message] = await Array.fromAsync(parse(stream));
-  assert.ok(message.kind === "routed");
+  assert.ok(message.kind === "query" || message.kind === "reply" || message.kind === "exchange");
   return message;
 }
 
