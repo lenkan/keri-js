@@ -16,7 +16,6 @@ import {
 import { type Anchorable, incept, interact, KeyEventLog } from "../key-events/main.ts";
 import { generateKeyPair } from "../keys/main.ts";
 import { issue, incept as registry, revoke } from "../registries/main.ts";
-import type { CheckStatus, CredentialCheckId, CredentialVerification } from "./credential-verification.ts";
 import { verifyCredential, verifyCredentials } from "./credential-verification.ts";
 import { EventIndex } from "./event-index.ts";
 
@@ -24,18 +23,6 @@ const SCHEMA = "EBfdlu8R27Fbx-ehrqwImnK-8Cm79sqbAQ4MmvEAYqao";
 const OTHER_SCHEMA = "ENPXp1vQzRF6JwIuS-mp2U8Uf1MoADoP_GqQ62VsDZWY";
 const DT = "2026-01-01T00:00:00.000000+00:00";
 const CREDENTIAL = "EKBG6wNsN9iT_gujAjOytqAyQdwtA24qc5C96xgu6Qy9";
-
-function statuses(result: CredentialVerification): [CredentialCheckId, CheckStatus][] {
-  return result.checks.map((check) => [check.id, check.status]);
-}
-
-function status(result: CredentialVerification, id: CredentialCheckId): CheckStatus | undefined {
-  return result.checks.find((check) => check.id === id)?.status;
-}
-
-function detail(result: CredentialVerification, id: CredentialCheckId): string {
-  return result.checks.find((check) => check.id === id)?.detail ?? "";
-}
 
 function typeOf(message: KeriMessage): string | undefined {
   return (message.body as { t?: string }).t;
@@ -119,17 +106,18 @@ describe(basename(import.meta.url), () => {
   test("should verify a keripy issued credential end to end", async () => {
     const result = verifyCredential(await fixtureIndex(), CREDENTIAL);
 
-    assert.deepEqual(statuses(result), [
-      ["acdc-said", "passed"],
-      ["acdc-section-saids", "passed"],
-      ["issuer-kel", "passed"],
-      ["registry-inception", "passed"],
-      ["registry-anchor", "passed"],
-      ["issuance", "passed"],
-      ["issuance-anchor", "passed"],
-      ["revocation-anchor", "not-applicable"],
-      ["edges", "not-applicable"],
-      ["schema", "unchecked"],
+    assert.equal(result.checks.length, 10);
+    assert.partialDeepStrictEqual(result.checks, [
+      { id: "acdc-said", status: "passed" },
+      { id: "acdc-section-saids", status: "passed" },
+      { id: "issuer-kel", status: "passed" },
+      { id: "registry-inception", status: "passed" },
+      { id: "registry-anchor", status: "passed" },
+      { id: "issuance", status: "passed" },
+      { id: "issuance-anchor", status: "passed" },
+      { id: "revocation-anchor", status: "not-applicable" },
+      { id: "edges", status: "not-applicable" },
+      { id: "schema", status: "unchecked" },
     ]);
     assert.equal(result.ok, true);
     assert.equal(result.status, "issued");
@@ -143,7 +131,7 @@ describe(basename(import.meta.url), () => {
   test("should never report the schema check as passed", async () => {
     const result = verifyCredential(await fixtureIndex(), CREDENTIAL);
 
-    assert.equal(status(result, "schema"), "unchecked");
+    assert.partialDeepStrictEqual(result.checks, [{ id: "schema", status: "unchecked" }]);
     assert.equal(result.ok, true);
   });
 
@@ -169,9 +157,13 @@ describe(basename(import.meta.url), () => {
     const result = verifyCredential(index, CREDENTIAL);
 
     assert.equal(result.ok, false);
-    assert.equal(status(result, "acdc-said"), "failed");
-    assert.equal(status(result, "acdc-section-saids"), "failed");
-    assert.match(detail(result, "acdc-section-saids"), /Section 'a' SAID mismatch/);
+    assert.partialDeepStrictEqual(result.checks, [
+      { id: "acdc-said", status: "failed" },
+      { id: "acdc-section-saids", status: "failed" },
+    ]);
+
+    const sections = result.checks.find((check) => check.id === "acdc-section-saids");
+    assert.match(sections?.detail ?? "", /Section 'a' SAID mismatch/);
   });
 
   test("should fail only the body said when a top level field is altered", async () => {
@@ -179,8 +171,10 @@ describe(basename(import.meta.url), () => {
 
     const result = verifyCredential(index, CREDENTIAL);
 
-    assert.equal(status(result, "acdc-said"), "failed");
-    assert.equal(status(result, "acdc-section-saids"), "passed");
+    assert.partialDeepStrictEqual(result.checks, [
+      { id: "acdc-said", status: "failed" },
+      { id: "acdc-section-saids", status: "passed" },
+    ]);
   });
 
   test("should skip the anchor checks when the issuer kel does not verify", async () => {
@@ -196,9 +190,11 @@ describe(basename(import.meta.url), () => {
     assert.equal(result.ok, false);
     assert.equal(result.status, "unknown");
     assert.equal(result.issuerState, null);
-    assert.equal(status(result, "issuer-kel"), "failed");
-    assert.equal(status(result, "registry-anchor"), "skipped");
-    assert.equal(status(result, "issuance-anchor"), "skipped");
+    assert.partialDeepStrictEqual(result.checks, [
+      { id: "issuer-kel", status: "failed" },
+      { id: "registry-anchor", status: "skipped" },
+      { id: "issuance-anchor", status: "skipped" },
+    ]);
   });
 
   test("should fail when the issuer has no key events in the index", async () => {
@@ -207,8 +203,9 @@ describe(basename(import.meta.url), () => {
 
     const result = verifyCredential(index, CREDENTIAL);
 
-    assert.equal(status(result, "issuer-kel"), "failed");
-    assert.match(detail(result, "issuer-kel"), /No key events for issuer/);
+    const issuerKel = result.checks.find((check) => check.id === "issuer-kel");
+    assert.equal(issuerKel?.status, "failed");
+    assert.match(issuerKel.detail ?? "", /No key events for issuer/);
   });
 
   // A stream that simply omits the issuance must not compute as verified.
@@ -224,9 +221,11 @@ describe(basename(import.meta.url), () => {
 
     assert.equal(result.ok, false);
     assert.equal(result.status, "unknown");
-    assert.equal(status(result, "registry-inception"), "failed");
-    assert.equal(status(result, "issuance"), "failed");
-    assert.equal(status(result, "issuance-anchor"), "skipped");
+    assert.partialDeepStrictEqual(result.checks, [
+      { id: "registry-inception", status: "failed" },
+      { id: "issuance", status: "failed" },
+      { id: "issuance-anchor", status: "skipped" },
+    ]);
   });
 
   test("should not throw on tampered input", async () => {
@@ -247,7 +246,7 @@ describe(basename(import.meta.url), () => {
 
     const result = verifyCredential(new EventIndex(issuer.messages), credential.body.d);
 
-    assert.equal(status(result, "revocation-anchor"), "passed");
+    assert.partialDeepStrictEqual(result.checks, [{ id: "revocation-anchor", status: "passed" }]);
     assert.equal(result.status, "revoked");
     assert.equal(result.ok, true);
     assert.ok(result.revokedAt);
@@ -265,7 +264,7 @@ describe(basename(import.meta.url), () => {
     );
     const result = verifyCredential(new EventIndex(messages), credential.body.d);
 
-    assert.equal(status(result, "revocation-anchor"), "failed");
+    assert.partialDeepStrictEqual(result.checks, [{ id: "revocation-anchor", status: "failed" }]);
     assert.equal(result.status, "revoked");
     assert.equal(result.ok, false);
   });
@@ -280,15 +279,15 @@ describe(basename(import.meta.url), () => {
       });
 
       const results = verifyCredentials(new EventIndex(issuer.messages));
-      const byId = new Map(results.map((r) => [r.said, r]));
-
       assert.equal(results.length, 2);
-      assert.equal(byId.get(qvi.body.d)?.ok, true);
-      assert.equal(status(byId.get(qvi.body.d) as CredentialVerification, "edges"), "not-applicable");
 
-      const leResult = byId.get(le.body.d) as CredentialVerification;
-      assert.equal(leResult.ok, true);
-      assert.equal(status(leResult, "edges"), "passed");
+      const qviResult = results.find((result) => result.said === qvi.body.d);
+      assert.equal(qviResult?.ok, true);
+      assert.partialDeepStrictEqual(qviResult.checks, [{ id: "edges", status: "not-applicable" }]);
+
+      const leResult = results.find((result) => result.said === le.body.d);
+      assert.equal(leResult?.ok, true);
+      assert.partialDeepStrictEqual(leResult.checks, [{ id: "edges", status: "passed" }]);
       assert.deepEqual(leResult.edges, [{ label: "qvi", said: qvi.body.d, ok: true }]);
     });
 
@@ -302,8 +301,9 @@ describe(basename(import.meta.url), () => {
       const result = verifyCredential(new EventIndex(messages), le.body.d);
 
       assert.equal(result.ok, false);
-      assert.equal(status(result, "edges"), "failed");
-      assert.match(detail(result, "edges"), /not in the stream/);
+      const edges = result.checks.find((check) => check.id === "edges");
+      assert.equal(edges?.status, "failed");
+      assert.match(edges.detail ?? "", /not in the stream/);
       assert.deepEqual(result.edges, [{ label: "qvi", said: qvi.body.d, ok: false }]);
     });
 
@@ -314,8 +314,9 @@ describe(basename(import.meta.url), () => {
 
       const result = verifyCredential(new EventIndex(issuer.messages), le.body.d);
 
-      assert.equal(status(result, "edges"), "failed");
-      assert.match(detail(result, "edges"), /declares schema/);
+      const edges = result.checks.find((check) => check.id === "edges");
+      assert.equal(edges?.status, "failed");
+      assert.match(edges.detail ?? "", /declares schema/);
     });
 
     test("should fail when an edge references a revoked credential", () => {
@@ -326,8 +327,9 @@ describe(basename(import.meta.url), () => {
 
       const result = verifyCredential(new EventIndex(issuer.messages), le.body.d);
 
-      assert.equal(status(result, "edges"), "failed");
-      assert.match(detail(result, "edges"), /revoked/);
+      const edges = result.checks.find((check) => check.id === "edges");
+      assert.equal(edges?.status, "failed");
+      assert.match(edges.detail ?? "", /revoked/);
     });
 
     test("should fail when an edge references a credential that does not verify", () => {
@@ -343,8 +345,9 @@ describe(basename(import.meta.url), () => {
       );
       const result = verifyCredential(new EventIndex(messages), le.body.d);
 
-      assert.equal(status(result, "edges"), "failed");
-      assert.match(detail(result, "edges"), /did not verify/);
+      const edges = result.checks.find((check) => check.id === "edges");
+      assert.equal(edges?.status, "failed");
+      assert.match(edges.detail ?? "", /did not verify/);
     });
 
     // Real SAIDs cannot form a cycle, but hand-crafted input can; this proves the
@@ -364,8 +367,9 @@ describe(basename(import.meta.url), () => {
       );
       const result = verifyCredential(new EventIndex(messages), second.body.d);
 
-      assert.equal(status(result, "edges"), "failed");
-      assert.match(detail(result, "edges"), /did not verify|cycle/);
+      const edges = result.checks.find((check) => check.id === "edges");
+      assert.equal(edges?.status, "failed");
+      assert.match(edges.detail ?? "", /did not verify|cycle/);
     });
   });
 });

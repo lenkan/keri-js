@@ -43,20 +43,12 @@ function sampleGroup(table: Table, name: string): AnyContent {
   return { type: "group", name, items: repeats ? [sampled, sampled] : [sampled] };
 }
 
-function encodeText(frames: Frame<typeof v1>[]): string {
-  return decodeUtf8(new Encoder().encode(frames));
-}
-
 function seals(length: number): GroupContent<typeof v1> {
   return {
     type: "group",
     name: "SealSourceCouples",
     items: Array.from({ length }, () => ({ snu: { code: "0A", value: 1n }, digest })),
   };
-}
-
-function firstCode(bytes: Uint8Array): string {
-  return decodeUtf8(bytes.slice(0, 8));
 }
 
 describe(basename(import.meta.url), () => {
@@ -159,8 +151,8 @@ describe(basename(import.meta.url), () => {
     test("should start a v2 stream with a genus code once", () => {
       const encoder = new Encoder({ table: v2 });
       assert.equal(encoder.encode([]).length, 0);
-      assert.equal(firstCode(encoder.encode([group])), "-_AAACAA");
-      assert.ok(firstCode(encoder.encode([group])).startsWith("-S"));
+      assert.match(decodeUtf8(encoder.encode([group])), /^-_AAACAA-S/);
+      assert.match(decodeUtf8(encoder.encode([group])), /^-S/);
     });
 
     test("should not repeat a genus code the stream already has", () => {
@@ -169,26 +161,41 @@ describe(basename(import.meta.url), () => {
       assert.deepEqual(new Encoder({ table: v2 }).encode(frames), first);
     });
 
-    test("should follow the genus option", () => {
-      assert.ok(firstCode(new Encoder({ table: v2, genus: false }).encode([group])).startsWith("-S"));
-      assert.equal(firstCode(new Encoder({ genus: true }).encode([seals(1)])), "-_AAABAA");
-      assert.ok(encodeText([seals(1)]).startsWith("-GAB"));
+    test("should leave out the genus code of a v2 stream when told to", () => {
+      const encoder = new Encoder({ table: v2, genus: false });
+      assert.match(decodeUtf8(encoder.encode([group])), /^-S/);
     });
 
-    test("should throw on anything that selects another table", () => {
-      const version = VersionString.parse("KERICAACAAJSONAAAe.");
+    test("should start a v1 stream without a genus code", () => {
+      const encoder = new Encoder();
+      assert.match(decodeUtf8(encoder.encode([seals(1)])), /^-GAB/);
+    });
+
+    test("should start a v1 stream with a genus code when told to", () => {
+      const encoder = new Encoder({ genus: true });
+      assert.match(decodeUtf8(encoder.encode([seals(1)])), /^-_AAABAA-GAB/);
+    });
+
+    test("should throw on a genus code that selects another table", () => {
+      const encoder = new Encoder();
       assert.throws(
-        () => encodeText([{ type: "genus", genus: "AAA", major: 2, minor: 0 }]),
+        () => encoder.encode([{ type: "genus", genus: "AAA", major: 2, minor: 0 }]),
         /Expected genus AAA version 1/,
       );
-      assert.throws(() => encodeText([{ type: "body", version, raw: encodeUtf8("{}") }]), /selects version 2/);
+    });
+
+    test("should throw on a body that selects another table", () => {
+      const encoder = new Encoder();
+      const version = VersionString.parse("KERICAACAAJSONAAAe.");
+      assert.throws(() => encoder.encode([{ type: "body", version, raw: encodeUtf8("{}") }]), /selects version 2/);
     });
   });
 
   describe("counts", () => {
     test("should throw on more items than a group can hold", () => {
-      assert.ok(encodeText([seals(4095)]).startsWith("-G__"));
-      assert.throws(() => encodeText([seals(4096)]), /Group -G holds at most 4095 items, got 4096/);
+      const encoder = new Encoder();
+      assert.match(decodeUtf8(encoder.encode([seals(4095)])), /^-G__/);
+      assert.throws(() => encoder.encode([seals(4096)]), /Group -G holds at most 4095 items, got 4096/);
     });
 
     test("should write the first large form of the table", () => {
@@ -197,34 +204,46 @@ describe(basename(import.meta.url), () => {
         name: "AttachmentGroup",
         items: [{ attachments: [seals(300)] }],
       };
-      assert.ok(encodeText([large]).startsWith("-0V"));
-
       const keripy2 = { ...v1, big: ["-", "0"] } as const;
-      assert.ok(decodeUtf8(new Encoder({ table: keripy2 }).encode([large])).startsWith("--V"));
+
+      assert.match(decodeUtf8(new Encoder({ table: v1 }).encode([large])), /^-0V/);
+      assert.match(decodeUtf8(new Encoder({ table: keripy2 }).encode([large])), /^--V/);
     });
   });
 
   test("should name the primitive that is not valid", () => {
+    const encoder = new Encoder();
     const short = { code: "E", value: new Uint8Array(31) } as const;
     const group: Frame<typeof v1> = {
       type: "group",
       name: "SealSourceCouples",
       items: [{ snu: { code: "0A", value: 1n }, digest: short }],
     };
-    assert.throws(() => encodeText([group]), /Invalid digest: Expected 32 bytes for code E, got 31/);
+    assert.throws(() => encoder.encode([group]), /Invalid digest: Expected 32 bytes for code E, got 31/);
   });
 
-  test("should throw on groups that do not match the table", () => {
-    function encode(item: object): string {
-      return encodeText([item as Frame<typeof v1>]);
-    }
+  test("should throw on a group that the table does not have", () => {
+    const encoder = new Encoder();
+    const group = { type: "group", name: "constructor", items: [] } as unknown as Frame<typeof v1>;
+    assert.throws(() => encoder.encode([group]), /Unknown group constructor/);
+  });
 
-    const raw = new Uint8Array(3);
-    assert.throws(() => encode({ type: "group", name: "constructor", items: [] }), /Unknown group constructor/);
-    assert.throws(() => encode({ type: "group", name: "SealSourceCouples", items: [{ digest }] }), /Missing field snu/);
-    assert.throws(() => encode({ type: "unknown", code: "d", raw }), /Cannot write group -d/);
+  test("should throw on a group with a missing field", () => {
+    const encoder = new Encoder();
+    const group = { type: "group", name: "SealSourceCouples", items: [{ digest }] } as unknown as Frame<typeof v1>;
+    assert.throws(() => encoder.encode([group]), /Missing field snu/);
+  });
+
+  test("should throw on an unknown group in v1", () => {
+    const encoder = new Encoder();
+    const group = { type: "unknown", code: "d", raw: new Uint8Array(3) } as unknown as Frame<typeof v1>;
+    assert.throws(() => encoder.encode([group]), /Cannot write group -d/);
+  });
+
+  test("should throw on an unknown group with a code that the table has", () => {
+    const encoder = new Encoder({ table: v2 });
     assert.throws(
-      () => new Encoder({ table: v2 }).encode([{ type: "unknown", code: "K", raw }]),
+      () => encoder.encode([{ type: "unknown", code: "K", raw: new Uint8Array(3) }]),
       /Cannot write group -K as unknown/,
     );
   });

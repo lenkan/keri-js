@@ -37,10 +37,6 @@ function readAll(input: ParseInput): Promise<Frame[]> {
   return Array.fromAsync(parse(input));
 }
 
-function names(frames: readonly { type: string; name?: string }[]) {
-  return frames.map((frame) => frame.name ?? frame.type);
-}
-
 describe(basename(import.meta.url), () => {
   describe("streams", () => {
     test("should read alice in chunks", async () => {
@@ -127,7 +123,12 @@ describe(basename(import.meta.url), () => {
     test("should read bare groups cut at any byte", async () => {
       const bytes = encodeUtf8(`${LEGACY}-AAC${SIG0}${SIG1}-GAB${SEAL}${LEGACY}`);
       const expected = await readAll(bytes);
-      assert.deepEqual(names(expected), ["body", "ControllerIdxSigs", "SealSourceCouples", "body"]);
+
+      assert.equal(expected.length, 4);
+      assert.partialDeepStrictEqual(expected[0], { type: "body" });
+      assert.partialDeepStrictEqual(expected[1], { type: "group", name: "ControllerIdxSigs" });
+      assert.partialDeepStrictEqual(expected[2], { type: "group", name: "SealSourceCouples" });
+      assert.partialDeepStrictEqual(expected[3], { type: "body" });
 
       for (let cut = 0; cut <= bytes.length; cut++) {
         assert.deepEqual(await readAll(streamOf([bytes.slice(0, cut), bytes.slice(cut)])), expected);
@@ -222,21 +223,49 @@ describe(basename(import.meta.url), () => {
     const V1_SIGS = `-AAB${SIG0}`;
     const V2_SIGS = `-KAW${SIG0}`;
 
-    test("should read v1 until told otherwise", async () => {
-      assert.deepEqual(names(await readAll(V1_SIGS)), ["ControllerIdxSigs"]);
+    test("should read v1 groups by default", async () => {
+      const frames = await readAll(V1_SIGS);
+
+      assert.equal(frames.length, 1);
+      assert.partialDeepStrictEqual(frames[0], { type: "group", name: "ControllerIdxSigs" });
+    });
+
+    test("should throw on a v2 group by default", async () => {
       await assert.rejects(readAll("-KAW"), /Unknown group -K/);
     });
 
     test("should follow genus codes", async () => {
       const frames = await readAll(`-_AAACAA${V2_SIGS}-_AAABAA${V1_SIGS}`);
-      assert.deepEqual(names(frames), ["genus", "ControllerIdxSigs", "genus", "ControllerIdxSigs"]);
+
+      assert.equal(frames.length, 4);
       assert.deepEqual(frames[0], { type: "genus", genus: "AAA", major: 2, minor: 0 });
+      assert.partialDeepStrictEqual(frames[1], { type: "group", name: "ControllerIdxSigs" });
+      assert.deepEqual(frames[2], { type: "genus", genus: "AAA", major: 1, minor: 0 });
+      assert.partialDeepStrictEqual(frames[3], { type: "group", name: "ControllerIdxSigs" });
     });
 
-    test("should follow the genus version of a body", async () => {
-      assert.deepEqual(names(await readAll(`${KERIPY1_V2}${V2_SIGS}`)), ["body", "ControllerIdxSigs"]);
-      assert.deepEqual(names(await readAll(`${SPEC_V2}${V2_SIGS}`)), ["body", "ControllerIdxSigs"]);
-      assert.deepEqual(names(await readAll(`${SPEC_V2_GENUS_V1}${V1_SIGS}`)), ["body", "ControllerIdxSigs"]);
+    test("should read v2 groups after a v2 body of KERIpy 1.x", async () => {
+      const frames = await readAll(`${KERIPY1_V2}${V2_SIGS}`);
+
+      assert.equal(frames.length, 2);
+      assert.partialDeepStrictEqual(frames[0], { type: "body" });
+      assert.partialDeepStrictEqual(frames[1], { type: "group", name: "ControllerIdxSigs" });
+    });
+
+    test("should read v2 groups after a body with genus version 2", async () => {
+      const frames = await readAll(`${SPEC_V2}${V2_SIGS}`);
+
+      assert.equal(frames.length, 2);
+      assert.partialDeepStrictEqual(frames[0], { type: "body" });
+      assert.partialDeepStrictEqual(frames[1], { type: "group", name: "ControllerIdxSigs" });
+    });
+
+    test("should read v1 groups after a v2 body with genus version 1", async () => {
+      const frames = await readAll(`${SPEC_V2_GENUS_V1}${V1_SIGS}`);
+
+      assert.equal(frames.length, 2);
+      assert.partialDeepStrictEqual(frames[0], { type: "body" });
+      assert.partialDeepStrictEqual(frames[1], { type: "group", name: "ControllerIdxSigs" });
     });
 
     test("should go back to the version of the stream for a legacy body", async () => {
@@ -249,13 +278,19 @@ describe(basename(import.meta.url), () => {
       await assert.rejects(readAll("-_ABCBAA"), /No table for genus ABC version 1/);
     });
 
-    test("should switch tables inside an attachment group only", async () => {
+    test("should switch tables inside an attachment group", async () => {
       const nested = `-_AAABAA${V1_SIGS}`;
       const group = `-C${encodeBase64Int(nested.length / 4, 2)}${nested}`;
       const frames = await readAll(`-_AAACAA${group}${V2_SIGS}`);
-      assert.deepEqual(names(frames), ["genus", "AttachmentGroup", "ControllerIdxSigs"]);
 
-      const pathed = `4AABA-a-${nested}`;
+      assert.equal(frames.length, 3);
+      assert.partialDeepStrictEqual(frames[0], { type: "genus", major: 2 });
+      assert.partialDeepStrictEqual(frames[1], { type: "group", name: "AttachmentGroup" });
+      assert.partialDeepStrictEqual(frames[2], { type: "group", name: "ControllerIdxSigs" });
+    });
+
+    test("should throw on a genus code inside any other group", async () => {
+      const pathed = `4AABA-a--_AAABAA${V1_SIGS}`;
       await assert.rejects(
         readAll(`-_AAACAA-P${encodeBase64Int(pathed.length / 4, 2)}${pathed}`),
         /Unexpected genus code/,

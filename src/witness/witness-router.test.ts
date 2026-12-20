@@ -8,7 +8,6 @@ import {
   encodeAttachments,
   generateKeyPair,
   type InceptEventBody,
-  type KeriMessage,
   KeyEvent,
   type KeyEventMessage,
   parse,
@@ -18,14 +17,6 @@ import { Witness } from "./witness.ts";
 
 function request(path: string, init: RequestInit = {}): Request {
   return new Request(`http://localhost${path}`, init);
-}
-
-async function collect(stream: ReadableStream<Uint8Array> | null): Promise<KeriMessage[]> {
-  const result: KeriMessage[] = [];
-  for await (const message of parse(stream ?? new Uint8Array())) {
-    result.push(message);
-  }
-  return result;
 }
 
 function makeWitness(): Witness {
@@ -80,7 +71,7 @@ describe(basename(import.meta.url), () => {
     test("should reply with incept event", async () => {
       const context = new TestContext();
       const response = await context.fetch(request("/oobi", { method: "GET" }));
-      const messages = await collect(response.body);
+      const messages = await Array.fromAsync(parse(response.body ?? new Uint8Array()));
 
       assert(messages.length > 0);
       assert.ok(messages[0].kind === "key-event");
@@ -91,7 +82,7 @@ describe(basename(import.meta.url), () => {
     test("should reply with location record", async () => {
       const context = new TestContext();
       const response = await context.fetch(request("/oobi", { method: "GET" }));
-      const messages = await collect(response.body);
+      const messages = await Array.fromAsync(parse(response.body ?? new Uint8Array()));
 
       const message = messages.find((m) => m.kind === "routed" && m.body.r === "/loc/scheme");
       assert.partialDeepStrictEqual(message?.body, {
@@ -104,7 +95,7 @@ describe(basename(import.meta.url), () => {
       const context = new TestContext();
       const response = await context.fetch(request("/oobi", { method: "GET" }));
 
-      const messages = await collect(response.body);
+      const messages = await Array.fromAsync(parse(response.body ?? new Uint8Array()));
 
       const message = messages.find((m) => m.kind === "routed" && m.body.r === "/end/role/add");
       assert.ok(message?.kind === "routed");
@@ -158,7 +149,7 @@ describe(basename(import.meta.url), () => {
 
       await context1.receipt(icpWithWitnesses, icpSigs);
       const rctResponse = await context2.receipt(icpWithWitnesses, icpSigs);
-      const [rctMessage] = await collect(rctResponse.body);
+      const [rctMessage] = await Array.fromAsync(parse(rctResponse.body ?? new Uint8Array()));
 
       assert.ok(rctMessage.kind === "receipt");
       const rct = { ...KeyEvent.receipt(icpWithWitnesses), couples: rctMessage.couples };
@@ -174,7 +165,7 @@ describe(basename(import.meta.url), () => {
       assert.strictEqual(response.status, 200);
 
       const oobiResponse = await context1.fetch(request(`/oobi/${icpWithWitnesses.body.i}`, { method: "GET" }));
-      const messages = await collect(oobiResponse.body);
+      const messages = await Array.fromAsync(parse(oobiResponse.body ?? new Uint8Array()));
       assert(messages.length > 0);
       assert.ok(messages[0].kind === "key-event");
       assert.strictEqual(messages[0].witnessSignatures.length, 2);
@@ -195,7 +186,7 @@ describe(basename(import.meta.url), () => {
       const context = new TestContext();
       const response = await context.receipt(context.icp, context.sigs);
 
-      const messages = await collect(response.body);
+      const messages = await Array.fromAsync(parse(response.body ?? new Uint8Array()));
 
       assert(messages.length > 0);
       assert.ok(messages[0].kind === "receipt");
@@ -218,7 +209,7 @@ describe(basename(import.meta.url), () => {
       assert.strictEqual(oobiResponse.status, 200);
       assert.strictEqual(oobiResponse.headers.get("Content-Type"), "application/json+cesr");
 
-      const messages = await collect(oobiResponse.body);
+      const messages = await Array.fromAsync(parse(oobiResponse.body ?? new Uint8Array()));
 
       assert(messages.length > 0);
       assert.ok(messages[0].kind === "key-event");

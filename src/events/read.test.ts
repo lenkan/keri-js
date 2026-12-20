@@ -15,15 +15,6 @@ function text(body: { v: string }): string {
   return decodeUtf8(serialize(body));
 }
 
-function kinds(messages: readonly KeriMessage[]): string[] {
-  return messages.map((message) => message.kind);
-}
-
-async function kindOf(body: { v: string; [key: string]: unknown }): Promise<string> {
-  const message = await messageOf(body);
-  return message.kind;
-}
-
 /** A body of exactly this text after the version string, so that it can be malformed */
 function bodyWith(rest: string): string {
   const size = `{"v":"KERI10JSON000000_"${rest}`.length;
@@ -40,7 +31,7 @@ describe(basename(import.meta.url), () => {
       const bytes = await readFixture("alice");
       const expected = await readAll(bytes);
 
-      assert.ok(!kinds(expected).includes("unknown"));
+      assert.ok(expected.every((message) => message.kind !== "unknown"));
       assert.deepEqual(await readAll(streamOf(chunk(bytes, 1))), expected);
       assert.deepEqual(await readAll(streamOf(chunk(bytes, 7))), expected);
       assert.deepEqual(await readAll(streamOf(chunk(bytes, 100))), expected);
@@ -50,7 +41,7 @@ describe(basename(import.meta.url), () => {
       const bytes = await readFixture("cesr_20");
       const expected = await readAll(bytes);
 
-      assert.ok(!kinds(expected).includes("unknown"));
+      assert.ok(expected.every((message) => message.kind !== "unknown"));
       assert.deepEqual(await readAll(streamOf(chunk(bytes, 1))), expected);
       assert.deepEqual(await readAll(streamOf(chunk(bytes, 7))), expected);
       assert.deepEqual(await readAll(streamOf(chunk(bytes, 100))), expected);
@@ -60,7 +51,7 @@ describe(basename(import.meta.url), () => {
       const bytes = await readFixture("credential");
       const expected = await readAll(bytes);
 
-      assert.ok(!kinds(expected).includes("unknown"));
+      assert.ok(expected.every((message) => message.kind !== "unknown"));
       assert.deepEqual(await readAll(streamOf(chunk(bytes, 1))), expected);
       assert.deepEqual(await readAll(streamOf(chunk(bytes, 7))), expected);
       assert.deepEqual(await readAll(streamOf(chunk(bytes, 100))), expected);
@@ -70,7 +61,7 @@ describe(basename(import.meta.url), () => {
       const bytes = await readFixture("delegated");
       const expected = await readAll(bytes);
 
-      assert.ok(!kinds(expected).includes("unknown"));
+      assert.ok(expected.every((message) => message.kind !== "unknown"));
       assert.deepEqual(await readAll(streamOf(chunk(bytes, 1))), expected);
       assert.deepEqual(await readAll(streamOf(chunk(bytes, 7))), expected);
       assert.deepEqual(await readAll(streamOf(chunk(bytes, 100))), expected);
@@ -80,7 +71,7 @@ describe(basename(import.meta.url), () => {
       const bytes = await readFixture("geda");
       const expected = await readAll(bytes);
 
-      assert.ok(!kinds(expected).includes("unknown"));
+      assert.ok(expected.every((message) => message.kind !== "unknown"));
       assert.deepEqual(await readAll(streamOf(chunk(bytes, 1))), expected);
       assert.deepEqual(await readAll(streamOf(chunk(bytes, 7))), expected);
       assert.deepEqual(await readAll(streamOf(chunk(bytes, 100))), expected);
@@ -90,7 +81,7 @@ describe(basename(import.meta.url), () => {
       const bytes = await readFixture("grant");
       const expected = await readAll(bytes);
 
-      assert.ok(!kinds(expected).includes("unknown"));
+      assert.ok(expected.every((message) => message.kind !== "unknown"));
       assert.deepEqual(await readAll(streamOf(chunk(bytes, 1))), expected);
       assert.deepEqual(await readAll(streamOf(chunk(bytes, 7))), expected);
       assert.deepEqual(await readAll(streamOf(chunk(bytes, 100))), expected);
@@ -100,7 +91,7 @@ describe(basename(import.meta.url), () => {
       const bytes = await readFixture("mailbox");
       const expected = await readAll(bytes);
 
-      assert.ok(!kinds(expected).includes("unknown"));
+      assert.ok(expected.every((message) => message.kind !== "unknown"));
       assert.deepEqual(await readAll(streamOf(chunk(bytes, 1))), expected);
       assert.deepEqual(await readAll(streamOf(chunk(bytes, 7))), expected);
       assert.deepEqual(await readAll(streamOf(chunk(bytes, 100))), expected);
@@ -110,7 +101,7 @@ describe(basename(import.meta.url), () => {
       const bytes = await readFixture("witness");
       const expected = await readAll(bytes);
 
-      assert.ok(!kinds(expected).includes("unknown"));
+      assert.ok(expected.every((message) => message.kind !== "unknown"));
       assert.deepEqual(await readAll(streamOf(chunk(bytes, 1))), expected);
       assert.deepEqual(await readAll(streamOf(chunk(bytes, 7))), expected);
       assert.deepEqual(await readAll(streamOf(chunk(bytes, 100))), expected);
@@ -120,7 +111,7 @@ describe(basename(import.meta.url), () => {
       const bytes = await readFixture("credentials/keri-1.3.6/chained");
       const expected = await readAll(bytes);
 
-      assert.ok(!kinds(expected).includes("unknown"));
+      assert.ok(expected.every((message) => message.kind !== "unknown"));
       assert.deepEqual(await readAll(streamOf(chunk(bytes, 1))), expected);
       assert.deepEqual(await readAll(streamOf(chunk(bytes, 7))), expected);
       assert.deepEqual(await readAll(streamOf(chunk(bytes, 100))), expected);
@@ -147,18 +138,36 @@ describe(basename(import.meta.url), () => {
       assert.equal(decodeUtf8(icp.raw.slice(0, 10)), '{"v":"KERI');
     });
 
-    test("should read the seals of a delegated event, a registry event and a credential", async () => {
+    test("should read the seal of a delegated event", async () => {
       const dip = (await readAll(await readFixture("geda"))).find(
         (message) => "t" in message.body && message.body.t === "dip",
       );
       assert.ok(dip?.kind === "key-event");
       assert.equal(dip.sourceSeals.length, 1);
       assert.equal(dip.sourceSeals[0].i, undefined);
+    });
 
+    test("should read the messages of a credential stream in order", async () => {
       const messages = await readAll(await readFixture("credential"));
-      assert.deepEqual(kinds(messages), ["key-event", "key-event", "key-event", "registry", "registry", "credential"]);
-      const [, , , vcp, , acdc] = messages;
-      assert.ok(vcp.kind === "registry" && vcp.sourceSeals[0].i === undefined);
+
+      assert.equal(messages.length, 6);
+      assert.partialDeepStrictEqual(messages[0], { kind: "key-event", body: { t: "icp" } });
+      assert.partialDeepStrictEqual(messages[1], { kind: "key-event", body: { t: "ixn" } });
+      assert.partialDeepStrictEqual(messages[2], { kind: "key-event", body: { t: "ixn" } });
+      assert.partialDeepStrictEqual(messages[3], { kind: "registry", body: { t: "vcp" } });
+      assert.partialDeepStrictEqual(messages[4], { kind: "registry", body: { t: "iss" } });
+      assert.partialDeepStrictEqual(messages[5], { kind: "credential" });
+    });
+
+    test("should read the seal of a registry event", async () => {
+      const [, , , vcp] = await readAll(await readFixture("credential"));
+      assert.ok(vcp.kind === "registry");
+      assert.equal(vcp.sourceSeals.length, 1);
+      assert.equal(vcp.sourceSeals[0].i, undefined);
+    });
+
+    test("should read the seal of a credential", async () => {
+      const [, , , , , acdc] = await readAll(await readFixture("credential"));
       assert.ok(acdc.kind === "credential");
       assert.deepEqual(acdc.sourceSeals, [
         {
@@ -206,174 +215,174 @@ describe(basename(import.meta.url), () => {
 
   describe("kinds", () => {
     test("should read an icp as a key-event", async () => {
-      assert.equal(await kindOf(bodies().icp), "key-event");
+      assert.equal((await messageOf(bodies().icp)).kind, "key-event");
     });
 
     test("should read a dip as a key-event", async () => {
-      assert.equal(await kindOf(bodies().dip), "key-event");
+      assert.equal((await messageOf(bodies().dip)).kind, "key-event");
     });
 
     test("should read an ixn as a key-event", async () => {
-      assert.equal(await kindOf(bodies().ixn), "key-event");
+      assert.equal((await messageOf(bodies().ixn)).kind, "key-event");
     });
 
     test("should read an rot as a key-event", async () => {
-      assert.equal(await kindOf(bodies().rot), "key-event");
+      assert.equal((await messageOf(bodies().rot)).kind, "key-event");
     });
 
     test("should read a drt as a key-event", async () => {
-      assert.equal(await kindOf(bodies().drt), "key-event");
+      assert.equal((await messageOf(bodies().drt)).kind, "key-event");
     });
 
     test("should read an rct as a receipt", async () => {
-      assert.equal(await kindOf(bodies().rct), "receipt");
+      assert.equal((await messageOf(bodies().rct)).kind, "receipt");
     });
 
     test("should read a qry as a routed", async () => {
-      assert.equal(await kindOf(bodies().qry), "routed");
+      assert.equal((await messageOf(bodies().qry)).kind, "routed");
     });
 
     test("should read an rpy as a routed", async () => {
-      assert.equal(await kindOf(bodies().rpy), "routed");
+      assert.equal((await messageOf(bodies().rpy)).kind, "routed");
     });
 
     test("should read an exn as a routed", async () => {
-      assert.equal(await kindOf(bodies().exn), "routed");
+      assert.equal((await messageOf(bodies().exn)).kind, "routed");
     });
 
     test("should read a vcp as a registry", async () => {
-      assert.equal(await kindOf(bodies().vcp), "registry");
+      assert.equal((await messageOf(bodies().vcp)).kind, "registry");
     });
 
     test("should read an iss as a registry", async () => {
-      assert.equal(await kindOf(bodies().iss), "registry");
+      assert.equal((await messageOf(bodies().iss)).kind, "registry");
     });
 
     test("should read an rev as a registry", async () => {
-      assert.equal(await kindOf(bodies().rev), "registry");
+      assert.equal((await messageOf(bodies().rev)).kind, "registry");
     });
 
     test("should read an acdc as a credential", async () => {
-      assert.equal(await kindOf(bodies().acdc), "credential");
+      assert.equal((await messageOf(bodies().acdc)).kind, "credential");
     });
 
     test("should read an icp with a missing or wrong field as unknown", async () => {
       for (const field of ["t", "d", "i", "s", "kt", "k", "nt", "n", "bt", "b", "c", "a"]) {
-        assert.equal(await kindOf({ ...bodies().icp, [field]: undefined }), "unknown", `without ${field}`);
-        assert.equal(await kindOf({ ...bodies().icp, [field]: 42 }), "unknown", `with a wrong ${field}`);
+        assert.equal((await messageOf({ ...bodies().icp, [field]: undefined })).kind, "unknown", `without ${field}`);
+        assert.equal((await messageOf({ ...bodies().icp, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
       }
     });
 
     test("should read a dip with a missing or wrong field as unknown", async () => {
       for (const field of ["t", "d", "i", "s", "kt", "k", "nt", "n", "bt", "b", "c", "a", "di"]) {
-        assert.equal(await kindOf({ ...bodies().dip, [field]: undefined }), "unknown", `without ${field}`);
-        assert.equal(await kindOf({ ...bodies().dip, [field]: 42 }), "unknown", `with a wrong ${field}`);
+        assert.equal((await messageOf({ ...bodies().dip, [field]: undefined })).kind, "unknown", `without ${field}`);
+        assert.equal((await messageOf({ ...bodies().dip, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
       }
     });
 
     test("should read an ixn with a missing or wrong field as unknown", async () => {
       for (const field of ["t", "d", "i", "s", "p", "a"]) {
-        assert.equal(await kindOf({ ...bodies().ixn, [field]: undefined }), "unknown", `without ${field}`);
-        assert.equal(await kindOf({ ...bodies().ixn, [field]: 42 }), "unknown", `with a wrong ${field}`);
+        assert.equal((await messageOf({ ...bodies().ixn, [field]: undefined })).kind, "unknown", `without ${field}`);
+        assert.equal((await messageOf({ ...bodies().ixn, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
       }
     });
 
     test("should read an rot with a missing or wrong field as unknown", async () => {
       for (const field of ["t", "d", "i", "s", "p", "kt", "k", "nt", "n", "bt", "br", "ba", "a"]) {
-        assert.equal(await kindOf({ ...bodies().rot, [field]: undefined }), "unknown", `without ${field}`);
-        assert.equal(await kindOf({ ...bodies().rot, [field]: 42 }), "unknown", `with a wrong ${field}`);
+        assert.equal((await messageOf({ ...bodies().rot, [field]: undefined })).kind, "unknown", `without ${field}`);
+        assert.equal((await messageOf({ ...bodies().rot, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
       }
     });
 
     test("should read a drt with a missing or wrong field as unknown", async () => {
       for (const field of ["t", "d", "i", "s", "p", "kt", "k", "nt", "n", "bt", "br", "ba", "a"]) {
-        assert.equal(await kindOf({ ...bodies().drt, [field]: undefined }), "unknown", `without ${field}`);
-        assert.equal(await kindOf({ ...bodies().drt, [field]: 42 }), "unknown", `with a wrong ${field}`);
+        assert.equal((await messageOf({ ...bodies().drt, [field]: undefined })).kind, "unknown", `without ${field}`);
+        assert.equal((await messageOf({ ...bodies().drt, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
       }
     });
 
     test("should read an rct with a missing or wrong field as unknown", async () => {
       for (const field of ["t", "d", "i", "s"]) {
-        assert.equal(await kindOf({ ...bodies().rct, [field]: undefined }), "unknown", `without ${field}`);
-        assert.equal(await kindOf({ ...bodies().rct, [field]: 42 }), "unknown", `with a wrong ${field}`);
+        assert.equal((await messageOf({ ...bodies().rct, [field]: undefined })).kind, "unknown", `without ${field}`);
+        assert.equal((await messageOf({ ...bodies().rct, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
       }
     });
 
     test("should read a qry with a missing or wrong field as unknown", async () => {
       for (const field of ["t", "d", "dt", "r", "rr", "q"]) {
-        assert.equal(await kindOf({ ...bodies().qry, [field]: undefined }), "unknown", `without ${field}`);
-        assert.equal(await kindOf({ ...bodies().qry, [field]: 42 }), "unknown", `with a wrong ${field}`);
+        assert.equal((await messageOf({ ...bodies().qry, [field]: undefined })).kind, "unknown", `without ${field}`);
+        assert.equal((await messageOf({ ...bodies().qry, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
       }
     });
 
     test("should read an rpy with a missing or wrong field as unknown", async () => {
       for (const field of ["t", "d", "dt", "r", "a"]) {
-        assert.equal(await kindOf({ ...bodies().rpy, [field]: undefined }), "unknown", `without ${field}`);
-        assert.equal(await kindOf({ ...bodies().rpy, [field]: 42 }), "unknown", `with a wrong ${field}`);
+        assert.equal((await messageOf({ ...bodies().rpy, [field]: undefined })).kind, "unknown", `without ${field}`);
+        assert.equal((await messageOf({ ...bodies().rpy, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
       }
     });
 
     test("should read an exn with a missing or wrong field as unknown", async () => {
       for (const field of ["t", "d", "i", "rp", "p", "dt", "r", "q", "a", "e"]) {
-        assert.equal(await kindOf({ ...bodies().exn, [field]: undefined }), "unknown", `without ${field}`);
-        assert.equal(await kindOf({ ...bodies().exn, [field]: 42 }), "unknown", `with a wrong ${field}`);
+        assert.equal((await messageOf({ ...bodies().exn, [field]: undefined })).kind, "unknown", `without ${field}`);
+        assert.equal((await messageOf({ ...bodies().exn, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
       }
     });
 
     test("should read a vcp with a missing or wrong field as unknown", async () => {
       for (const field of ["t", "d", "i", "ii", "s", "c", "bt", "b", "n"]) {
-        assert.equal(await kindOf({ ...bodies().vcp, [field]: undefined }), "unknown", `without ${field}`);
-        assert.equal(await kindOf({ ...bodies().vcp, [field]: 42 }), "unknown", `with a wrong ${field}`);
+        assert.equal((await messageOf({ ...bodies().vcp, [field]: undefined })).kind, "unknown", `without ${field}`);
+        assert.equal((await messageOf({ ...bodies().vcp, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
       }
     });
 
     test("should read an iss with a missing or wrong field as unknown", async () => {
       for (const field of ["t", "d", "i", "s", "ri", "dt"]) {
-        assert.equal(await kindOf({ ...bodies().iss, [field]: undefined }), "unknown", `without ${field}`);
-        assert.equal(await kindOf({ ...bodies().iss, [field]: 42 }), "unknown", `with a wrong ${field}`);
+        assert.equal((await messageOf({ ...bodies().iss, [field]: undefined })).kind, "unknown", `without ${field}`);
+        assert.equal((await messageOf({ ...bodies().iss, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
       }
     });
 
     test("should read an rev with a missing or wrong field as unknown", async () => {
       for (const field of ["t", "d", "i", "s", "ri", "p", "dt"]) {
-        assert.equal(await kindOf({ ...bodies().rev, [field]: undefined }), "unknown", `without ${field}`);
-        assert.equal(await kindOf({ ...bodies().rev, [field]: 42 }), "unknown", `with a wrong ${field}`);
+        assert.equal((await messageOf({ ...bodies().rev, [field]: undefined })).kind, "unknown", `without ${field}`);
+        assert.equal((await messageOf({ ...bodies().rev, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
       }
     });
 
     test("should read an acdc with a missing or wrong field as unknown", async () => {
       for (const field of ["d", "i", "ri", "s", "a", "r"]) {
-        assert.equal(await kindOf({ ...bodies().acdc, [field]: undefined }), "unknown", `without ${field}`);
-        assert.equal(await kindOf({ ...bodies().acdc, [field]: 42 }), "unknown", `with a wrong ${field}`);
+        assert.equal((await messageOf({ ...bodies().acdc, [field]: undefined })).kind, "unknown", `without ${field}`);
+        assert.equal((await messageOf({ ...bodies().acdc, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
       }
     });
 
     test("should read a list of the wrong kind as unknown", async () => {
       const { icp, ixn, exn } = bodies();
 
-      assert.equal(await kindOf({ ...icp, k: [1] }), "unknown");
-      assert.equal(await kindOf({ ...icp, a: ["x"] }), "unknown");
-      assert.equal(await kindOf({ ...icp, nt: [["1"]] }), "unknown");
-      assert.equal(await kindOf({ ...ixn, a: {} }), "unknown");
-      assert.equal(await kindOf({ ...exn, e: [] }), "unknown");
+      assert.equal((await messageOf({ ...icp, k: [1] })).kind, "unknown");
+      assert.equal((await messageOf({ ...icp, a: ["x"] })).kind, "unknown");
+      assert.equal((await messageOf({ ...icp, nt: [["1"]] })).kind, "unknown");
+      assert.equal((await messageOf({ ...ixn, a: {} })).kind, "unknown");
+      assert.equal((await messageOf({ ...exn, e: [] })).kind, "unknown");
     });
 
     test("should read a credential without its optional fields, and a compact one", async () => {
       const { u: _u, e: _e, ...bare } = bodies().acdc;
 
-      assert.equal(await kindOf(bare), "credential");
-      assert.equal(await kindOf({ ...bare, a: SAID, r: SAID }), "credential");
-      assert.equal(await kindOf({ ...bare, u: 42 }), "unknown");
-      assert.equal(await kindOf({ ...bare, e: 42 }), "unknown");
+      assert.equal((await messageOf(bare)).kind, "credential");
+      assert.equal((await messageOf({ ...bare, a: SAID, r: SAID })).kind, "credential");
+      assert.equal((await messageOf({ ...bare, u: 42 })).kind, "unknown");
+      assert.equal((await messageOf({ ...bare, e: 42 })).kind, "unknown");
     });
 
     test("should read other messages as unknown", async () => {
       const { icp, acdc } = bodies();
 
-      assert.equal(await kindOf({ ...icp, t: "xyz" }), "unknown");
-      assert.equal(await kindOf({ ...icp, t: "constructor" }), "unknown");
-      assert.equal(await kindOf({ ...icp, v: "ACDC10JSON000000_" }), "unknown");
-      assert.equal(await kindOf({ ...acdc, v: "KERI10JSON000000_" }), "unknown");
+      assert.equal((await messageOf({ ...icp, t: "xyz" })).kind, "unknown");
+      assert.equal((await messageOf({ ...icp, t: "constructor" })).kind, "unknown");
+      assert.equal((await messageOf({ ...icp, v: "ACDC10JSON000000_" })).kind, "unknown");
+      assert.equal((await messageOf({ ...acdc, v: "KERI10JSON000000_" })).kind, "unknown");
     });
 
     test("should not trust the type of an unknown message", async () => {
@@ -421,12 +430,11 @@ describe(basename(import.meta.url), () => {
 
     test("should read the groups of a message on every version of the tables", async () => {
       const v2 = text({ ...bodies().icp, v: "KERICAAJSONAAAA." });
-      const messages = await readAll(`${v2}-KAW${sig0}${icp}-AAB${sig1}`);
+      const [first, second] = await readAll(`${v2}-KAW${sig0}${icp}-AAB${sig1}`);
 
-      assert.deepEqual(
-        messages.map((message) => message.kind === "key-event" && message.signatures),
-        [[sig0], [sig1]],
-      );
+      assert.ok(first.kind === "key-event" && second.kind === "key-event");
+      assert.deepEqual(first.signatures, [sig0]);
+      assert.deepEqual(second.signatures, [sig1]);
     });
 
     test("should ignore genus codes, and groups that a kind has no use for", async () => {
@@ -448,24 +456,24 @@ describe(basename(import.meta.url), () => {
         ]),
       );
       const messages = await readAll(`-_AAABAA${icp}${quadruples}-_AAABAA${ixn}-AAB${sig0}`);
-      assert.deepEqual(kinds(messages), ["key-event", "key-event"]);
-      assert.deepEqual(
-        messages.map((message) => message.kind === "key-event" && message.signatures.length),
-        [0, 1],
-      );
+
+      assert.equal(messages.length, 2);
+      const [first, second] = messages;
+      assert.ok(first.kind === "key-event" && second.kind === "key-event");
+      assert.deepEqual(first.signatures, []);
+      assert.deepEqual(second.signatures, [sig0]);
     });
 
-    test("should read a receipt and a reply with their couples", async () => {
-      const couple = `-CAB${KEY}${SIGNATURE}`;
-      const [receipt] = await readAll(`${text(bodies().rct)}${couple}`);
+    test("should read a receipt with its couples", async () => {
+      const [receipt] = await readAll(`${text(bodies().rct)}-CAB${KEY}${SIGNATURE}`);
       assert.ok(receipt.kind === "receipt");
-      assert.deepEqual(
-        receipt.couples.map((c) => c.signature),
-        [SIGNATURE],
-      );
+      assert.deepEqual(receipt.couples, [{ publicKey: KEY, signature: SIGNATURE }]);
+    });
 
-      const [reply] = await readAll(`${text(bodies().rpy)}${couple}`);
-      assert.ok(reply.kind === "routed" && reply.couples.length === 1);
+    test("should read a reply with its couples", async () => {
+      const [reply] = await readAll(`${text(bodies().rpy)}-CAB${KEY}${SIGNATURE}`);
+      assert.ok(reply.kind === "routed");
+      assert.deepEqual(reply.couples, [{ publicKey: KEY, signature: SIGNATURE }]);
     });
 
     test("should keep the bytes of a body with spaces in it", async () => {

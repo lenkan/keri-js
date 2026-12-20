@@ -56,17 +56,28 @@ describe(basename(import.meta.url), () => {
     assert.equal(decodePrimitive(keys, `D${"A".repeat(43)}`).value.length, 32);
   });
 
-  test("should follow KERIpy on when a signature has an ondex", () => {
-    function pick(text: string) {
-      const { code, index, ondex } = decodePrimitive(indexedSignatures, text + "B".repeat(86));
-      return [code, index, ondex];
-    }
+  test("should read the ondex of a signature", () => {
+    const raw = "B".repeat(86);
+    const small = decodePrimitive(indexedSignatures, `AD${raw}`);
+    const large = decodePrimitive(indexedSignatures, `2AADAE${raw}`);
 
-    assert.deepEqual(pick("AD"), ["A", 3, 3]);
-    assert.deepEqual(pick("BD"), ["B", 3, undefined]);
-    assert.deepEqual(pick("2AADAE"), ["2A", 3, 4]);
-    assert.deepEqual(pick("2BBGAA"), ["2B", 70, undefined]);
-    assert.throws(() => pick("2BBGAB"), /Malformed value for code 2B/);
+    assert.partialDeepStrictEqual(small, { code: "A", index: 3, ondex: 3 });
+    assert.partialDeepStrictEqual(large, { code: "2A", index: 3, ondex: 4 });
+  });
+
+  test("should read no ondex of a signature for current keys only", () => {
+    const raw = "B".repeat(86);
+    const small = decodePrimitive(indexedSignatures, `BD${raw}`);
+    const large = decodePrimitive(indexedSignatures, `2BBGAA${raw}`);
+
+    assert.partialDeepStrictEqual(small, { code: "B", index: 3 });
+    assert.equal(small.ondex, undefined);
+    assert.partialDeepStrictEqual(large, { code: "2B", index: 70 });
+    assert.equal(large.ondex, undefined);
+  });
+
+  test("should throw on an ondex in a signature for current keys only", () => {
+    assert.throws(() => decodePrimitive(indexedSignatures, `2BBGAB${"B".repeat(86)}`), /Malformed value for code 2B/);
   });
 
   test("should throw on bits that would be lost", () => {

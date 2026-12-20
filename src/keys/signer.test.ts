@@ -35,38 +35,75 @@ describe(basename(import.meta.url), () => {
     const keys = Array.from({ length: 65 }, (_, index) => `key-${index}`);
     const value = new Uint8Array(64).fill(1);
 
-    function index(signature: string, publicKey: string) {
-      const [indexed] = indexSignatures([{ publicKey, signature }], keys);
-      return decodePrimitive(indexedSignatures, indexed);
-    }
-
     test("should use the index of the key", () => {
       const signature = encodePrimitive(signatures, { code: "0B", value });
-      assert.deepEqual(index(signature, "key-0"), { code: "A", value, index: 0, ondex: 0 });
-      assert.deepEqual(index(signature, "key-63"), { code: "A", value, index: 63, ondex: 63 });
+      const [first, last] = indexSignatures(
+        [
+          { publicKey: "key-0", signature },
+          { publicKey: "key-63", signature },
+        ],
+        keys,
+      );
+
+      assert.deepEqual(decodePrimitive(indexedSignatures, first), { code: "A", value, index: 0, ondex: 0 });
+      assert.deepEqual(decodePrimitive(indexedSignatures, last), { code: "A", value, index: 63, ondex: 63 });
     });
 
     test("should use a larger code for an index above 63", () => {
       const signature = encodePrimitive(signatures, { code: "0B", value });
-      assert.deepEqual(index(signature, "key-64"), { code: "2A", value, index: 64, ondex: 64 });
+      const [indexed] = indexSignatures([{ publicKey: "key-64", signature }], keys);
+
+      assert.deepEqual(decodePrimitive(indexedSignatures, indexed), { code: "2A", value, index: 64, ondex: 64 });
     });
 
-    test("should keep the algorithm of the signature", () => {
-      const secp256k1 = encodePrimitive(signatures, { code: "0C", value });
-      const secp256r1 = encodePrimitive(signatures, { code: "0I", value });
-      const ed448 = encodePrimitive(signatures, { code: "1AAE", value: new Uint8Array(114) });
+    test("should keep the algorithm of a secp256k1 signature", () => {
+      const signature = encodePrimitive(signatures, { code: "0C", value });
+      const [small, large] = indexSignatures(
+        [
+          { publicKey: "key-0", signature },
+          { publicKey: "key-64", signature },
+        ],
+        keys,
+      );
 
-      assert.equal(index(secp256k1, "key-0").code, "C");
-      assert.equal(index(secp256k1, "key-64").code, "2C");
-      assert.equal(index(secp256r1, "key-0").code, "E");
-      assert.equal(index(secp256r1, "key-64").code, "2E");
-      assert.equal(index(ed448, "key-0").code, "0B");
-      assert.equal(index(ed448, "key-64").code, "3B");
+      assert.equal(decodePrimitive(indexedSignatures, small).code, "C");
+      assert.equal(decodePrimitive(indexedSignatures, large).code, "2C");
+    });
+
+    test("should keep the algorithm of a secp256r1 signature", () => {
+      const signature = encodePrimitive(signatures, { code: "0I", value });
+      const [small, large] = indexSignatures(
+        [
+          { publicKey: "key-0", signature },
+          { publicKey: "key-64", signature },
+        ],
+        keys,
+      );
+
+      assert.equal(decodePrimitive(indexedSignatures, small).code, "E");
+      assert.equal(decodePrimitive(indexedSignatures, large).code, "2E");
+    });
+
+    test("should keep the algorithm of an ed448 signature", () => {
+      const signature = encodePrimitive(signatures, { code: "1AAE", value: new Uint8Array(114) });
+      const [small, large] = indexSignatures(
+        [
+          { publicKey: "key-0", signature },
+          { publicKey: "key-64", signature },
+        ],
+        keys,
+      );
+
+      assert.equal(decodePrimitive(indexedSignatures, small).code, "0B");
+      assert.equal(decodePrimitive(indexedSignatures, large).code, "3B");
     });
 
     test("should throw on a key that is not in the list", () => {
       const signature = encodePrimitive(signatures, { code: "0B", value });
-      assert.throws(() => index(signature, "other"), /Key other is not one of the signing keys/);
+      assert.throws(
+        () => indexSignatures([{ publicKey: "other", signature }], keys),
+        /Key other is not one of the signing keys/,
+      );
     });
   });
 
