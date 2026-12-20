@@ -164,7 +164,12 @@ describe(basename(import.meta.url), () => {
     const parsed = await messages("credential.cesr");
     const icp = parsed.find((message) => message.kind === "key-event" && message.body.t === "icp");
     assert.ok(icp);
-    const broken = { ...icp, kind: "unknown" as const, body: { ...icp.body, k: "nonsense" } };
+    const broken = {
+      kind: "unknown" as const,
+      body: { ...icp.body, k: "nonsense" },
+      raw: icp.raw,
+      problem: "Invalid value of field k",
+    };
 
     const index = new EventIndex([broken, ...parsed.filter((message) => message !== icp)]);
 
@@ -177,7 +182,7 @@ describe(basename(import.meta.url), () => {
 
   test("should leave other messages alone", () => {
     const index = new EventIndex([
-      { kind: "unknown", body: { v: "KERI10JSON000000_", t: "xyz", d: "E" }, raw: new Uint8Array() },
+      { kind: "unknown", body: { v: "KERI10JSON000000_", t: "xyz", d: "E" }, raw: new Uint8Array(), problem: "" },
     ]);
 
     assert.deepEqual(index.malformed, []);

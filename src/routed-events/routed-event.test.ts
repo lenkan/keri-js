@@ -25,6 +25,7 @@ describe(basename(import.meta.url), () => {
     });
 
     assert.partialDeepStrictEqual(event.body, { t: "exn" });
+    assert.ok("e" in event.body);
     assert.deepStrictEqual(event.body.e, {});
   });
 

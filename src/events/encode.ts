@@ -2,12 +2,21 @@ import { decodeUtf8, encodePrimitive, salts, VersionString } from "../cesr/main.
 import type { VerifyResult } from "../keys/main.ts";
 import { serialize } from "./message.ts";
 import { saidify } from "./said.ts";
+import type { MessageDefinition } from "./versions/field.ts";
+import { checkFields, definitionOf, saidLabels } from "./versions/resolve.ts";
 
 /** Placeholder occupying a SAID field while the digest over the event is computed. */
 export const DUMMY_SAID = "#".repeat(44);
 
-/** Placeholder `v` field; {@link encodeEvent} always replaces it with the real version string. */
-export const DUMMY_VERSION = VersionString.KERI_LEGACY;
+export type KeriVersion = 1 | 2;
+
+/** For the `v` of a new body. {@link encodeEvent} writes the size. */
+export const KERI_VERSION_STRINGS: Readonly<Record<KeriVersion, string>> = {
+  1: VersionString.KERI_LEGACY,
+  2: VersionString.KERI,
+};
+
+export const ACDC_VERSION_STRING: string = VersionString.ACDC_LEGACY;
 
 export function formatDate(date: Date): string {
   return date.toISOString().replace("Z", "000+00:00");
@@ -26,77 +35,53 @@ export function randomNonce(): string {
   return encodePrimitive(salts, { code: "0A", value: crypto.getRandomValues(new Uint8Array(16)) });
 }
 
-export interface EncodeEventArgs {
-  labels?: string[];
-  protocol?: string;
-  /**
-   * Version string to emit, verbatim. Defaults to the protocol's v1.
-   *
-   * Passed through rather than reduced to a version number so that re-encoding
-   * an existing body reproduces its exact `v` — minor version and serialization
-   * kind included, which a SAID is computed over.
-   */
-  version?: string;
+interface Versioned {
+  /** Its size does not have to be correct. */
+  readonly v: string;
+  readonly [label: string]: unknown;
 }
 
-export function encodeEvent<T extends Record<string, unknown>>(
-  input: T,
-  args: EncodeEventArgs = {},
-): T & { v: string } {
-  const labels = args.labels ?? ["d"];
-  // `v` is dropped rather than spread: it is computed here, and letting the
-  // input's placeholder through would silently override the requested version.
-  const { v: _placeholder, ...rest } = input;
-  const data: Record<string, unknown> = { ...rest };
-
-  for (const label of labels) {
-    if (!(label in data)) {
-      throw new Error(`Input missing label '${label}'`);
-    }
-
-    data[label] = DUMMY_SAID;
-  }
-
-  const sized: Record<string, unknown> = JSON.parse(
-    decodeUtf8(
-      serialize({
-        v: args.version ?? (args.protocol === "ACDC" ? VersionString.ACDC_LEGACY : VersionString.KERI_LEGACY),
-        ...data,
-      }),
-    ),
+function computeSaids(body: Versioned, definition: MessageDefinition): Record<string, unknown> {
+  const labels = saidLabels(body, definition);
+  const placeholders = Object.fromEntries(
+    labels.filter((label) => body[label] !== undefined).map((label) => [label, DUMMY_SAID]),
   );
-
-  return saidify(sized, labels) as T & { v: string };
-}
-
-export interface VerifyEventSaidArgs {
-  labels?: string[];
-  /** Names the event in the error message, e.g. the event type. */
-  subject?: string;
+  const sized = JSON.parse(decodeUtf8(serialize({ ...body, ...placeholders })));
+  return saidify(sized, labels);
 }
 
 /**
- * Inverse of {@link encodeEvent}: recompute the SAID labels over `body` and
- * compare them against the ones it carries.
- *
- * The body's own `v` is re-emitted verbatim. Substituting a canonical version
- * string here would change the bytes the digest is taken over, so any event on
- * a minor version or serialization kind other than the default would be
- * reported as tampered.
+ * Computes the SAIDs and the size of a body, whose version string says which fields it has. An
+ * identifier that is left empty becomes the SAID. Throws unless the result is well formed.
  */
-export function verifyEventSaid(body: Record<string, unknown>, args: VerifyEventSaidArgs = {}): VerifyResult {
-  const labels = args.labels ?? ["d"];
-  const recomputed = encodeEvent(body, { labels, version: body.v as string });
-  const subject = args.subject ? ` for ${args.subject}` : "";
+export function encodeEvent<B extends Versioned>(body: B): B {
+  const definition = definitionOf(body);
+  const encoded = computeSaids(body, definition);
+  checkFields(encoded, definition);
+  return encoded as B;
+}
 
-  for (const label of labels) {
-    if (recomputed[label] !== body[label]) {
-      return {
+/**
+ * Recomputes the SAIDs of a body and compares them with those it has.
+ *
+ * Uses its version string as it is, since the digest is over that too.
+ */
+export function verifyEventSaid(body: Versioned): VerifyResult {
+  let definition: MessageDefinition;
+  try {
+    definition = definitionOf(body);
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
+
+  const recomputed = computeSaids(body, definition);
+  const subject = typeof body.t === "string" ? ` for ${body.t}` : "";
+  const label = saidLabels(body, definition).find((label) => recomputed[label] !== body[label]);
+
+  return label === undefined
+    ? { ok: true }
+    : {
         ok: false,
         error: `SAID mismatch on '${label}'${subject}: expected ${String(recomputed[label])}, got ${String(body[label])}`,
       };
-    }
-  }
-
-  return { ok: true };
 }

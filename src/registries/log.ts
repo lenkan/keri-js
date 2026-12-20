@@ -39,23 +39,14 @@ export interface ResolveCredentialTelArgs {
   registry: string;
 }
 
-const SAID_LABELS: Record<string, string[]> = {
-  vcp: ["d", "i"],
-  iss: ["d"],
-  rev: ["d"],
-};
-
 export function isTelEventType(t: unknown): boolean {
   return t === "vcp" || t === "iss" || t === "rev";
 }
 
 export function verifyRegistryEventSaid(body: RegistryEventBody): VerifyResult {
-  const labels = SAID_LABELS[body.t];
-  if (!labels) {
-    return { ok: false, error: `Unsupported registry event type: ${body.t}` };
-  }
-
-  return verifyEventSaid(body, { labels, subject: body.t });
+  return isTelEventType(body.t)
+    ? verifyEventSaid(body)
+    : { ok: false, error: `Unsupported registry event type: ${body.t}` };
 }
 
 export function verifyRegistryEventAnchor(message: RegistryMessage, issuer: KeyEventLog): VerifyResult {

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
+import { SAID } from "../../test_utils/samples.ts";
 import { Credential, generateKeyPair, KeyEvent, KeyEventLog, Registry, RoutedEvent, sign } from "../main.ts";
 
 describe(basename(import.meta.url), () => {
@@ -68,7 +69,7 @@ describe(basename(import.meta.url), () => {
   test("should say that registry events and credentials are anchored", () => {
     const { key, log } = controller();
     const vcp = Registry.incept({ ii: log.state.identifier });
-    const acdc = Credential.create({ i: log.state.identifier, ri: vcp.body.i, s: "ESchema", a: {}, r: {} });
+    const acdc = Credential.create({ i: log.state.identifier, ri: vcp.body.i, s: SAID, a: {}, r: {} });
 
     // @ts-expect-error a registry event is not signed
     assert.throws(() => sign(vcp, { signers: [key] }), /registry message is not signed, it is anchored/);

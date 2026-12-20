@@ -1,7 +1,7 @@
 import {
-  DUMMY_VERSION,
   type ExchangeEventBody,
   encodeEvent,
+  KERI_VERSION_STRINGS,
   type KeriMessage,
   type QueryEventBody,
   type ReplyEventBody,
@@ -29,7 +29,7 @@ export interface ReplyEventArgs {
 
 export function query(args: QueryEventArgs): RoutedMessage<QueryEventBody> {
   const body = encodeEvent<QueryEventBody>({
-    v: DUMMY_VERSION,
+    v: KERI_VERSION_STRINGS[1],
     t: "qry",
     d: "",
     dt: timestamp(args.dt),
@@ -41,11 +41,40 @@ export function query(args: QueryEventArgs): RoutedMessage<QueryEventBody> {
   return routedMessage(body);
 }
 
+export function queryV2(sender: string, args: QueryEventArgs): RoutedMessage<QueryEventBody> {
+  const body = encodeEvent<QueryEventBody>({
+    v: KERI_VERSION_STRINGS[2],
+    t: "qry",
+    d: "",
+    i: sender,
+    dt: timestamp(args.dt),
+    r: args.r ?? "",
+    rr: args.rr ?? "",
+    q: args.q,
+  });
+
+  return routedMessage(body);
+}
+
 export function reply(args: ReplyEventArgs): RoutedMessage<ReplyEventBody> {
   const body = encodeEvent<ReplyEventBody>({
-    v: DUMMY_VERSION,
+    v: KERI_VERSION_STRINGS[1],
     t: "rpy",
     d: "",
+    dt: timestamp(args.dt),
+    r: args.r,
+    a: args.a,
+  });
+
+  return routedMessage(body);
+}
+
+export function replyV2(sender: string, args: ReplyEventArgs): RoutedMessage<ReplyEventBody> {
+  const body = encodeEvent<ReplyEventBody>({
+    v: KERI_VERSION_STRINGS[2],
+    t: "rpy",
+    d: "",
+    i: sender,
     dt: timestamp(args.dt),
     r: args.r,
     a: args.a,
@@ -65,6 +94,12 @@ export interface ExchangeEventArgs {
   embeds?: Record<string, KeriMessage>;
 }
 
+/** Version 2 has no field for embedded messages. It nests them in the attachments instead. */
+export interface ExchangeV2EventArgs extends Omit<ExchangeEventArgs, "embeds"> {
+  /** SAID of the `xip` that started the exchange */
+  exchange?: string;
+}
+
 export interface ExchangeEmbedding {
   d: string;
   [key: string]: string | Record<string, unknown>;
@@ -82,7 +117,7 @@ export function exchange(args: ExchangeEventArgs): RoutedMessage<ExchangeEventBo
   }
 
   const body = encodeEvent<ExchangeEventBody>({
-    v: DUMMY_VERSION,
+    v: KERI_VERSION_STRINGS[1],
     t: "exn",
     d: "",
     i: args.sender,
@@ -96,4 +131,22 @@ export function exchange(args: ExchangeEventArgs): RoutedMessage<ExchangeEventBo
   });
 
   return routedMessage(body, embeds);
+}
+
+export function exchangeV2(args: ExchangeV2EventArgs): RoutedMessage<ExchangeEventBody> {
+  const body = encodeEvent<ExchangeEventBody>({
+    v: KERI_VERSION_STRINGS[2],
+    t: "exn",
+    d: "",
+    i: args.sender,
+    ri: args.recipient ?? "",
+    x: args.exchange ?? "",
+    p: args.p ?? "",
+    dt: timestamp(args.timestamp),
+    r: args.route,
+    q: args.query ?? {},
+    a: args.anchor ?? {},
+  });
+
+  return routedMessage(body);
 }

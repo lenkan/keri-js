@@ -5,6 +5,7 @@ import { readFixture } from "../../test_utils/fixture.ts";
 import {
   AID,
   bodies,
+  bodiesV2,
   indexedSig,
   KEY,
   messageOf,
@@ -27,64 +28,51 @@ async function messageWith(
   return { ...(await messageOf(body)), ...attachments } as KeriMessage;
 }
 
-/** One message of every kind that has attachments, with every field, on a version of the tables */
+/** One message of every kind that has attachments, with every field. Version 2 has no registries, credentials or embeds. */
 async function messages(version: "v1" | "v2") {
-  const keri = version === "v1" ? "KERI10JSON000000_" : "KERICAAJSONAAAA.";
-  const acdc = version === "v1" ? "ACDC10JSON000000_" : "ACDCCAAJSONAAAA.";
-  const all = bodies();
+  const all = version === "v1" ? bodies() : bodiesV2();
+  const v1 = bodies();
 
-  const embedded = {
-    ixn: await messageWith(
-      { ...all.ixn, v: keri },
-      {
-        signatures: [indexedSig(0)],
-        witnessSignatures: [indexedSig(1)],
-        sourceSeals: [couple],
-        firstSeen: seen,
-      },
-    ),
-    vcp: await messageWith({ ...all.vcp, v: keri }, { sourceSeals: [couple] }),
-    acdc: await messageWith({ ...all.acdc, v: acdc }, { sourceSeals: [triple] }),
+  const embedded: Record<string, KeriMessage> = {
+    ixn: await messageWith(v1.ixn, {
+      signatures: [indexedSig(0)],
+      witnessSignatures: [indexedSig(1)],
+      sourceSeals: [couple],
+      firstSeen: seen,
+    }),
+    vcp: await messageWith(v1.vcp, { sourceSeals: [couple] }),
+    acdc: await messageWith(v1.acdc, { sourceSeals: [triple] }),
   };
   const embeds = Object.fromEntries(
     Object.entries(embedded).map(([label, message]) => [label, JSON.parse(decodeUtf8(message.raw))]),
   );
 
   return {
-    keyEvent: await messageWith(
-      { ...all.icp, v: keri },
-      {
-        signatures: [indexedSig(0), indexedSig(1)],
-        witnessSignatures: [indexedSig(0, "C")],
-        sourceSeals: [triple, couple],
-        firstSeen: seen,
-      },
-    ),
-    receipt: await messageWith(
-      { ...all.rct, v: keri },
-      { witnessSignatures: [indexedSig(1)], couples: [{ publicKey: KEY, signature: SIGNATURE }] },
-    ),
-    registry: await messageWith({ ...all.vcp, v: keri }, { sourceSeals: [couple] }),
-    credential: await messageWith({ ...all.acdc, v: acdc }, { sourceSeals: [triple] }),
-    reply: await messageWith(
-      { ...all.rpy, v: keri },
-      {
-        endorsements: [{ i: AID, signatures: [indexedSig(0)] }],
-        couples: [{ publicKey: KEY, signature: SIGNATURE }],
-        embeds: {},
-      },
-    ),
-    exchange: await messageWith(
-      { ...all.exn, v: keri, e: embeds },
-      {
-        endorsements: [
-          { i: AID, establishment: { s: "0", d: SAID }, signatures: [indexedSig(0), indexedSig(2)] },
-          { i: KEY, signatures: [indexedSig(1)] },
-        ],
-        couples: [],
-        embeds: embedded,
-      },
-    ),
+    keyEvent: await messageWith(all.icp, {
+      signatures: [indexedSig(0), indexedSig(1)],
+      witnessSignatures: [indexedSig(0, "C")],
+      sourceSeals: [triple, couple],
+      firstSeen: seen,
+    }),
+    receipt: await messageWith(all.rct, {
+      witnessSignatures: [indexedSig(1)],
+      couples: [{ publicKey: KEY, signature: SIGNATURE }],
+    }),
+    registry: embedded.vcp,
+    credential: embedded.acdc,
+    reply: await messageWith(all.rpy, {
+      endorsements: [{ i: AID, signatures: [indexedSig(0)] }],
+      couples: [{ publicKey: KEY, signature: SIGNATURE }],
+      embeds: {},
+    }),
+    exchange: await messageWith(version === "v1" ? { ...v1.exn, e: embeds } : all.exn, {
+      endorsements: [
+        { i: AID, establishment: { s: "0", d: SAID }, signatures: [indexedSig(0), indexedSig(2)] },
+        { i: KEY, signatures: [indexedSig(1)] },
+      ],
+      couples: [],
+      embeds: version === "v1" ? embedded : {},
+    }),
   };
 }
 
@@ -183,16 +171,6 @@ describe(basename(import.meta.url), () => {
     test("should read back a receipt", async () => {
       const { receipt } = await messages("v2");
       assert.deepEqual(await readAll(encode([receipt])), [receipt]);
-    });
-
-    test("should read back a registry event", async () => {
-      const { registry } = await messages("v2");
-      assert.deepEqual(await readAll(encode([registry])), [registry]);
-    });
-
-    test("should read back a credential", async () => {
-      const { credential } = await messages("v2");
-      assert.deepEqual(await readAll(encode([credential])), [credential]);
     });
 
     test("should read back a reply", async () => {

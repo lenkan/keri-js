@@ -260,8 +260,8 @@ export class KeyEventLog {
   }
 }
 
-function verifySaid(body: KeyEventBody, labels: string[]): void {
-  const said = verifyEventSaid(body, { labels, subject: body.t });
+function verifySaid(body: KeyEventBody): void {
+  const said = verifyEventSaid(body);
   if (!said.ok) {
     throw new Error(said.error);
   }
@@ -273,12 +273,12 @@ function verifyInception(body: InceptEventBody | DipEventBody): void {
     throw new Error(`Inception event must have sequence number 0, got ${body.s}`);
   }
 
+  // Covers `i` too, unless it is a key.
+  verifySaid(body);
+
   if (body.t === "dip" || !Object.hasOwn(keys.codes, decodePrimitive(prefixes, body.i).code)) {
-    verifySaid(body, ["d", "i"]);
     return;
   }
-
-  verifySaid(body, ["d"]);
 
   if (body.k.length !== 1 || body.k[0] !== body.i) {
     throw new Error(`Identifier ${body.i} is a key, so it must be the only signing key`);
@@ -290,7 +290,7 @@ function verifyInception(body: InceptEventBody | DipEventBody): void {
 }
 
 function verifyContinuation(body: InteractEventBody | RotateEventBody | DrtEventBody, state: KeyState): void {
-  verifySaid(body, ["d"]);
+  verifySaid(body);
 
   if (body.i !== state.identifier) {
     throw new Error(`Event belongs to ${body.i}, not ${state.identifier}`);

@@ -31,7 +31,7 @@ function verifyEndorsement(message: RoutedMessage, state: KeyState, endorsement:
  */
 export function verify(message: RoutedMessage, state: KeyState): ExchangeVerification {
   const body = bodyOf(message);
-  const said = verifyEventSaid(body, { subject: body.t });
+  const said = verifyEventSaid(body);
   if (!said.ok) {
     return { ok: false, kind: "said-mismatch", error: said.error };
   }

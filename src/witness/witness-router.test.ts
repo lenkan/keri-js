@@ -36,7 +36,7 @@ class TestContext {
   constructor() {
     this.icp = KeyEvent.incept({
       signingKeys: [pubKey0],
-      nextKeyDigests: [pubKey1],
+      nextKeyDigests: [nextDigest],
       backers: [this.witness.aid],
     });
     this.sigs = [signRaw(this.icp.raw, privateKey0, 0)];
@@ -57,7 +57,7 @@ class TestContext {
 }
 
 const { privateKey: privateKey0, publicKey: pubKey0 } = generateKeyPair();
-const { publicKey: pubKey1 } = generateKeyPair();
+const { publicKeyDigest: nextDigest } = generateKeyPair();
 
 describe(basename(import.meta.url), () => {
   describe("oobi request", () => {
@@ -141,7 +141,7 @@ describe(basename(import.meta.url), () => {
 
       const icpWithWitnesses = KeyEvent.incept({
         signingKeys: [pubKey0],
-        nextKeyDigests: [pubKey1],
+        nextKeyDigests: [nextDigest],
         backers: [context1.witness.aid, context2.witness.aid],
         backerThreshold: 1,
       });

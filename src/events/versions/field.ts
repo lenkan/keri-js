@@ -67,6 +67,8 @@ function isPrimitive(table: CodeTable): (value: unknown) => value is string {
   };
 }
 
+export const isDigest = isPrimitive(digests);
+
 function isListOf<T>(is: (value: unknown) => value is T): (value: unknown) => value is T[] {
   return (value): value is T[] => Array.isArray(value) && value.every(is);
 }
@@ -113,7 +115,6 @@ function map(name: string): Field<FieldMap> {
 
 /** A block, or only its SAID when it is not disclosed */
 export function section<T extends object>(name: string): Field<string | T> {
-  const isDigest = isPrimitive(digests);
   return { name, is: (value): value is string | T => isDigest(value) || isFieldMap(value) };
 }
 

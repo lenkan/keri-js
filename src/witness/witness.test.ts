@@ -34,7 +34,7 @@ function makeController(wits: string[] = []) {
   const next = generateKeyPair();
   const icp = KeyEvent.incept({
     signingKeys: [key.publicKey],
-    nextKeyDigests: [next.publicKey],
+    nextKeyDigests: [next.publicKeyDigest],
     backers: wits,
   });
   const message = { ...icp, signatures: [signRaw(icp.raw, key.privateKey, 0)] };

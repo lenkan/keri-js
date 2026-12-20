@@ -85,7 +85,8 @@ export function verifyIndex(index: EventIndex): VerifyReport {
   const credentials = verifyCredentials(index, context);
 
   const problems: string[] = index.malformed.map(
-    ({ body }) => `Malformed ${typeof body.t === "string" ? body.t : "ACDC"} message ${String(body.d)}`,
+    ({ body, problem }) =>
+      `Malformed ${typeof body.t === "string" ? body.t : "ACDC"} message ${String(body.d)}: ${problem}`,
   );
 
   for (const identifier of identifiers) {

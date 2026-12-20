@@ -1,7 +1,7 @@
 import {
-  DUMMY_VERSION,
   encodeEvent,
   type IssueEventBody,
+  KERI_VERSION_STRINGS,
   type RegistryMessage,
   type RevokeEventBody,
   registryMessage,
@@ -42,36 +42,30 @@ export interface RevokeEventArgs {
 }
 
 export function issue(args: IssueEventArgs): RegistryMessage<IssueEventBody> {
-  const body = encodeEvent<IssueEventBody>(
-    {
-      v: DUMMY_VERSION,
-      t: "iss",
-      d: "",
-      i: args.i,
-      s: "0",
-      ri: args.ri,
-      dt: timestamp(args.dt),
-    },
-    { labels: ["d"] },
-  );
+  const body = encodeEvent<IssueEventBody>({
+    v: KERI_VERSION_STRINGS[1],
+    t: "iss",
+    d: "",
+    i: args.i,
+    s: "0",
+    ri: args.ri,
+    dt: timestamp(args.dt),
+  });
 
   return registryMessage(body);
 }
 
 export function revoke(args: RevokeEventArgs): RegistryMessage<RevokeEventBody> {
-  const body = encodeEvent<RevokeEventBody>(
-    {
-      v: DUMMY_VERSION,
-      t: "rev",
-      d: "",
-      i: args.i,
-      s: "1",
-      ri: args.ri,
-      p: args.p,
-      dt: timestamp(args.dt),
-    },
-    { labels: ["d"] },
-  );
+  const body = encodeEvent<RevokeEventBody>({
+    v: KERI_VERSION_STRINGS[1],
+    t: "rev",
+    d: "",
+    i: args.i,
+    s: "1",
+    ri: args.ri,
+    p: args.p,
+    dt: timestamp(args.dt),
+  });
 
   return registryMessage(body);
 }

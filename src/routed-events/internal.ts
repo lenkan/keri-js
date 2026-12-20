@@ -5,3 +5,4 @@
 
 export { type EndorseOptions, endorse } from "./endorse.ts";
 export * from "./main.ts";
+export { type ExchangeV2EventArgs, exchangeV2, queryV2, replyV2 } from "./routed-event.ts";

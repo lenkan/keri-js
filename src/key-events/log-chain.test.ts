@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { signWith } from "../../test_utils/signing.ts";
-import { encodeEvent, type KeyEventBody, type KeyEventMessage, keyEventMessage } from "../events/main.ts";
+import { decodeUtf8 } from "../cesr/main.ts";
+import { DUMMY_SAID, type KeyEventBody, type KeyEventMessage, keyEventMessage, saidify } from "../events/main.ts";
 import { generateKeyPair, type KeyPair } from "../keys/main.ts";
 import { delegatedIncept, delegatedRotate, incept, interact, type KeyState, rotate } from "./key-event.ts";
 import { KeyEventLog } from "./log.ts";
@@ -14,7 +15,12 @@ function sign(event: KeyEventMessage, ...keys: KeyPair[]): KeyEventMessage {
 /** Changes fields of an event, with a correct SAID unless it is one of the changes. */
 function alter(event: KeyEventMessage, changes: Record<string, unknown>): KeyEventMessage {
   const body = { ...event.body, ...changes } as KeyEventBody;
-  return keyEventMessage("d" in changes ? body : encodeEvent(body, { labels: ["d"] }));
+  if ("d" in changes) {
+    return keyEventMessage(body);
+  }
+  // Not `encodeEvent`, which would correct an identifier that is changed to another digest.
+  const { raw } = keyEventMessage({ ...body, d: DUMMY_SAID });
+  return keyEventMessage(saidify(JSON.parse(decodeUtf8(raw)), ["d"]));
 }
 
 function makeInception(key: KeyPair, next = generateKeyPair()) {
@@ -78,7 +84,7 @@ describe(basename(import.meta.url), () => {
         nextKeyDigests: [generateKeyPair().publicKeyDigest],
         delegator: icp.body.i,
       });
-      assert.throws(() => append(alter(dip, { i: key.publicKey })), /SAID mismatch/);
+      assert.throws(() => append(alter(dip, { i: key.publicKey })), /Invalid value of field i, the identifier/);
     });
 
     test("should reject a forged identifier in a partially signed log", () => {
