@@ -45,16 +45,16 @@ function parsePositiveInteger(value: string, errorMessage: string, radix: 10 | 1
   return parsed;
 }
 
-function parseFraction(fraction: string): [number, number] {
-  const parts = fraction.split("/", 2);
+/** A weight from 0 to 1: "1/2", or the whole "0" and "1" */
+function parseWeight(weight: string): [number, number] {
+  const match = /^(\d+)(?:\/(\d+))?$/.exec(weight);
+  const numerator = Number(match?.[1]);
+  const denominator = Number(match?.[2] ?? 1);
 
-  if (parts.length !== 2) {
-    throw new Error(`Invalid threshold: ${fraction}`);
+  if (!match || denominator === 0 || numerator > denominator) {
+    throw new Error(`Invalid threshold: ${weight}`);
   }
-
-  const numerator = parsePositiveInteger(parts[0], `Invalid threshold: ${fraction}`);
-  const denominator = parsePositiveInteger(parts[1], `Invalid threshold: ${fraction}`);
-  return [numerator, denominator] as const;
+  return [numerator, denominator];
 }
 
 export function parseThreshold(threshold: Threshold, numKeys: number): WeightedThreshold {
@@ -72,11 +72,19 @@ export function parseThreshold(threshold: Threshold, numKeys: number): WeightedT
     };
   }
 
-  const values = threshold.map((t) => parseFraction(t));
+  if (threshold.length !== numKeys) {
+    throw new Error(`Invalid threshold: ${threshold.length} weights for ${numKeys} parties`);
+  }
+
+  const values = threshold.map((t) => parseWeight(t));
 
   const denominators = values.map(([, denom]) => denom);
   const required = findLeastCommonDenominator(denominators);
   const weights = values.map(([num, denom]) => (num * required) / denom);
+
+  if (weights.reduce((sum, weight) => sum + weight, 0) < required) {
+    throw new Error(`Invalid threshold: the weights ${threshold.join(", ")} cannot be met`);
+  }
 
   return { weights, required };
 }

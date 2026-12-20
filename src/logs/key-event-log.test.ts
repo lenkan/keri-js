@@ -3,7 +3,7 @@ import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { decodePrimitive, encodePrimitive, indexedSignatures, signatures } from "../cesr/main.ts";
 import { keyEventMessage } from "../events/main.ts";
-import { createInteraction } from "../key-events/main.ts";
+import { createInteraction, createRotation } from "../key-events/main.ts";
 import { generateKeyPair, indexSignatures } from "../keys/main.ts";
 import { createReceipt, incept, type KeyEventLog, type PendingEvent, propose } from "./main.ts";
 
@@ -91,6 +91,58 @@ describe(basename(import.meta.url), () => {
 
       assert.equal(inception.complete, false);
       assert.deepEqual(inception.missing, { signatures: [first.publicKey], receipts: [], anchor: null });
+    });
+
+    test("should throw on a threshold greater than the number of keys", () => {
+      assert.throws(
+        () => incept({ keys: [first.publicKey], threshold: 2, next: [second.publicKeyDigest] }),
+        /Invalid signing threshold/,
+      );
+    });
+
+    test("should throw on weights that cannot be met", () => {
+      assert.throws(
+        () => incept({ keys: [first.publicKey, second.publicKey], threshold: ["1/4", "1/4"], next: [] }),
+        /Invalid signing threshold/,
+      );
+    });
+
+    test("should throw on a next threshold greater than the number of next keys", () => {
+      assert.throws(
+        () => incept({ keys: [first.publicKey], next: [second.publicKeyDigest], nextThreshold: 2 }),
+        /Invalid next threshold/,
+      );
+    });
+
+    test("should take whole weights", () => {
+      const inception = incept({ keys: [first.publicKey, second.publicKey], threshold: ["1", "0"], next: [] });
+
+      assert.deepEqual(inception.addSignature(first.sign(inception.raw)).missing.signatures, []);
+    });
+
+    test("should throw on a key that is listed twice", () => {
+      assert.throws(() => incept({ keys: [first.publicKey, first.publicKey], threshold: 2, next: [] }), /listed twice/);
+    });
+
+    test("should throw on a witness that is listed twice", () => {
+      assert.throws(
+        () => incept({ keys: [first.publicKey], next: [], witnesses: [w1.publicKey, w1.publicKey] }),
+        /listed twice/,
+      );
+    });
+
+    test("should throw on a witness threshold greater than the number of witnesses", () => {
+      assert.throws(
+        () => incept({ keys: [first.publicKey], next: [], witnesses: [w1.publicKey], witnessThreshold: 2 }),
+        /Invalid witness threshold/,
+      );
+    });
+
+    test("should throw on a witness threshold of zero with witnesses", () => {
+      assert.throws(
+        () => incept({ keys: [first.publicKey], next: [], witnesses: [w1.publicKey], witnessThreshold: 0 }),
+        /Invalid witness threshold/,
+      );
     });
 
     test("should write a count in words, and in hex in the body", () => {
@@ -281,6 +333,39 @@ describe(basename(import.meta.url), () => {
       const signatures = indexSignatures([b.sign(rotation.raw), a.sign(rotation.raw)], [b.publicKey, a.publicKey]);
 
       assert.throws(() => propose({ ...rotation.message, signatures }, alice), /prior next key/);
+    });
+
+    test("should throw on a rotation that removes someone who is not a witness", () => {
+      const alice = signedInception().commit();
+      const prior = { identifier: alice.identifier, sequence: 0, digest: alice.state.digest, backers: [] };
+      const rotation = createRotation(1, prior, {
+        signingKeys: [second.publicKey],
+        nextKeyDigests: [],
+        removeBackers: [w1.publicKey],
+      });
+
+      assert.throws(() => propose(rotation, alice), /not a witness/);
+    });
+
+    test("should throw on a rotation that adds a witness it has already", () => {
+      const inception = witnessedInception();
+      const alice = inception
+        .addReceipt(createReceipt(inception, w1.sign(inception.raw)), createReceipt(inception, w2.sign(inception.raw)))
+        .commit();
+      const prior = {
+        identifier: alice.identifier,
+        sequence: 0,
+        digest: alice.state.digest,
+        backers: alice.state.witnesses,
+      };
+      const rotation = createRotation(1, prior, {
+        signingKeys: [second.publicKey],
+        nextKeyDigests: [],
+        addBackers: [w1.publicKey],
+        backerThreshold: 2,
+      });
+
+      assert.throws(() => propose(rotation, alice), /is a witness already/);
     });
 
     test("should throw on an interaction without the log it follows", () => {

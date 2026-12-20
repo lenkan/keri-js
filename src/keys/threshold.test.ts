@@ -36,8 +36,12 @@ describe(basename(import.meta.url), () => {
 
   describe("fractional threshold", () => {
     test("should scale weights to a common required", () => {
-      assert.deepEqual(parseThreshold(["1/2", "1/3"], 2), { weights: [3, 2], required: 6 });
-      assert.deepEqual(parseThreshold(["1/2", "1/4"], 2), { weights: [2, 1], required: 4 });
+      assert.deepEqual(parseThreshold(["1/2", "1/2", "1/3"], 3), { weights: [3, 3, 2], required: 6 });
+      assert.deepEqual(parseThreshold(["1/2", "1/4", "1/4"], 3), { weights: [2, 1, 1], required: 4 });
+    });
+
+    test("should take the whole weights 0 and 1", () => {
+      assert.deepEqual(parseThreshold(["1", "0"], 2), { weights: [1, 0], required: 1 });
     });
 
     test("should throw on malformed fraction", () => {
@@ -45,9 +49,20 @@ describe(basename(import.meta.url), () => {
       assert.throws(() => parseThreshold(["/2"], 1), { message: "Invalid threshold: /2" });
     });
 
-    test("should throw on non-positive fraction parts", () => {
-      assert.throws(() => parseThreshold(["0/2"], 1), { message: "Invalid threshold: 0/2" });
+    test("should throw on a zero denominator", () => {
       assert.throws(() => parseThreshold(["1/0"], 1), { message: "Invalid threshold: 1/0" });
+    });
+
+    test("should throw on a weight above one", () => {
+      assert.throws(() => parseThreshold(["3/2"], 1), { message: "Invalid threshold: 3/2" });
+    });
+
+    test("should throw on weights that cannot be met", () => {
+      assert.throws(() => parseThreshold(["1/2", "1/3"], 2), /cannot be met/);
+    });
+
+    test("should throw when there is not one weight for each party", () => {
+      assert.throws(() => parseThreshold(["1"], 2), { message: "Invalid threshold: 1 weights for 2 parties" });
     });
   });
 });

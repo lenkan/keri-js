@@ -3,6 +3,7 @@ import { basename } from "node:path";
 import { describe, mock, test } from "node:test";
 import { signRaw } from "../../test_utils/signing.ts";
 import { keyEventMessage } from "../events/main.ts";
+import { createInception } from "../key-events/main.ts";
 import { verifySignature } from "../keys/main.ts";
 import {
   createReceipt,
@@ -250,6 +251,20 @@ describe(basename(import.meta.url), () => {
       const forged = { ...unsigned, signatures: [signRaw(unsigned.raw, stranger.signer.privateKey, 0)] };
 
       await assert.rejects(() => witness.receipt(forged), WitnessError);
+    });
+
+    test("should reject an event whose threshold cannot be met", async () => {
+      const witness = makeWitness();
+      const key = generateKeyPair();
+      const unmeetable = createInception(1, {
+        signingKeys: [key.publicKey],
+        signingThreshold: "2",
+        nextKeyDigests: [],
+        backers: [witness.aid],
+      });
+      const msg = { ...unmeetable, signatures: [signRaw(unmeetable.raw, key.privateKey, 0)] };
+
+      await assert.rejects(() => witness.receipt(msg), WitnessError);
     });
 
     test("should reject when icp controller signature is invalid", async () => {

@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import { readFixture } from "../../test_utils/fixture.ts";
 import { decodePrimitive, encodePrimitive, indexedSignatures } from "../cesr/main.ts";
 import { encode, type KeyEventMessage, parse } from "../events/main.ts";
+import { createInception } from "../key-events/main.ts";
 import { generateKeyPair } from "../keys/main.ts";
 import {
   createCredential,
@@ -163,6 +164,20 @@ describe(basename(import.meta.url), () => {
 
       assert.match(result.problems[0], /Invalid signature/);
       assert.equal(result.logs.size, 0);
+    });
+
+    test("should report an event whose threshold cannot be met, and give the other logs", async () => {
+      const log = createLog();
+      const unmeetable = createInception(1, {
+        signingKeys: [second.publicKey],
+        signingThreshold: "2",
+        nextKeyDigests: [],
+      });
+
+      const result = await verify([encode([unmeetable, ...log.messages])]);
+
+      assert.match(result.problems[0], /Invalid signing threshold/);
+      assert.equal(result.logs.get(log.identifier)?.state.sequence, 0);
     });
 
     test("should give an event that lacks a receipt as pending, and the log before it", async () => {

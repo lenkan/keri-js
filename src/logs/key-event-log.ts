@@ -473,6 +473,10 @@ function follow(entries: Entries, message: KeyEventMessage): Entries {
   const prior = entries.at(-1);
   let state: KeyState;
 
+  if (body.t !== "ixn") {
+    verifyEstablishment(body, prior?.state.witnesses ?? []);
+  }
+
   if (body.t === "icp" || body.t === "dip") {
     if (prior) {
       throw new Error(`${prior.state.identifier} is incepted already`);
@@ -550,6 +554,59 @@ function verifyContinuation(body: KeyEventBody, prior: Entry): void {
     if (unsigned(state.next, state.nextThreshold, revealed).length > 0) {
       throw new Error(`The keys of ${body.d} cannot meet the prior next threshold`);
     }
+  }
+}
+
+/** What KERIpy checks of the keys, thresholds and witnesses of an establishment event */
+function verifyEstablishment(body: Exclude<KeyEventBody, { t: "ixn" }>, priorWitnesses: string[]): void {
+  verifyUnique(body.k, "Key");
+  verifyUnique(body.n, "Next key digest");
+  verifyThreshold(body.kt, body.k.length, "signing");
+  if (body.n.length > 0 || (body.nt !== "0" && body.nt.length > 0)) {
+    verifyThreshold(body.nt, body.n.length, "next");
+  }
+
+  let witnesses = priorWitnesses;
+  if (body.t === "icp" || body.t === "dip") {
+    verifyUnique(body.b, "Witness");
+    witnesses = body.b;
+  } else {
+    verifyUnique(body.br, "Removed witness");
+    verifyUnique(body.ba, "Added witness");
+    for (const witness of body.br) {
+      if (!priorWitnesses.includes(witness)) {
+        throw new Error(`${witness} is removed, and it is not a witness`);
+      }
+    }
+    for (const witness of body.ba) {
+      if (priorWitnesses.includes(witness)) {
+        throw new Error(`${witness} is added, and it is a witness already`);
+      }
+    }
+  }
+
+  const count = witnesses.filter((witness) => !("br" in body && body.br.includes(witness))).length;
+  const total = count + ("ba" in body ? body.ba.length : 0);
+  const bt = Number.parseInt(body.bt, 16);
+  if (total === 0 ? bt !== 0 : bt < 1 || bt > total) {
+    throw new Error(`Invalid witness threshold ${body.bt} for ${total} witnesses`);
+  }
+}
+
+function verifyUnique(values: string[], role: string): void {
+  const twice = values.find((value, index) => values.indexOf(value) !== index);
+  if (twice !== undefined) {
+    throw new Error(`${role} ${twice} is listed twice`);
+  }
+}
+
+function verifyThreshold(value: string | string[], count: number, role: string): void {
+  try {
+    parseThreshold(value, count);
+  } catch (error) {
+    throw new Error(
+      `Invalid ${role} threshold ${JSON.stringify(value)} for ${count} keys: ${(error as Error).message}`,
+    );
   }
 }
 
@@ -701,8 +758,7 @@ function isComplete(entry: Entry): boolean {
 
 function missingOf(entry: Entry): PendingEvent["missing"] {
   const { state, message, priorNext } = entry;
-  // A threshold of zero is valid, and the parser rejects it, since it is not valid for keys.
-  const witnessed = state.witnesses.length === 0 || state.witnessThreshold === 0;
+  const witnessed = state.witnesses.length === 0;
   const signed = message.signatures.map((signature) => decodePrimitive(indexedSignatures, signature));
   const indices = signed.map(({ index }) => index);
   const met =

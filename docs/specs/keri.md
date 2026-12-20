@@ -100,6 +100,13 @@ For self-addressing AIDs `i == d`. Both are computed by replacing them with same
 
 `incept` makes `i` a SAID for a transferable key, and uses the key itself as `i` for a single non-transferable one. A verifier also accepts a transferable key as `i`, as long as it is the only signing key.
 
+Every establishment event is checked as KERIpy checks it, before it is accepted, so an event that can never be complete is a problem and not a pending event:
+
+- `kt` is a count from 1 to `len(k)`, or one weight per key whose sum is at least 1. A weight is a fraction from 0 to 1, or the whole `"0"` or `"1"`.
+- `nt` is the same over `n`, or `"0"` when `n` is empty.
+- No key in `k`, digest in `n` or witness in `b` is listed twice. In a rotation, `br` are all witnesses, and `ba` are not yet.
+- `bt` is from 1 to the number of witnesses after the event, or `"0"` when there are none.
+
 ### Rotation (`rot`)
 
 Field order: `[v, t, d, i, s, p, kt, k, nt, n, bt, br, ba, a]`, with `c` before `a` in v2.
