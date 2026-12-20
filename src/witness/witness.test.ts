@@ -188,6 +188,51 @@ describe(basename(import.meta.url), () => {
       await assert.rejects(() => witness.receipt(second), /Expected sequence number 2, got 1/);
     });
 
+    test("should receipt only one of two events at the same sequence number when two workers get them at once", async () => {
+      const store = new MemoryStore();
+      const witness = makeWitness(store);
+      const otherWorker = makeWitness(store);
+      const { aid, message, state, signer } = makeController([witness.aid]);
+      const first = sign(KeyEvent.interact(state, { data: [{ first: true }] }), { signers: [signer], state });
+      const second = sign(KeyEvent.interact(state, { data: [{ first: false }] }), { signers: [signer], state });
+      await witness.receipt(message);
+
+      const results = await Promise.allSettled([witness.receipt(first), otherWorker.receipt(second)]);
+
+      const receipts = results.filter((result) => result.status === "fulfilled").map((result) => result.value);
+      const failures = results.filter((result) => result.status === "rejected").map((result) => result.reason);
+      assert.strictEqual(receipts.length, 1);
+      assert.strictEqual(failures.length, 1);
+      assert.ok(failures[0] instanceof WitnessError);
+      assert.deepStrictEqual(await new WitnessStorage(store).digestsAt(aid, "1"), [receipts[0].body.d]);
+    });
+
+    test("should receipt the same event for two workers that get it at once", async () => {
+      const store = new MemoryStore();
+      const witness = makeWitness(store);
+      const otherWorker = makeWitness(store);
+      const { message } = makeController([witness.aid]);
+
+      const [first, second] = await Promise.all([witness.receipt(message), otherWorker.receipt(message)]);
+
+      assert.deepStrictEqual(first, second);
+    });
+
+    test("should receipt an event again when the first attempt failed to store it", async () => {
+      const store = new MemoryStore();
+      const witness = makeWitness(store);
+      const { aid, message } = makeController([witness.aid]);
+
+      const put = mock.method(store, "put", async () => {
+        throw new Error("Out of space");
+      });
+      await assert.rejects(() => witness.receipt(message), /Out of space/);
+      put.mock.restore();
+
+      await witness.receipt(message);
+      assert.strictEqual((await Array.fromAsync(witness.getKeyEvents(aid))).length, 1);
+    });
+
     test("should reject an identifier that belongs to someone else", async () => {
       const witness = makeWitness();
       const victim = await backedBy(witness);

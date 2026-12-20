@@ -4,9 +4,9 @@ One file. Deno KV backs the `Store`, `Deno.serve` takes the witness's `fetch`, a
 step — the `deno` export condition points at the TypeScript source.
 
 Deno Deploy runs isolates in several regions at once, so there is no single writer. That is what
-`Store.create` is for: mailbox ordinals are allocated by reading the tail and writing one past it,
-which two simultaneous deposits would both resolve to the same slot. The KV adapter claims the slot
-with an atomic `check({ versionstamp: null })` and moves up when it loses.
+`Store.create` is for, and the KV adapter implements it with an atomic `check({ versionstamp: null })`.
+The witness uses it to claim a sequence number before it signs a receipt, so that two isolates cannot
+receipt different events there, and to claim a slot for each mailbox deposit.
 
 ## Run it
 

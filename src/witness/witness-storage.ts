@@ -71,6 +71,10 @@ function eventPrefix(aid: string, sn: string, digest: string): string {
   return `${kelPrefix(aid)}${ordinal(parseInt(sn, 16))}:${digest}:`;
 }
 
+function claimKey(aid: string, sn: string): string {
+  return `seen:${aid}:${ordinal(parseInt(sn, 16))}`;
+}
+
 function roleKey(cid: string, role: string, eid: string): string {
   return `end:${cid}:${role}:${eid}`;
 }
@@ -147,6 +151,12 @@ export class WitnessStorage {
 
   constructor(store: Store) {
     this.#store = store;
+  }
+
+  /** False when another digest has already claimed the sequence number. The same digest can claim it again. */
+  async claimSequenceNumber(aid: string, sn: string, digest: string): Promise<boolean> {
+    const key = claimKey(aid, sn);
+    return (await this.#store.create(key, digest)) || (await this.#store.get(key)) === digest;
   }
 
   /**

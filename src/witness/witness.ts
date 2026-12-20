@@ -176,6 +176,17 @@ export class Witness {
       throw new WitnessError("Witness is not a backer for this AID");
     }
 
+    // Another worker can have loaded the same log, and be about to receipt a different event. Claimed only
+    // now, since the claim is permanent and must not be given to an event that is not valid.
+    if (!(await this.#storage.claimSequenceNumber(body.i, body.s, body.d))) {
+      this.#log.warn("rejecting receipt: another event has this sequence number", {
+        aid: body.i,
+        s: body.s,
+        d: body.d,
+      });
+      throw new WitnessError(`Another event is already receipted at sequence number ${body.s}`);
+    }
+
     this.#log.debug("issuing receipt", { aid: body.i, s: body.s, d: body.d });
 
     // No `backers`, so the receipt carries a NonTransReceiptCouple naming this

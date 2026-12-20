@@ -17,10 +17,9 @@ export interface ScanOptions {
  * at all. Durable Object SQLite and `node:sqlite` are synchronous underneath and
  * lose nothing by returning already-resolved promises.
  *
- * Key events are written without a conditional check, so two writers racing on
- * the same AID can each miss the other's duplicity check. Serialize writes per
- * AID — a Durable Object per witness, or a single process — or accept that a
- * duplicitous pair submitted simultaneously may both be stored.
+ * Several workers can share a store, as long as `create` is atomic across them
+ * and `get` then reads what it wrote. Without that, two workers can receipt
+ * different events at the same sequence number. Workers KV does not qualify.
  */
 export interface Store {
   get(key: string): Promise<string | null>;
@@ -36,6 +35,9 @@ export interface Store {
    * `put` for a key that must not already exist — false when it did, rather than
    * a throw. The same split Elasticsearch draws between `op_type=index` and
    * `op_type=create`.
+   *
+   * It decides which event is the first one seen at a sequence number, which is
+   * the only one that gets a receipt.
    *
    * Mailbox ordinals are allocated by reading the tail and writing the next one,
    * which two concurrent deposits would both resolve to the same value — the

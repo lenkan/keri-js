@@ -324,10 +324,10 @@ Deno.serve(witness.fetch); // or export default witness, or wrap it in node:http
 
 `MemoryStore` is for tests and for trying it out. A real deployment needs a durable `Store`: six
 methods over an ordered key-value space — `get`, `put`, `create`, `delete`, `scan` and `last`.
-`create` is `put` for a key that must not already exist, the way Elasticsearch splits
-`op_type=index` from `op_type=create`; it is what keeps two simultaneous mailbox deposits from
-claiming the same slot. [`examples/witness-deno-deploy`](examples/witness-deno-deploy) is a working
-one, over Deno KV.
+`create` is `put` for a key that must not already exist, and must be atomic if several workers share the
+store. It keeps two workers from receipting different events at the same sequence number, and two
+mailbox deposits from claiming the same slot.
+[`examples/witness-deno-deploy`](examples/witness-deno-deploy) is a working one, over Deno KV.
 
 ## Entry points
 
