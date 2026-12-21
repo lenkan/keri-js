@@ -594,6 +594,18 @@ describe(basename(import.meta.url), () => {
       assert.strictEqual((await witness.mailboxRole(controller.aid))?.body.d, second.body.d);
     });
 
+    test("should ignore a registration signed with keys that have been rotated away", async () => {
+      const witness = makeWitness();
+      const controller = await backedBy(witness);
+      const stale = roleReply(controller, witness, new Date("2026-01-01T00:00:00Z"));
+      const rotation = controller.log.rotate({ keys: [controller.next.publicKey], next: [] });
+      await witness.receipt(rotation.addSignature(controller.next.sign(rotation.raw)).message);
+
+      await witness.handleMessage(stale);
+
+      assert.strictEqual(await witness.mailboxRole(controller.aid), null);
+    });
+
     test("should not let a replayed older registration displace the current one", async () => {
       const witness = makeWitness();
       const controller = await backedBy(witness);

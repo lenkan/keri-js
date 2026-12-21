@@ -260,6 +260,11 @@ it is not signed itself, so an event nobody signed cannot block the real one. Lo
 verified already, and a log that did not change is the same object in the result, so you can tell
 what to store. `verify` throws only on input that is not a stream, a message or something from keri.
 
+A routed message is verified with the keys of the establishment event its signatures name, so a
+grant signed before its sender rotated still verifies. `message.current` says whether those keys are
+still the sender's latest: keys that were rotated away may have been stolen, so refuse a message that
+should have been signed just now, such as a presentation, when it is `false`.
+
 It does not validate a credential against its JSON schema. An edge of a credential is in
 `credential.edges`, and the credential it points at is in `issuances` when it was in the input.
 

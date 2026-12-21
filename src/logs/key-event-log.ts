@@ -167,27 +167,37 @@ type Entries = readonly Entry[];
 // Logs and pending events are only made here, so one that is not in this map was not verified.
 const chains = new WeakMap<object, Entries>();
 
-/** Who speaks in a routed message, as the latest event of a log says */
+/** Who speaks in a routed message, with the keys of one establishment event of a log */
 export interface Speaker {
   readonly identifier: string;
   readonly version: 1 | 2;
   readonly keys: string[];
   readonly threshold: Threshold;
-  /** The latest establishment event, which an endorsement names */
+  /** The establishment event whose keys these are, which an endorsement names */
   readonly establishment: { readonly s: string; readonly d: string };
+  /** Whether it is the latest establishment event */
+  readonly current: boolean;
 }
 
-export function speakerOf(log: KeyEventLog | PendingEvent): Speaker {
+/** With the keys of the latest establishment event, or of the one that `at` names */
+export function speakerOf(log: KeyEventLog | PendingEvent, at?: { s: string; d: string }): Speaker {
   const entries = entriesOf(log);
   const { state } = lastOf(entries);
-  const establishment = entries.findLast(({ body }) => body.t !== "ixn")?.body ?? lastOf(entries).body;
+  const establishments = entries.filter(({ body }) => body.t !== "ixn");
+  const latest = lastOf(establishments);
+  const entry = at ? establishments.find(({ body }) => body.s === at.s && body.d === at.d) : latest;
+
+  if (!entry) {
+    throw new Error(`Event ${at?.d} is not an establishment event of ${state.identifier}`);
+  }
 
   return {
     identifier: state.identifier,
     version: state.version,
-    keys: state.keys,
-    threshold: state.threshold,
-    establishment: { s: establishment.s, d: establishment.d },
+    keys: entry.state.keys,
+    threshold: entry.state.threshold,
+    establishment: { s: entry.body.s, d: entry.body.d },
+    current: entry === latest,
   };
 }
 

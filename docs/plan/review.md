@@ -9,6 +9,10 @@ cleanup.
 
 ## A. Wrong today
 
+A1–A6 are fixed, each with a test that failed first. A2 and A5 also have KERIpy vectors. A6 went the way you chose: a
+message verifies with the keys its signature names, and `SignedMessage.current` says whether they are still the
+latest. The witness accepts only current keys, and so does the verifier program for a presentation.
+
 1. **A rotation does not check the prior next threshold.** All four reviewers found it, and it is confirmed.
    - `verifyContinuation` only checks that each new key is in the prior `n`.
    - `missingOf` only counts signatures against the new `kt`.

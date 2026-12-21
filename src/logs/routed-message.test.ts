@@ -122,15 +122,38 @@ describe(basename(import.meta.url), () => {
       assert.throws(() => verifyMessage(signed.message, alice), /not signed by enough keys/);
     });
 
-    test("should throw on a message signed with keys that have been rotated away", async () => {
+    test("should verify a message signed before a rotation, and say that its keys are not current", async () => {
       let alice = createLog();
-      const pending = alice.reply({ route: "/end/role/add", data: {} });
+      const pending = alice.exchange({ route: "/ipex/grant", data: {} });
       const signed = pending.addSignature(first.sign(pending.raw)).commit();
 
       const rotation = alice.rotate({ keys: [second.publicKey], next: [third.publicKeyDigest] });
       alice = rotation.addSignature(second.sign(rotation.raw)).commit();
+      const verified = verifyMessage(await read(encode(signed.messages)), alice);
 
-      assert.throws(() => verifyMessage(signed.message, alice), /latest establishment/);
+      assert.equal(verified.current, false);
+      assert.deepEqual(verified.establishment, { identifier: alice.identifier, sequence: 0, digest: alice.identifier });
+    });
+
+    test("should say that the keys of a message are current when they are the latest", async () => {
+      const alice = createLog();
+      const pending = alice.exchange({ route: "/ipex/grant", data: {} });
+      const signed = pending.addSignature(first.sign(pending.raw)).commit();
+
+      assert.equal(verifyMessage(await read(encode(signed.messages)), alice).current, true);
+    });
+
+    test("should throw on a message that names an event that is not in the log", async () => {
+      const alice = createLog();
+      const pending = alice.exchange({ route: "/ipex/grant", data: {} });
+      const signed = pending.addSignature(first.sign(pending.raw)).commit();
+      const [endorsement] = signed.message.endorsements;
+      const elsewhere = { ...endorsement, establishment: { s: "1", d: alice.identifier } };
+
+      assert.throws(
+        () => verifyMessage({ ...signed.message, endorsements: [elsewhere] }, alice),
+        /not an establishment event/,
+      );
     });
 
     test("should throw on an exchange whose embedded messages have the wrong SAID", () => {

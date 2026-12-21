@@ -80,9 +80,11 @@ function isRoute<K extends RoutedMessage["kind"]>(
   return message.kind === kind && (message as RoutedMessage).body.r === r;
 }
 
+/** Signed with the latest keys, since a key that was rotated away may have been stolen */
 function verified(message: RoutedMessage, log: PendingEvent): SignedMessage | Error {
   try {
-    return verifyMessage(message, log);
+    const signed = verifyMessage(message, log);
+    return signed.current ? signed : new Error("Signed with keys that have been rotated away");
   } catch (error) {
     return error instanceof Error ? error : new Error(String(error));
   }

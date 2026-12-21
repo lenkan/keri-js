@@ -46,10 +46,16 @@ class Verifier {
     // With what it knows, since the sender can leave out a revocation
     const result = await verify([this.#known, stream]);
 
-    const presented = result.messages.map(readGrant).find((grant) => grant?.recipient === this.identifier);
+    const message = result.messages.find((signed) => readGrant(signed)?.recipient === this.identifier);
+    const presented = message && readGrant(message);
     const issuance = presented && result.issuances.get(presented.credential);
     if (!issuance) {
       return result.problems.join("\n");
+    }
+
+    // A presentation is made now, so with the keys the holder has now. Keys that were rotated away may be stolen.
+    if (!message.current) {
+      return "The presentation is signed with keys that the holder has rotated away";
     }
 
     // Before anything is kept. Otherwise anyone can fill the memory with identifiers of their own.
@@ -151,6 +157,18 @@ describe("verifier", () => {
     const answer = await verifier.present(stolen);
 
     assert.equal(answer, "The credential does not give access");
+  });
+
+  test("should refuse a presentation signed with keys that the holder has rotated away", async () => {
+    let holder = createLog(holderKey);
+    const { issuer, registry, issuance } = issued(holder);
+    const verifier = await trusting(issuer, registry);
+    const [, signed] = present(holder, issuance, verifier.identifier);
+    holder = sign(holder.rotate({ keys: [next.publicKey], next: [verifierKey.publicKeyDigest] }), next);
+
+    const answer = await verifier.present(encode([holder, signed]));
+
+    assert.equal(answer, "The presentation is signed with keys that the holder has rotated away");
   });
 
   test("should admit a grant, as KERIpy does", async () => {

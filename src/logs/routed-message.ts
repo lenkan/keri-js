@@ -11,6 +11,7 @@ import { encodeSignature, indexSignatures, isTransferable, type Signature, verif
 import { exchange, exchangeV2, query, queryV2, reply, replyV2 } from "../routed-events/main.ts";
 import {
   addIndexed,
+  type EventSeal,
   indexOf,
   type KeyEventLog,
   type PendingEvent,
@@ -62,6 +63,10 @@ export interface SignedMessage {
   readonly said: string;
   readonly kind: "query" | "reply" | "exchange";
   readonly sender: string;
+  /** The establishment event of the sender whose keys signed it */
+  readonly establishment: EventSeal;
+  /** Whether those are still the latest keys of the sender. Keys that were rotated away may have been stolen. */
+  readonly current: boolean;
   readonly recipient: string | null;
   readonly timestamp: Date;
   readonly route: string;
@@ -101,13 +106,17 @@ export function createQuery(speaker: Speaker, args: QueryArgs): PendingMessage {
   return new Pending(speaker, speaker.version === 1 ? query(fields) : queryV2(speaker.identifier, fields));
 }
 
-/** Throws if it is not signed by the current keys of `sender`. */
+/**
+ * Throws if it is not signed by the keys of `sender` at the establishment event that its signatures name, or at
+ * the latest one when they name none. `current` says whether those keys are the latest.
+ */
 export function verifyMessage(message: RoutedMessage, sender: KeyEventLog | PendingEvent): SignedMessage {
   if (!isRouted(message)) {
     throw new Error(`A ${(message as KeriMessage).kind} message is not a query, a reply or an exchange`);
   }
 
-  const speaker = speakerOf(sender);
+  const named = message.endorsements.find(({ i }) => i === sender.identifier)?.establishment;
+  const speaker = speakerOf(sender, named);
   const body = bodyOf(message);
   const said = verifyEventSaid(body);
   if (!said.ok) {
@@ -223,11 +232,14 @@ class Pending implements PendingMessage {
 
     const body = bodyOf(this.message) as Record<string, unknown>;
     const recipient = body.rp || body.ri;
+    const { identifier, establishment, current } = this.#speaker;
 
     return {
       said: body.d as string,
       kind: this.message.kind,
-      sender: this.#speaker.identifier,
+      sender: identifier,
+      establishment: { identifier, sequence: Number.parseInt(establishment.s, 16), digest: establishment.d },
+      current,
       recipient: typeof recipient === "string" ? recipient : null,
       timestamp: new Date(body.dt as string),
       route: body.r as string,
