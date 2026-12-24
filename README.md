@@ -50,7 +50,7 @@ the event.
 `publicKeyDigest`, and `digest(publicKey)` makes one for a key you already hold.
 
 `threshold` and `nextThreshold` take a count, or a list of fractional weights such as
-`["1/2", "1/2", "1/2"]`. Both default to every key being required, where KERIpy defaults to a
+`["1/2", "1/2", "1/2"]`. Groups of weights are not supported yet. Both default to every key being required, where KERIpy defaults to a
 majority, so pass them to build the same event as KERIpy from the same keys.
 
 `version: 2` makes the inception in KERI v2. Everything after it follows the log.

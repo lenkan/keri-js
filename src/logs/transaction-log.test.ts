@@ -96,6 +96,21 @@ describe(basename(import.meta.url), () => {
       assert.throws(create, /edges has the key "0"/);
     });
 
+    test("should take claims that are any JSON, and give them back when they are verified", async () => {
+      let issuer = createIssuer();
+      const creating = createRegistry({ issuer });
+      issuer = anchor(issuer, creating.seal);
+      const registry = creating.addAnchor(issuer).commit();
+      const claims = { age: 42, member: true, middleName: null, roles: ["a", { b: 1.5 }] };
+      const credential = createCredential({ registry, schema: SCHEMA, claims });
+      const issuing = issue(credential);
+      issuer = anchor(issuer, issuing.seal);
+
+      const result = await verify([encode([issuer, registry, issuing.addAnchor(issuer).commit()])]);
+
+      assert.deepEqual(result.issuances.get(credential.said)?.credential.claims, claims);
+    });
+
     test("should read back the claims, without the fields of the attribute section", () => {
       const issuer = createIssuer();
       const creating = createRegistry({ issuer });

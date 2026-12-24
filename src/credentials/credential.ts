@@ -26,7 +26,7 @@ export interface CredentialArgs {
   a: {
     i?: string;
     dt?: Date | string;
-    [key: string]: Date | string | Record<string, unknown> | undefined;
+    [key: string]: unknown;
   };
   r?: Record<string, unknown>;
   e?: Record<string, unknown>;

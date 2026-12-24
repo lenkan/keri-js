@@ -84,6 +84,17 @@ A7–A12 are fixed too, with these differences from the fixes proposed below:
 
 ## B. Decide before release
 
+All of it is done, with these decisions:
+
+- A seal is of kind `"event"`, `"digest"` or `"unknown"`, and an unknown one is given back with its fields.
+- `readGrant` does not check the issuee, since the issuer grants a new credential and is not its issuee. The README says
+  what to compare in each case.
+- `encodePublicKey` takes only `"Ed25519"` as `algorithm`. P-256 keys can not be verified yet either.
+- `verify` keeps its one list, and the doc now says that known items always win. The result has `changed`.
+- A problem is `{ kind, subject, detail }`.
+- `Threshold` can hold groups of weights, and they throw until they are implemented.
+- Claims can be any JSON. Sequence numbers stay `number`.
+
 Each of these is a breaking change. I recommend the first five.
 
 - **`createRegistry({ issuer: log })`.**

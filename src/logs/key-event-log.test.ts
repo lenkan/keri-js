@@ -165,6 +165,10 @@ describe(basename(import.meta.url), () => {
       );
     });
 
+    test("should throw on groups of weights, which are not supported", () => {
+      assert.throws(() => incept({ keys: [first.publicKey], threshold: [["1"]], next: [] }), /groups of weights/);
+    });
+
     test("should take whole weights", () => {
       const inception = incept({ keys: [first.publicKey, second.publicKey], threshold: ["1", "0"], next: [] });
 

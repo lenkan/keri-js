@@ -107,7 +107,7 @@ export function createCredential(args: CredentialArgs): Credential {
     a: {
       ...(args.issuee && { i: args.issuee }),
       dt: args.timestamp ?? new Date(),
-      ...(args.claims as Record<string, string>),
+      ...args.claims,
     },
     e: args.edges,
     r: args.rules,

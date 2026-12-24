@@ -18,7 +18,8 @@ export interface CredentialSubject {
   i?: string;
   /** Issuance timestamp */
   dt?: string;
-  [key: string]: string | undefined;
+  /** The claims, which can be any JSON */
+  [key: string]: unknown;
 }
 
 export interface CredentialRules {

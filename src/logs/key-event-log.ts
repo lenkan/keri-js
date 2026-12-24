@@ -37,8 +37,11 @@ import {
   type ReplyArgs,
 } from "./routed-message.ts";
 
-/** A count, or one weight per key, such as ["1/2", "1/2", "1/2"] */
-export type Threshold = number | readonly string[];
+/**
+ * A count, or one weight per key, such as ["1/2", "1/2", "1/2"]. KERI also has weights in groups that must all
+ * be met, such as [["1/2", "1/2"], ["1"]]. Those are not supported yet, and throw.
+ */
+export type Threshold = number | readonly string[] | readonly (readonly string[])[];
 
 export interface EventSeal {
   kind: "event";
@@ -93,6 +96,7 @@ export interface RotateArgs {
 export interface KeyState {
   identifier: string;
   version: 1 | 2;
+  /** Exact up to 2^53, as every sequence number here */
   sequence: number;
   /** The SAID of the last event */
   digest: string;
@@ -896,7 +900,15 @@ function threshold(value: string | readonly string[]): Threshold {
 }
 
 function toBody(value: Threshold): string | string[] {
-  return typeof value === "number" ? value.toString(16) : [...value];
+  if (typeof value === "number") {
+    return value.toString(16);
+  }
+  return value.map((weight) => {
+    if (typeof weight !== "string") {
+      throw new Error(`A threshold with groups of weights is not supported: ${JSON.stringify(value)}`);
+    }
+    return weight;
+  });
 }
 
 function bodyThreshold(value: Threshold | undefined): string | string[] | undefined {
