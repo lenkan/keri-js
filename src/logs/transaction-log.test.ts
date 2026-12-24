@@ -63,6 +63,33 @@ describe(basename(import.meta.url), () => {
   });
 
   describe("createCredential", () => {
+    test("should throw on a claim that is a whole number, which JS would move first", () => {
+      const issuer = createIssuer();
+      const creating = createRegistry({ issuer: issuer.identifier });
+      const registry = creating.addAnchor(anchor(issuer, creating.seal)).commit();
+      const create = () => createCredential({ registry, schema: SCHEMA, claims: { revenue: { "2024": 1 } } });
+
+      assert.throws(create, /claims\.revenue has the key "2024"/);
+    });
+
+    test("should throw on a whole number as a key in a list of rules", () => {
+      const issuer = createIssuer();
+      const creating = createRegistry({ issuer: issuer.identifier });
+      const registry = creating.addAnchor(anchor(issuer, creating.seal)).commit();
+      const create = () => createCredential({ registry, schema: SCHEMA, claims: {}, rules: { terms: [{ "1": "" }] } });
+
+      assert.throws(create, /rules\.terms\.0 has the key "1"/);
+    });
+
+    test("should throw on an edge that is named a whole number", () => {
+      const issuer = createIssuer();
+      const creating = createRegistry({ issuer: issuer.identifier });
+      const registry = creating.addAnchor(anchor(issuer, creating.seal)).commit();
+      const create = () => createCredential({ registry, schema: SCHEMA, claims: {}, edges: { "0": {} } });
+
+      assert.throws(create, /edges has the key "0"/);
+    });
+
     test("should read back the claims, without the fields of the attribute section", () => {
       const issuer = createIssuer();
       const creating = createRegistry({ issuer: issuer.identifier });

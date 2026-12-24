@@ -27,6 +27,7 @@ import {
   unsigned,
   verifyIndexed,
 } from "./key-event-log.ts";
+import { verifyKeyOrder } from "./key-order.ts";
 
 export interface ExchangeArgs {
   route: string;
@@ -88,6 +89,9 @@ export interface SignedMessage {
 }
 
 export function createExchange(speaker: Speaker, args: ExchangeArgs): PendingMessage {
+  verifyKeyOrder(args.data, "data");
+  verifyKeyOrder(args.query, "query");
+
   const common = {
     sender: speaker.identifier,
     recipient: args.recipient,
@@ -107,11 +111,13 @@ export function createExchange(speaker: Speaker, args: ExchangeArgs): PendingMes
 }
 
 export function createReply(speaker: Speaker, args: ReplyArgs): PendingMessage {
+  verifyKeyOrder(args.data, "data");
   const fields = { dt: args.timestamp, r: args.route, a: args.data };
   return new Pending(speaker, speaker.version === 1 ? reply(fields) : replyV2(speaker.identifier, fields));
 }
 
 export function createQuery(speaker: Speaker, args: QueryArgs): PendingMessage {
+  verifyKeyOrder(args.query, "query");
   const fields = { dt: args.timestamp, r: args.route, q: args.query };
   return new Pending(speaker, speaker.version === 1 ? query(fields) : queryV2(speaker.identifier, fields));
 }

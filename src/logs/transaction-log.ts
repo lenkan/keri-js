@@ -14,6 +14,7 @@ import { attachSourceSeal } from "../key-events/main.ts";
 import * as Registries from "../registries/main.ts";
 import { verifyRegistryEventSaid } from "../registries/main.ts";
 import { type EventSeal, findAnchoring, type KeyEventLog } from "./key-event-log.ts";
+import { verifyKeyOrder } from "./key-order.ts";
 
 /** Not signed. It counts when the issuer has anchored its seal. */
 export interface PendingTransaction<Log> {
@@ -86,6 +87,10 @@ export function createCredential(args: CredentialArgs): Credential {
   if (reserved) {
     throw new Error(`"${reserved}" is not a claim, it is a field of the attribute section`);
   }
+
+  verifyKeyOrder(args.claims, "claims");
+  verifyKeyOrder(args.edges, "edges");
+  verifyKeyOrder(args.rules, "rules");
 
   const message = Credentials.createCredential({
     i: args.registry.issuer,
