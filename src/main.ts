@@ -5,8 +5,7 @@
  * anchors. An event that is not complete is a `PendingEvent`, and a `KeyEventLog` only has complete
  * ones:
  *
- *     const inception = incept({ keys: [key.publicKey], next: [next.publicKeyDigest] });
- *     const log = inception.addSignature(key.sign(inception.raw)).commit();
+ *     const log = incept({ keys: [key.publicKey], next: [next.publicKeyDigest] }).sign(key).commit();
  *
  * Messages are what goes in and out, and are read and written with `parse` and `encode`, so none of
  * this needs `keri/cesr`. A registry and the issuance of a credential are logs too, anchored by the
@@ -50,6 +49,7 @@ export type {
 } from "./events/main.ts";
 export { encode, encodeAttachments, parse } from "./events/main.ts";
 export type {
+  Ed25519Signer,
   GenerateKeyPairOptions,
   KeyPair,
   PublicKeyOptions,

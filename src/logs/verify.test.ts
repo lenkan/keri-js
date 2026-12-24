@@ -25,7 +25,7 @@ const [first, second, third] = [generateKeyPair(), generateKeyPair(), generateKe
 const [w1, w2] = [generateKeyPair({ nonTransferable: true }), generateKeyPair({ nonTransferable: true })];
 
 function sign(event: PendingEvent): KeyEventLog {
-  return event.addSignature(first.sign(event.raw)).commit();
+  return event.sign(first).commit();
 }
 
 function createLog(version: 1 | 2 = 1): KeyEventLog {
@@ -43,11 +43,11 @@ function witnessed(): PendingEvent {
     witnesses: [w1.publicKey, w2.publicKey],
     witnessThreshold: 2,
   });
-  return inception.addSignature(first.sign(inception.raw));
+  return inception.sign(first);
 }
 
 function receipted(event: PendingEvent): PendingEvent {
-  return event.addReceipt(createReceipt(event, w1.sign(event.raw)), createReceipt(event, w2.sign(event.raw)));
+  return event.addReceipt(createReceipt(event, w1), createReceipt(event, w2));
 }
 
 function forged(message: KeyEventMessage): KeyEventMessage {
@@ -152,7 +152,7 @@ describe(basename(import.meta.url), () => {
       const interaction = log.interact({ anchors: [] });
       const earlier = await verify([log, encode([interaction.message])]);
 
-      const signed = interaction.addSignature(first.sign(interaction.raw));
+      const signed = interaction.sign(first);
       const result = await verify([earlier, encode([signed.message])]);
 
       assert.deepEqual([...result.changed], [log.identifier]);
@@ -219,9 +219,9 @@ describe(basename(import.meta.url), () => {
       const log = receipted(witnessed()).commit();
       const one = log.interact({ anchors: [{ kind: "digest", digest: SCHEMA }] });
       const other = log.interact({ anchors: [] });
-      const earlier = await verify([log, encode([one.addSignature(first.sign(one.raw))])]);
+      const earlier = await verify([log, encode([one.sign(first)])]);
 
-      const result = await verify([earlier, encode([receipted(other.addSignature(first.sign(other.raw)))])]);
+      const result = await verify([earlier, encode([receipted(other.sign(first))])]);
 
       assert.deepEqual(result.problems, []);
       assert.equal(result.logs.get(log.identifier)?.state.digest, other.state.digest);
@@ -232,7 +232,7 @@ describe(basename(import.meta.url), () => {
       const one = log.interact({ anchors: [{ kind: "digest", digest: SCHEMA }] });
       const other = log.interact({ anchors: [] });
 
-      const result = await verify([log, encode([one.addSignature(first.sign(one.raw)), other.message])]);
+      const result = await verify([log, encode([one.sign(first), other.message])]);
 
       assert.match(result.problems[0].detail, /disagrees with/);
       assert.equal(result.pending.get(log.identifier)?.seal.digest, one.seal.digest);
@@ -264,7 +264,7 @@ describe(basename(import.meta.url), () => {
     test("should give an event that lacks a receipt as pending, and the log before it", async () => {
       const log = receipted(witnessed()).commit();
       const interaction = log.interact({ anchors: [] });
-      const signed = interaction.addSignature(first.sign(interaction.raw));
+      const signed = interaction.sign(first);
 
       const result = await verify([encode([signed])]);
 
@@ -276,10 +276,7 @@ describe(basename(import.meta.url), () => {
     test("should commit a pending event when its receipts arrive", async () => {
       const inception = witnessed();
       const earlier = await verify([encode([inception])]);
-      const receipts = [
-        createReceipt(inception, w1.sign(inception.raw)),
-        createReceipt(inception, w2.sign(inception.raw)),
-      ];
+      const receipts = [createReceipt(inception, w1), createReceipt(inception, w2)];
 
       const result = await verify([earlier, encode(receipts)]);
 
@@ -294,7 +291,7 @@ describe(basename(import.meta.url), () => {
         next: [third.publicKeyDigest],
         delegator: createLog().identifier,
       });
-      const delegate = dip.addSignature(second.sign(dip.raw));
+      const delegate = dip.sign(second);
       const delegator = anchor(createLog(), delegate.seal);
 
       const result = await verify([encode([delegate, delegator])]);
@@ -309,10 +306,10 @@ describe(basename(import.meta.url), () => {
         next: [third.publicKeyDigest],
         delegator: createLog().identifier,
       });
-      const inception = dip.addSignature(second.sign(dip.raw));
+      const inception = dip.sign(second);
       const delegator = anchor(createLog(), inception.seal);
       const interaction = inception.addAnchor(delegator).commit().interact({ anchors: [] });
-      const delegate = interaction.addSignature(second.sign(interaction.raw)).commit();
+      const delegate = interaction.sign(second).commit();
 
       const result = await verify([encode([delegate, delegator])]);
 
@@ -323,7 +320,7 @@ describe(basename(import.meta.url), () => {
     test("should give a delegated log as pending until its delegator has anchored it", async () => {
       const delegator = createLog();
       const dip = incept({ keys: [second.publicKey], next: [third.publicKeyDigest], delegator: delegator.identifier });
-      const delegate = dip.addSignature(second.sign(dip.raw));
+      const delegate = dip.sign(second);
 
       const result = await verify([encode([delegator, delegate])]);
 
@@ -339,7 +336,7 @@ describe(basename(import.meta.url), () => {
       });
       const company = sign(inception);
       const dip = incept({ keys: [second.publicKey], next: [third.publicKeyDigest], delegator: company.identifier });
-      const delegate = dip.addSignature(second.sign(dip.raw));
+      const delegate = dip.sign(second);
 
       const result = await verify([encode([anchor(company, delegate.seal), delegate])]);
 
@@ -419,7 +416,7 @@ describe(basename(import.meta.url), () => {
     test("should give a message signed by a log that it knows", async () => {
       const log = createLog();
       const reply = log.reply({ route: "/end/role/add", data: { role: "mailbox" } });
-      const signed = reply.addSignature(first.sign(reply.raw)).commit();
+      const signed = reply.sign(first).commit();
 
       const result = await verify([log, encode([signed])]);
 
@@ -430,7 +427,7 @@ describe(basename(import.meta.url), () => {
     test("should report a message from a sender that it does not know, and refer to it", async () => {
       const log = createLog();
       const reply = log.reply({ route: "/end/role/add", data: { role: "mailbox" } });
-      const signed = reply.addSignature(first.sign(reply.raw)).commit();
+      const signed = reply.sign(first).commit();
 
       const result = await verify([encode([signed])]);
 
@@ -454,7 +451,7 @@ describe(basename(import.meta.url), () => {
     test("should give only the messages that are new", async () => {
       const log = createLog();
       const reply = log.reply({ route: "/end/role/add", data: { role: "mailbox" } });
-      const earlier = await verify([log, encode([reply.addSignature(first.sign(reply.raw)).commit()])]);
+      const earlier = await verify([log, encode([reply.sign(first).commit()])]);
 
       const result = await verify([earlier]);
 

@@ -1,18 +1,18 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
+import { ed25519 } from "@noble/curves/ed25519.js";
 import { decodePrimitive, encodePrimitive, indexedSignatures, signatures } from "../cesr/main.ts";
 import { keyEventMessage } from "../events/main.ts";
 import { createInteraction, createRotation } from "../key-events/main.ts";
-import { generateKeyPair, indexSignatures } from "../keys/main.ts";
+import { generateKeyPair, indexSignatures, type Signer } from "../keys/main.ts";
 import { createReceipt, incept, type KeyEventLog, type PendingEvent, propose, type Seal } from "./main.ts";
 
 const [first, second, third] = [generateKeyPair(), generateKeyPair(), generateKeyPair()];
 const [w1, w2] = [generateKeyPair({ nonTransferable: true }), generateKeyPair({ nonTransferable: true })];
 
 function signedInception(version: 1 | 2 = 1): PendingEvent {
-  const inception = incept({ version, keys: [first.publicKey], next: [second.publicKeyDigest] });
-  return inception.addSignature(first.sign(inception.raw));
+  return incept({ version, keys: [first.publicKey], next: [second.publicKeyDigest] }).sign(first);
 }
 
 function witnessedInception(): PendingEvent {
@@ -22,12 +22,12 @@ function witnessedInception(): PendingEvent {
     witnesses: [w1.publicKey, w2.publicKey],
     witnessThreshold: 2,
   });
-  return inception.addSignature(first.sign(inception.raw));
+  return inception.sign(first);
 }
 
 function establishmentOnly(): KeyEventLog {
   const inception = incept({ keys: [first.publicKey], next: [second.publicKeyDigest], establishmentOnly: true });
-  return inception.addSignature(first.sign(inception.raw)).commit();
+  return inception.sign(first).commit();
 }
 
 function forge(signature: string): string {
@@ -39,7 +39,7 @@ describe(basename(import.meta.url), () => {
   describe("state", () => {
     test("should not let the keys of a log be reordered", () => {
       const inception = incept({ keys: [first.publicKey, second.publicKey], next: [third.publicKeyDigest] });
-      const log = inception.addSignature(first.sign(inception.raw)).addSignature(second.sign(inception.raw)).commit();
+      const log = inception.sign(first, second).commit();
 
       assert.throws(() => (log.state.keys as string[]).reverse(), TypeError);
     });
@@ -134,7 +134,7 @@ describe(basename(import.meta.url), () => {
     test("should describe the first event that is incomplete, and name it", () => {
       const alice = signedInception().commit();
       const interaction = alice.interact({ anchors: [] });
-      const signed = interaction.addSignature(first.sign(interaction.raw));
+      const signed = interaction.sign(first);
       const unsigned = incept({ keys: [first.publicKey], next: [second.publicKeyDigest] });
 
       const pending = propose(signed.message, unsigned);
@@ -172,7 +172,7 @@ describe(basename(import.meta.url), () => {
     test("should take whole weights", () => {
       const inception = incept({ keys: [first.publicKey, second.publicKey], threshold: ["1", "0"], next: [] });
 
-      assert.deepEqual(inception.addSignature(first.sign(inception.raw)).missing.signatures, []);
+      assert.deepEqual(inception.sign(first).missing.signatures, []);
     });
 
     test("should throw on a key that is listed twice", () => {
@@ -209,12 +209,41 @@ describe(basename(import.meta.url), () => {
     });
   });
 
-  describe("addSignature", () => {
+  describe("sign", () => {
+    test("should sign with several signers at once", () => {
+      const alice = incept({ keys: [first.publicKey, second.publicKey], next: [] })
+        .sign(first, second)
+        .commit();
+
+      assert.equal(alice.messages[0].signatures.length, 2);
+    });
+
+    test("should take a signer that gives plain bytes", () => {
+      const signer = {
+        publicKey: first.publicKey,
+        sign: (payload: Uint8Array) => ({
+          publicKey: first.publicKey,
+          signature: ed25519.sign(payload, first.privateKey),
+        }),
+      };
+
+      const signed = incept({ keys: [first.publicKey], next: [] }).sign(signer);
+
+      assert.deepEqual(signed.missing.signatures, []);
+    });
+
+    test("should throw on a signer that is async", () => {
+      const signer = { publicKey: first.publicKey, sign: async (payload: Uint8Array) => first.sign(payload) };
+      const inception = incept({ keys: [first.publicKey], next: [] });
+
+      assert.throws(() => inception.sign(signer as unknown as Signer), /has to be awaited/);
+    });
+
     test("should accept the plain bytes of a signature", () => {
       const inception = incept({ keys: [first.publicKey], next: [second.publicKeyDigest] });
       const { signature } = first.sign(inception.raw);
 
-      const signed = inception.addSignature({
+      const signed = inception.sign({
         publicKey: first.publicKey,
         signature: decodePrimitive(signatures, signature as string).value,
       });
@@ -226,19 +255,19 @@ describe(basename(import.meta.url), () => {
       const inception = incept({ keys: [first.publicKey], next: [second.publicKeyDigest] });
       const signature = forge(first.sign(inception.raw).signature);
 
-      assert.throws(() => inception.addSignature({ publicKey: first.publicKey, signature }), /Invalid signature/);
+      assert.throws(() => inception.sign({ publicKey: first.publicKey, signature }), /Invalid signature/);
     });
 
     test("should throw on a key that is not a signing key of the event", () => {
       const inception = incept({ keys: [first.publicKey], next: [second.publicKeyDigest] });
 
-      assert.throws(() => inception.addSignature(third.sign(inception.raw)), /is not a signing key/);
+      assert.throws(() => inception.sign(third), /is not a signing key/);
     });
 
     test("should keep one signature for each key", () => {
       const inception = signedInception();
 
-      assert.equal(inception.addSignature(first.sign(inception.raw)).message.signatures.length, 1);
+      assert.equal(inception.sign(first).message.signatures.length, 1);
     });
   });
 
@@ -246,15 +275,13 @@ describe(basename(import.meta.url), () => {
     test("should name the witnesses that can still receipt", () => {
       const inception = witnessedInception();
 
-      assert.deepEqual(inception.addReceipt(createReceipt(inception, w2.sign(inception.raw))).missing.receipts, [
-        w1.publicKey,
-      ]);
+      assert.deepEqual(inception.addReceipt(createReceipt(inception, w2)).missing.receipts, [w1.publicKey]);
     });
 
     test("should throw on a forged receipt", () => {
       const inception = witnessedInception();
       const signature = forge(w1.sign(inception.raw).signature);
-      const forged = createReceipt(inception, w1.sign(inception.raw));
+      const forged = createReceipt(inception, w1);
 
       assert.throws(
         () => inception.addReceipt({ ...forged, couples: [{ publicKey: w1.publicKey, signature }] }),
@@ -266,18 +293,15 @@ describe(basename(import.meta.url), () => {
       const inception = witnessedInception();
       const outsider = generateKeyPair({ nonTransferable: true });
 
-      assert.throws(
-        () => inception.addReceipt(createReceipt(inception, outsider.sign(inception.raw))),
-        /is not a witness/,
-      );
+      assert.throws(() => inception.addReceipt(createReceipt(inception, outsider)), /is not a witness/);
     });
 
     test("should throw on a witness signature with the index of another witness", () => {
       const inception = witnessedInception();
-      const [couple] = createReceipt(inception, w1.sign(inception.raw)).couples;
+      const [couple] = createReceipt(inception, w1).couples;
       // The signature of w1, at the index of w2
       const [moved] = indexSignatures([couple], [w2.publicKey, w1.publicKey]);
-      const receipt = { ...createReceipt(inception, w1.sign(inception.raw)), couples: [], witnessSignatures: [moved] };
+      const receipt = { ...createReceipt(inception, w1), couples: [], witnessSignatures: [moved] };
 
       assert.throws(() => inception.addReceipt(receipt), /Invalid signature by witness/);
     });
@@ -287,10 +311,7 @@ describe(basename(import.meta.url), () => {
       const other = signedInception();
       const outsider = generateKeyPair({ nonTransferable: true });
 
-      assert.throws(
-        () => inception.addReceipt(createReceipt(other, outsider.sign(other.raw))),
-        /which is not in this log/,
-      );
+      assert.throws(() => inception.addReceipt(createReceipt(other, outsider)), /which is not in this log/);
     });
   });
 
@@ -304,21 +325,16 @@ describe(basename(import.meta.url), () => {
     test("should throw while a receipt is missing", () => {
       const inception = witnessedInception();
 
-      assert.throws(
-        () => inception.addReceipt(createReceipt(inception, w1.sign(inception.raw))).commit(),
-        /needs a receipt/,
-      );
+      assert.throws(() => inception.addReceipt(createReceipt(inception, w1)).commit(), /needs a receipt/);
     });
 
     test("should throw while an event before this one is missing something", () => {
       const inception = witnessedInception();
-      const receipts = [w1, w2].map((witness) => createReceipt(inception, witness.sign(inception.raw)));
+      const receipts = [w1, w2].map((witness) => createReceipt(inception, witness));
       const alice = inception.addReceipt(...receipts).commit();
       const interaction = alice.interact({ anchors: [] });
-      const signed = interaction.addSignature(first.sign(interaction.raw));
-      const witnessed = signed.addReceipt(
-        ...[w1, w2].map((witness) => createReceipt(signed, witness.sign(signed.raw))),
-      );
+      const signed = interaction.sign(first);
+      const witnessed = signed.addReceipt(...[w1, w2].map((witness) => createReceipt(signed, witness)));
 
       const unreceipted = propose({ ...inception.message, witnessSignatures: [] });
       const loaded = propose(witnessed.message, unreceipted);
@@ -354,7 +370,7 @@ describe(basename(import.meta.url), () => {
     test("should throw on an event that does not follow the log", () => {
       const alice = signedInception().commit();
       const bob = incept({ keys: [second.publicKey], next: [third.publicKeyDigest] });
-      const interaction = bob.addSignature(second.sign(bob.raw)).commit().interact({ anchors: [] });
+      const interaction = bob.sign(second).commit().interact({ anchors: [] });
 
       assert.throws(() => propose(interaction.message, alice), /belongs to/);
     });
@@ -383,7 +399,7 @@ describe(basename(import.meta.url), () => {
     test("should throw on a rotation signature that names another prior next key", () => {
       const [a, b] = [generateKeyPair(), generateKeyPair()];
       const inception = incept({ keys: [first.publicKey], next: [a.publicKeyDigest, b.publicKeyDigest] });
-      const alice = inception.addSignature(first.sign(inception.raw)).commit();
+      const alice = inception.sign(first).commit();
       const rotation = alice.rotate({ keys: [b.publicKey, a.publicKey], next: [] });
       // Indexed as KERIpy does by default, with the ondex the same as the index
       const signatures = indexSignatures([b.sign(rotation.raw), a.sign(rotation.raw)], [b.publicKey, a.publicKey]);
@@ -405,9 +421,7 @@ describe(basename(import.meta.url), () => {
 
     test("should throw on a rotation that adds a witness it has already", () => {
       const inception = witnessedInception();
-      const alice = inception
-        .addReceipt(createReceipt(inception, w1.sign(inception.raw)), createReceipt(inception, w2.sign(inception.raw)))
-        .commit();
+      const alice = inception.addReceipt(createReceipt(inception, w1), createReceipt(inception, w2)).commit();
       const prior = {
         identifier: alice.identifier,
         sequence: 0,
@@ -434,8 +448,8 @@ describe(basename(import.meta.url), () => {
     test("should accept an event that the log has already, with the signatures of both", () => {
       const keys = [first, second, third];
       const inception = incept({ keys: keys.map((key) => key.publicKey), threshold: 2, next: [] });
-      const group = inception.addSignature(first.sign(inception.raw)).addSignature(second.sign(inception.raw)).commit();
-      const copy = inception.addSignature(third.sign(inception.raw));
+      const group = inception.sign(first, second).commit();
+      const copy = inception.sign(third);
 
       assert.equal(propose(copy.message, group).message.signatures.length, 3);
     });
@@ -463,22 +477,20 @@ describe(basename(import.meta.url), () => {
         .commit()
         .rotate({ keys: [second.publicKey], next: [third.publicKeyDigest] });
 
-      assert.throws(() => rotation.addSignature(first.sign(rotation.raw)), /not a signing key/);
+      assert.throws(() => rotation.sign(first), /not a signing key/);
     });
 
     test("should take receipts from the witnesses that it makes, and not from the ones it removes", () => {
       const inception = witnessedInception();
-      const alice = inception
-        .addReceipt(createReceipt(inception, w1.sign(inception.raw)), createReceipt(inception, w2.sign(inception.raw)))
-        .commit();
+      const alice = inception.addReceipt(createReceipt(inception, w1), createReceipt(inception, w2)).commit();
       const rotation = alice.rotate({
         keys: [second.publicKey],
         next: [third.publicKeyDigest],
         witnesses: [w2.publicKey],
       });
 
-      assert.deepEqual(rotation.addReceipt(createReceipt(rotation, w2.sign(rotation.raw))).missing.receipts, []);
-      assert.throws(() => rotation.addReceipt(createReceipt(rotation, w1.sign(rotation.raw))), /not a witness/);
+      assert.deepEqual(rotation.addReceipt(createReceipt(rotation, w2)).missing.receipts, []);
+      assert.throws(() => rotation.addReceipt(createReceipt(rotation, w1)), /not a witness/);
     });
 
     test("should keep the witness threshold when the witnesses are unchanged", () => {
@@ -488,8 +500,8 @@ describe(basename(import.meta.url), () => {
         witnesses: [w1.publicKey, w2.publicKey],
         witnessThreshold: 1,
       });
-      const signed = inception.addSignature(first.sign(inception.raw));
-      const alice = signed.addReceipt(createReceipt(signed, w1.sign(signed.raw))).commit();
+      const signed = inception.sign(first);
+      const alice = signed.addReceipt(createReceipt(signed, w1)).commit();
 
       assert.equal(alice.rotate({ keys: [second.publicKey], next: [] }).state.witnessThreshold, 1);
     });
@@ -501,11 +513,11 @@ describe(basename(import.meta.url), () => {
         next: group.map((key) => key.publicKeyDigest),
         nextThreshold: 2,
       });
-      const alice = inception.addSignature(first.sign(inception.raw)).commit();
+      const alice = inception.sign(first).commit();
       const rotation = alice.rotate({ keys: group.map((key) => key.publicKey), threshold: 1, next: [] });
 
-      const once = rotation.addSignature(group[0].sign(rotation.raw));
-      const twice = once.addSignature(group[1].sign(rotation.raw));
+      const once = rotation.sign(group[0]);
+      const twice = once.sign(group[1]);
 
       assert.deepEqual(once.missing.signatures, [group[1].publicKey, group[2].publicKey]);
       assert.throws(() => once.commit(), /needs a signature/);
@@ -519,7 +531,7 @@ describe(basename(import.meta.url), () => {
         next: group.map((key) => key.publicKeyDigest),
         nextThreshold: 2,
       });
-      const alice = inception.addSignature(first.sign(inception.raw)).commit();
+      const alice = inception.sign(first).commit();
 
       assert.throws(
         () => alice.rotate({ keys: [group[0].publicKey], threshold: 1, next: [] }),
@@ -530,10 +542,10 @@ describe(basename(import.meta.url), () => {
     test("should name where each key sits in the prior next keys", () => {
       const [a, b] = [generateKeyPair(), generateKeyPair()];
       const inception = incept({ keys: [first.publicKey], next: [a.publicKeyDigest, b.publicKeyDigest] });
-      const alice = inception.addSignature(first.sign(inception.raw)).commit();
+      const alice = inception.sign(first).commit();
       const rotation = alice.rotate({ keys: [b.publicKey, a.publicKey], next: [] });
 
-      const rotated = rotation.addSignature(b.sign(rotation.raw)).addSignature(a.sign(rotation.raw)).commit();
+      const rotated = rotation.sign(b, a).commit();
       const [byB, byA] = rotated.messages[1].signatures.map((signature) =>
         decodePrimitive(indexedSignatures, signature),
       );
@@ -594,14 +606,14 @@ describe(basename(import.meta.url), () => {
   describe("addAnchor", () => {
     test("should throw when the delegator does not delegate", () => {
       const delegator = incept({ keys: [first.publicKey], next: [second.publicKeyDigest], doNotDelegate: true });
-      const company = delegator.addSignature(first.sign(delegator.raw)).commit();
+      const company = delegator.sign(first).commit();
       const inception = incept({
         keys: [second.publicKey],
         next: [third.publicKeyDigest],
         delegator: company.identifier,
       });
       const anchoring = company.interact({ anchors: [inception.seal] });
-      const anchored = anchoring.addSignature(first.sign(anchoring.raw)).commit();
+      const anchored = anchoring.sign(first).commit();
 
       assert.throws(() => inception.addAnchor(anchored), /does not delegate/);
     });
@@ -626,10 +638,10 @@ describe(basename(import.meta.url), () => {
       });
       const other = incept({ keys: [third.publicKey], next: [first.publicKeyDigest] });
       const anchoring = other
-        .addSignature(third.sign(other.raw))
+        .sign(third)
         .commit()
         .interact({ anchors: [inception.seal] });
-      const impostor = anchoring.addSignature(third.sign(anchoring.raw)).commit();
+      const impostor = anchoring.sign(third).commit();
 
       assert.throws(() => inception.addAnchor(impostor), /has not anchored/);
     });

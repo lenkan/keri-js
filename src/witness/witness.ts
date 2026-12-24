@@ -120,8 +120,9 @@ export class Witness {
   constructor(options: WitnessOptions) {
     const signer = ed25519Signer(options.privateKey, { nonTransferable: true });
 
-    const inception = incept({ keys: [signer.publicKey], next: [] });
-    const kel = inception.addSignature(signer.sign(inception.raw)).commit();
+    const kel = incept({ keys: [signer.publicKey], next: [] })
+      .sign(signer)
+      .commit();
 
     const aid = kel.identifier;
     const timestamp = options.timestamp ?? new Date();
@@ -142,7 +143,7 @@ export class Witness {
       });
 
       for (const message of [location, endrole]) {
-        events.push({ message: message.addSignature(signer.sign(message.raw)).commit().message, timestamp });
+        events.push({ message: message.sign(signer).commit().message, timestamp });
       }
     }
 
@@ -195,7 +196,7 @@ export class Witness {
 
     this.#log.debug("issuing receipt", { aid: body.i, s: body.s, d: body.d });
 
-    const receipt = createReceipt(event, this.#signer.sign(event.raw));
+    const receipt = createReceipt(event, this.#signer);
     const stored = { ...event.addReceipt(receipt).message, sourceSeals: [] };
 
     await this.#save(stored);

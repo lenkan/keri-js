@@ -1,10 +1,10 @@
 import { blake3 } from "@noble/hashes/blake3.js";
 import { decodePrimitive, prefixes } from "../cesr/main.ts";
 import { nextKeyDigest } from "./digest.ts";
-import { ed25519Signer, type Signer } from "./signer.ts";
+import { type Ed25519Signer, ed25519Signer } from "./signer.ts";
 
-/** A generated key, usable as its own {@link Signer}. */
-export interface KeyPair extends Signer {
+/** A generated key, usable as its own signer. */
+export interface KeyPair extends Ed25519Signer {
   readonly privateKey: Uint8Array;
 
   /** The commitment to publish under `n` when this is the *next* key. */

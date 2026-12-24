@@ -292,7 +292,7 @@ function rebuild(log: Log): Rebuilt[] {
           results.push({ entry, message: wire, unwritable: "the API makes a receipt of one couple" });
         } else {
           const [witness] = receiptors(entry, target.state.witnesses, available);
-          results.push({ entry, message: createReceipt(target, witness.sign(target.raw)) });
+          results.push({ entry, message: createReceipt(target, witness) });
         }
         continue;
       }
@@ -301,11 +301,9 @@ function rebuild(log: Log): Rebuilt[] {
       let unwritable: string | undefined;
       try {
         pending = build(entry, current);
-        for (const signer of signers(entry, pending.state.keys, available)) {
-          pending = pending.addSignature(signer.sign(pending.raw));
-        }
+        pending = pending.sign(...signers(entry, pending.state.keys, available));
         for (const witness of receiptors(entry, pending.state.witnesses, available)) {
-          pending = pending.addReceipt(createReceipt(pending, witness.sign(pending.raw)));
+          pending = pending.addReceipt(createReceipt(pending, witness));
         }
       } catch (error) {
         if (!(error instanceof Unwritable)) {

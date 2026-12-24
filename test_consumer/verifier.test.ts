@@ -14,7 +14,6 @@ import {
   issue,
   type KeyEventLog,
   type KeyPair,
-  type PendingEvent,
   type Registry,
   type Verification,
   verify,
@@ -25,12 +24,10 @@ const SCHEMA = "EBfdlu8R27Fbx-ehrqwImnK-8Cm79sqbAQ4MmvEAYqao";
 const HOLDER = "EK6sRsUxUa4baTVYf_e2ketpucvddhhKHStYA7ho4foC";
 const [issuerKey, holderKey, verifierKey, next] = Array.from({ length: 4 }, () => generateKeyPair());
 
-function sign(event: PendingEvent, key: KeyPair): KeyEventLog {
-  return event.addSignature(key.sign(event.raw)).commit();
-}
-
 function createLog(key: KeyPair): KeyEventLog {
-  return sign(incept({ keys: [key.publicKey], next: [next.publicKeyDigest] }), key);
+  return incept({ keys: [key.publicKey], next: [next.publicKeyDigest] })
+    .sign(key)
+    .commit();
 }
 
 class Verifier {
@@ -47,11 +44,15 @@ class Verifier {
     // With what it knows, since the sender can leave out a revocation
     const result = await verify([this.#known, stream]);
 
-    const message = result.messages.find((signed) => readGrant(signed, result)?.recipient === this.identifier);
+    const message = result.messages.find(({ route }) => route === "/ipex/grant");
     const presented = message && readGrant(message, result);
-    const issuance = presented?.issuance;
-    if (!message || !issuance) {
+    if (!message || !presented?.issuance) {
       return result.problems.map(({ kind, subject, detail }) => `${kind} ${subject}: ${detail}`).join("\n");
+    }
+
+    // Otherwise whoever the holder presented it to could pass the presentation on
+    if (presented.recipient !== this.identifier) {
+      return "The presentation is to someone else";
     }
 
     // A presentation is made now, so with the keys the holder has now. Keys that were rotated away may be stolen.
@@ -60,7 +61,7 @@ class Verifier {
     }
 
     // Before anything is kept. Otherwise anyone can fill the memory with identifiers of their own.
-    const { credential, status } = issuance;
+    const { credential, status } = presented.issuance;
     if (!this.#known.logs.has(credential.issuer)) {
       return "The issuer is not trusted";
     }
@@ -86,25 +87,33 @@ class Verifier {
 function issued(holder: KeyEventLog) {
   let issuer = createLog(issuerKey);
   const creating = createRegistry({ issuer });
-  issuer = sign(issuer.interact({ anchors: [creating.seal] }), issuerKey);
+  issuer = issuer
+    .interact({ anchors: [creating.seal] })
+    .sign(issuerKey)
+    .commit();
   const registry = creating.addAnchor(issuer).commit();
 
   const credential = createCredential({ registry, schema: SCHEMA, issuee: holder.identifier, claims: { LEI: "1" } });
   const issuing = issue(credential);
-  issuer = sign(issuer.interact({ anchors: [issuing.seal] }), issuerKey);
+  issuer = issuer
+    .interact({ anchors: [issuing.seal] })
+    .sign(issuerKey)
+    .commit();
   return { issuer, registry, issuance: issuing.addAnchor(issuer).commit() };
 }
 
 function revoke(issuer: KeyEventLog, issuance: Issuance): { issuer: KeyEventLog; issuance: Issuance } {
   const revoking = issuance.revoke();
-  const anchoring = sign(issuer.interact({ anchors: [revoking.seal] }), issuerKey);
+  const anchoring = issuer
+    .interact({ anchors: [revoking.seal] })
+    .sign(issuerKey)
+    .commit();
   return { issuer: anchoring, issuance: revoking.addAnchor(anchoring).commit() };
 }
 
 /** The holder presents the credential to the verifier */
 function present(holder: KeyEventLog, issuance: Issuance, recipient: string): Encodable[] {
-  const message = holder.exchange(grant({ issuance, recipient }));
-  return [holder, message.addSignature(holderKey.sign(message.raw)).commit()];
+  return [holder, holder.exchange(grant({ issuance, recipient })).sign(holderKey).commit()];
 }
 
 async function trusting(issuer: KeyEventLog, registry: Registry): Promise<Verifier> {
@@ -154,11 +163,21 @@ describe("verifier", () => {
     const thiefKey = generateKeyPair();
     const thief = createLog(thiefKey);
     const message = thief.exchange(grant({ issuance, recipient: verifier.identifier }));
-    const stolen = encode([thief, message.addSignature(thiefKey.sign(message.raw)).commit()]);
+    const stolen = encode([thief, message.sign(thiefKey).commit()]);
 
     const answer = await verifier.present(stolen);
 
     assert.equal(answer, "The credential does not give access");
+  });
+
+  test("should refuse a presentation that was made to someone else", async () => {
+    const holder = createLog(holderKey);
+    const { issuer, registry, issuance } = issued(holder);
+    const verifier = await trusting(issuer, registry);
+
+    const answer = await verifier.present(encode(present(holder, issuance, HOLDER)));
+
+    assert.equal(answer, "The presentation is to someone else");
   });
 
   test("should refuse a presentation signed with keys that the holder has rotated away", async () => {
@@ -166,7 +185,10 @@ describe("verifier", () => {
     const { issuer, registry, issuance } = issued(holder);
     const verifier = await trusting(issuer, registry);
     const [, signed] = present(holder, issuance, verifier.identifier);
-    holder = sign(holder.rotate({ keys: [next.publicKey], next: [verifierKey.publicKeyDigest] }), next);
+    holder = holder
+      .rotate({ keys: [next.publicKey], next: [verifierKey.publicKeyDigest] })
+      .sign(next)
+      .commit();
 
     const answer = await verifier.present(encode([holder, signed]));
 
@@ -188,7 +210,7 @@ describe("verifier", () => {
     const holder = createLog(holderKey);
     const { issuer, issuance } = issued(holder);
     const message = issuer.exchange(grant({ issuance, recipient: holder.identifier }));
-    const signed = message.addSignature(issuerKey.sign(message.raw)).commit();
+    const signed = message.sign(issuerKey).commit();
 
     const admitting = holder.exchange(admit({ grant: signed }));
 
@@ -200,9 +222,11 @@ describe("verifier", () => {
     const holder = createLog(holderKey);
     const { issuer, issuance } = issued(holder);
     const granting = issuer.exchange(grant({ issuance, recipient: holder.identifier, note: "Your LEI" }));
-    const granted = granting.addSignature(issuerKey.sign(granting.raw)).commit();
-    const admitting = holder.exchange(admit({ grant: granted, note: "Thanks" }));
-    const admitted = admitting.addSignature(holderKey.sign(admitting.raw)).commit();
+    const granted = granting.sign(issuerKey).commit();
+    const admitted = holder
+      .exchange(admit({ grant: granted, note: "Thanks" }))
+      .sign(holderKey)
+      .commit();
 
     const { messages } = await verify([encode([holder, admitted])]);
 

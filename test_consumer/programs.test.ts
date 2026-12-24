@@ -15,7 +15,6 @@ import {
   type PendingEvent,
   parse,
   propose,
-  type ReceiptMessage,
   verify,
 } from "keri";
 
@@ -26,31 +25,27 @@ async function keyEvents(stream: Uint8Array): Promise<KeyEventMessage[]> {
   return messages.filter((message) => message.kind === "key-event");
 }
 
-/** What a witness sends back for the last event */
-function receiptFrom(witness: KeyPair, event: PendingEvent): ReceiptMessage {
-  return createReceipt(event, witness.sign(event.raw));
-}
-
 describe("programs", () => {
   describe("one key", () => {
     test("should create, interact, rotate, store and load in version 1", async () => {
       const [first, second, third] = [generateKeyPair(), generateKeyPair(), generateKeyPair()];
 
-      const inception = incept({ keys: [first.publicKey], next: [second.publicKeyDigest] });
-      let alice = inception.addSignature(first.sign(inception.raw)).commit();
-
-      const interaction = alice.interact({ anchors: [{ kind: "digest", digest: digest(contract) }] });
-      alice = interaction.addSignature(first.sign(interaction.raw)).commit();
-
+      let alice = incept({ keys: [first.publicKey], next: [second.publicKeyDigest] })
+        .sign(first)
+        .commit();
+      alice = alice
+        .interact({ anchors: [{ kind: "digest", digest: digest(contract) }] })
+        .sign(first)
+        .commit();
       const rotation = alice.rotate({ keys: [second.publicKey], next: [third.publicKeyDigest] });
-      alice = rotation.addSignature(second.sign(rotation.raw)).commit();
+      alice = rotation.sign(second).commit();
 
       const { logs } = await verify([encode([alice])]);
       const loaded = logs.get(alice.identifier);
       assert.ok(loaded);
       assert.deepEqual(loaded.state, alice.state);
       assert.deepEqual(alice.state, {
-        identifier: inception.identifier,
+        identifier: rotation.identifier,
         version: 1,
         sequence: 2,
         digest: rotation.seal.digest,
@@ -69,14 +64,15 @@ describe("programs", () => {
     test("should create, interact, rotate, store and load in version 2", async () => {
       const [first, second, third] = [generateKeyPair(), generateKeyPair(), generateKeyPair()];
 
-      const inception = incept({ version: 2, keys: [first.publicKey], next: [second.publicKeyDigest] });
-      let alice = inception.addSignature(first.sign(inception.raw)).commit();
-
+      let alice = incept({ version: 2, keys: [first.publicKey], next: [second.publicKeyDigest] })
+        .sign(first)
+        .commit();
       const interaction = alice.interact({ anchors: [{ kind: "digest", digest: digest(contract) }] });
-      alice = interaction.addSignature(first.sign(interaction.raw)).commit();
-
-      const rotation = alice.rotate({ keys: [second.publicKey], next: [third.publicKeyDigest] });
-      alice = rotation.addSignature(second.sign(rotation.raw)).commit();
+      alice = interaction.sign(first).commit();
+      alice = alice
+        .rotate({ keys: [second.publicKey], next: [third.publicKeyDigest] })
+        .sign(second)
+        .commit();
 
       const { logs } = await verify([encode([alice])]);
       const loaded = logs.get(alice.identifier);
@@ -98,31 +94,31 @@ describe("programs", () => {
         next: [second.publicKeyDigest],
         witnesses: [w1.publicKey, w2.publicKey, w3.publicKey],
         witnessThreshold: 2,
-      });
-      inception = inception.addSignature(first.sign(inception.raw));
-      inception = inception.addReceipt(receiptFrom(w1, inception));
+      }).sign(first);
+      inception = inception.addReceipt(createReceipt(inception, w1));
       assert.deepEqual(inception.missing.receipts, [w2.publicKey, w3.publicKey]);
-      inception = inception.addReceipt(receiptFrom(w2, inception));
+      inception = inception.addReceipt(createReceipt(inception, w2));
       assert.deepEqual(inception.missing.receipts, []);
 
       let alice = inception.commit();
-      alice = alice.addReceipt(receiptFrom(w3, inception));
+      alice = alice.addReceipt(createReceipt(inception, w3));
       assert.equal(alice.messages[0].witnessSignatures.length, 3);
 
-      let rotation = alice.rotate({
-        keys: [second.publicKey],
-        next: [third.publicKeyDigest],
-        witnesses: [w2.publicKey, w3.publicKey, w4.publicKey],
-        witnessThreshold: 2,
-      });
-      rotation = rotation.addSignature(second.sign(rotation.raw));
+      const rotation = alice
+        .rotate({
+          keys: [second.publicKey],
+          next: [third.publicKeyDigest],
+          witnesses: [w2.publicKey, w3.publicKey, w4.publicKey],
+          witnessThreshold: 2,
+        })
+        .sign(second);
 
       const { pending } = await verify([encode([rotation])]);
       const loaded = pending.get(rotation.identifier);
       assert.ok(loaded);
       assert.deepEqual(loaded.missing.receipts, [w2.publicKey, w3.publicKey, w4.publicKey]);
 
-      alice = loaded.addReceipt(receiptFrom(w2, loaded), receiptFrom(w3, loaded), receiptFrom(w4, loaded)).commit();
+      alice = loaded.addReceipt(...[w2, w3, w4].map((witness) => createReceipt(loaded, witness))).commit();
       assert.deepEqual(alice.state.witnesses, [w2.publicKey, w3.publicKey, w4.publicKey]);
     });
 
@@ -136,26 +132,26 @@ describe("programs", () => {
         next: [second.publicKeyDigest],
         witnesses: [w1.publicKey, w2.publicKey, w3.publicKey],
         witnessThreshold: 2,
-      });
-      inception = inception.addSignature(first.sign(inception.raw));
-      inception = inception.addReceipt(receiptFrom(w1, inception));
-      inception = inception.addReceipt(receiptFrom(w2, inception));
+      }).sign(first);
+      inception = inception.addReceipt(createReceipt(inception, w1));
+      inception = inception.addReceipt(createReceipt(inception, w2));
 
       let alice = inception.commit();
-      alice = alice.addReceipt(receiptFrom(w3, inception));
+      alice = alice.addReceipt(createReceipt(inception, w3));
 
-      let rotation = alice.rotate({
-        keys: [second.publicKey],
-        next: [third.publicKeyDigest],
-        witnesses: [w2.publicKey, w3.publicKey, w4.publicKey],
-        witnessThreshold: 2,
-      });
-      rotation = rotation.addSignature(second.sign(rotation.raw));
+      const rotation = alice
+        .rotate({
+          keys: [second.publicKey],
+          next: [third.publicKeyDigest],
+          witnesses: [w2.publicKey, w3.publicKey, w4.publicKey],
+          witnessThreshold: 2,
+        })
+        .sign(second);
 
       const { pending } = await verify([encode([rotation])]);
       const loaded = pending.get(rotation.identifier);
       assert.ok(loaded);
-      alice = loaded.addReceipt(receiptFrom(w2, loaded), receiptFrom(w3, loaded), receiptFrom(w4, loaded)).commit();
+      alice = loaded.addReceipt(...[w2, w3, w4].map((witness) => createReceipt(loaded, witness))).commit();
       assert.equal(alice.state.version, 2);
       assert.deepEqual(alice.state.witnesses, [w2.publicKey, w3.publicKey, w4.publicKey]);
     });
@@ -170,31 +166,28 @@ describe("programs", () => {
       const [message] = await keyEvents(proposal);
       const pending = propose(message, log);
       const signature = ed25519.sign(pending.raw, server.privateKey);
-      return encode([pending.addSignature({ publicKey: server.publicKey, signature }).message]);
+      return encode([pending.sign({ publicKey: server.publicKey, signature }).message]);
     }
 
     async function sign(key: KeyPair, proposal: Uint8Array, log: KeyEventLog | null): Promise<Uint8Array> {
       const [message] = await keyEvents(proposal);
-      const pending = propose(message, log);
-      return encode([pending.addSignature(key.sign(pending.raw)).message]);
+      return encode([propose(message, log).sign(key).message]);
     }
 
     test("should commit with two signatures, and take the third after the log has moved on in version 1", async () => {
-      let inception = incept({
+      const inception = incept({
         keys: [laptop.publicKey, server.publicKey, phone.publicKey],
         threshold: 2,
         next: nexts.map((next) => next.publicKeyDigest),
         nextThreshold: 2,
-      });
-      inception = inception.addSignature(laptop.sign(inception.raw));
+      }).sign(laptop);
       assert.deepEqual(inception.missing.signatures, [server.publicKey, phone.publicKey]);
 
       const fromPhone = await sign(phone, encode([inception.message]), null);
       const [fromServer] = await keyEvents(await approve(encode([inception.message]), null));
       let group = inception.merge(fromServer).commit();
 
-      const interaction = group.interact({ anchors: [{ kind: "digest", digest: digest(contract) }] });
-      const signed = interaction.addSignature(laptop.sign(interaction.raw));
+      const signed = group.interact({ anchors: [{ kind: "digest", digest: digest(contract) }] }).sign(laptop);
       const [approved] = await keyEvents(await approve(encode([signed.message]), group));
       group = signed.merge(approved).commit();
 
@@ -207,21 +200,19 @@ describe("programs", () => {
     });
 
     test("should commit with two signatures, and take the third after the log has moved on in version 2", async () => {
-      let inception = incept({
+      const inception = incept({
         version: 2,
         keys: [laptop.publicKey, server.publicKey, phone.publicKey],
         threshold: 2,
         next: nexts.map((next) => next.publicKeyDigest),
         nextThreshold: 2,
-      });
-      inception = inception.addSignature(laptop.sign(inception.raw));
+      }).sign(laptop);
 
       const fromPhone = await sign(phone, encode([inception.message]), null);
       const [fromServer] = await keyEvents(await approve(encode([inception.message]), null));
       let group = inception.merge(fromServer).commit();
 
-      const interaction = group.interact({ anchors: [{ kind: "digest", digest: digest(contract) }] });
-      const signed = interaction.addSignature(laptop.sign(interaction.raw));
+      const signed = group.interact({ anchors: [{ kind: "digest", digest: digest(contract) }] }).sign(laptop);
       const [approved] = await keyEvents(await approve(encode([signed.message]), group));
       group = signed.merge(approved).commit();
 
@@ -237,33 +228,35 @@ describe("programs", () => {
     const companyKeys = [generateKeyPair(), generateKeyPair()];
 
     function createCompany(version: 1 | 2): KeyEventLog {
-      const inception = incept({ version, keys: [companyKeys[0].publicKey], next: [companyKeys[1].publicKeyDigest] });
-      return inception.addSignature(companyKeys[0].sign(inception.raw)).commit();
+      const [key, next] = companyKeys;
+      return incept({ version, keys: [key.publicKey], next: [next.publicKeyDigest] })
+        .sign(key)
+        .commit();
     }
 
     /** The company anchors the event, and gives its log back */
     function approve(company: KeyEventLog, event: PendingEvent): KeyEventLog {
-      const approval = company.interact({ anchors: [event.seal] });
-      return approval.addSignature(companyKeys[0].sign(approval.raw)).commit();
+      return company
+        .interact({ anchors: [event.seal] })
+        .sign(companyKeys[0])
+        .commit();
     }
 
     test("should be anchored by its delegator at inception and rotation in version 1", async () => {
       const [first, second, third] = [generateKeyPair(), generateKeyPair(), generateKeyPair()];
       let company = createCompany(1);
 
-      let inception = incept({
+      const inception = incept({
         keys: [first.publicKey],
         next: [second.publicKeyDigest],
         delegator: company.identifier,
-      });
-      inception = inception.addSignature(first.sign(inception.raw));
+      }).sign(first);
       assert.equal(inception.missing.anchor, company.identifier);
 
       company = approve(company, inception);
       let team = inception.addAnchor(company).commit();
 
-      let rotation = team.rotate({ keys: [second.publicKey], next: [third.publicKeyDigest] });
-      rotation = rotation.addSignature(second.sign(rotation.raw));
+      const rotation = team.rotate({ keys: [second.publicKey], next: [third.publicKeyDigest] }).sign(second);
       assert.equal(rotation.missing.anchor, company.identifier);
 
       company = approve(company, rotation);
@@ -281,19 +274,17 @@ describe("programs", () => {
       const [first, second, third] = [generateKeyPair(), generateKeyPair(), generateKeyPair()];
       let company = createCompany(2);
 
-      let inception = incept({
+      const inception = incept({
         version: 2,
         keys: [first.publicKey],
         next: [second.publicKeyDigest],
         delegator: company.identifier,
-      });
-      inception = inception.addSignature(first.sign(inception.raw));
+      }).sign(first);
 
       company = approve(company, inception);
       let team = inception.addAnchor(company).commit();
 
-      let rotation = team.rotate({ keys: [second.publicKey], next: [third.publicKeyDigest] });
-      rotation = rotation.addSignature(second.sign(rotation.raw));
+      const rotation = team.rotate({ keys: [second.publicKey], next: [third.publicKeyDigest] }).sign(second);
 
       company = approve(company, rotation);
       team = rotation.addAnchor(company).commit();

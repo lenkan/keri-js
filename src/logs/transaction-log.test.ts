@@ -21,7 +21,7 @@ const key = generateKeyPair();
 const next = generateKeyPair();
 
 function sign(event: PendingEvent): KeyEventLog {
-  return event.addSignature(key.sign(event.raw)).commit();
+  return event.sign(key).commit();
 }
 
 function createIssuer(version: 1 | 2 = 1): KeyEventLog {

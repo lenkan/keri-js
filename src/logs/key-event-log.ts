@@ -18,11 +18,12 @@ import {
   verifyInception,
 } from "../key-events/main.ts";
 import {
-  encodeSignature,
   indexOfCommitment,
   indexSignatures,
   parseThreshold,
   type Signature,
+  type Signer,
+  signatureOf,
   verifySignature,
   verifySignatures,
 } from "../keys/main.ts";
@@ -160,7 +161,8 @@ export interface PendingEvent {
   };
 
   // Each of them throws when what is added is not valid, or does not belong here.
-  addSignature(signature: Signature): PendingEvent;
+  /** With signers, or with signatures of `raw` made somewhere else */
+  sign(...by: (Signer | Signature)[]): PendingEvent;
   addReceipt(...receipts: ReceiptMessage[]): PendingEvent;
   /** The log of the delegator, where the anchor is looked up */
   addAnchor(delegator: KeyEventLog): PendingEvent;
@@ -317,17 +319,17 @@ export function settle(event: PendingEvent): { log: KeyEventLog | null; pending:
 }
 
 /** A receipt of an event, for a witness to send back */
-export function createReceipt(event: PendingEvent, signature: Signature): ReceiptMessage {
+export function createReceipt(event: PendingEvent, by: Signer | Signature): ReceiptMessage {
   const entry = lastOf(entriesOf(event));
-  const encoded = encodeSignature(signature.publicKey, signature.signature);
+  const signed = signatureOf(entry.message.raw, by);
 
-  const result = verifySignature(entry.message.raw, signature.publicKey, encoded);
+  const result = verifySignature(entry.message.raw, signed.publicKey, signed.signature);
   if (!result.ok) {
-    throw new Error(`Invalid signature by ${signature.publicKey}: ${result.error}`);
+    throw new Error(`Invalid signature by ${signed.publicKey}: ${result.error}`);
   }
 
   // A couple, not a signature indexed by the witnesses, since that is what KERIpy sends and expects back.
-  return receipt(entry.message, [{ publicKey: signature.publicKey, signature: encoded }]);
+  return receipt(entry.message, [signed]);
 }
 
 class Log implements KeyEventLog {
@@ -451,28 +453,8 @@ class Pending implements PendingEvent {
     return { event: entry.body.d, ...missingOf(entry) };
   }
 
-  addSignature(signature: Signature): PendingEvent {
-    const entries = entriesOf(this);
-    const entry = lastOf(entries);
-    const { keys } = entry.state;
-    const encoded = encodeSignature(signature.publicKey, signature.signature);
-
-    if (!keys.includes(signature.publicKey)) {
-      throw new Error(`${signature.publicKey} is not a signing key of this event`);
-    }
-
-    const result = verifySignature(entry.message.raw, signature.publicKey, encoded);
-    if (!result.ok) {
-      throw new Error(`Invalid signature by ${signature.publicKey}: ${result.error}`);
-    }
-
-    const [indexed] = indexSignatures(
-      [{ publicKey: signature.publicKey, signature: encoded }],
-      keys,
-      entry.priorNext?.digests,
-    );
-    const message = { ...entry.message, signatures: addIndexed(entry.message.signatures, indexed) };
-    return new Pending(entries.with(-1, { ...entry, message }));
+  sign(...by: (Signer | Signature)[]): PendingEvent {
+    return new Pending(by.reduce(withSignature, entriesOf(this)));
   }
 
   addReceipt(...receipts: ReceiptMessage[]): PendingEvent {
@@ -517,6 +499,25 @@ class Pending implements PendingEvent {
 
     return new Log(entries);
   }
+}
+
+function withSignature(entries: Entries, by: Signer | Signature): Entries {
+  const entry = lastOf(entries);
+  const { keys } = entry.state;
+  const signed = signatureOf(entry.message.raw, by);
+
+  if (!keys.includes(signed.publicKey)) {
+    throw new Error(`${signed.publicKey} is not a signing key of this event`);
+  }
+
+  const result = verifySignature(entry.message.raw, signed.publicKey, signed.signature);
+  if (!result.ok) {
+    throw new Error(`Invalid signature by ${signed.publicKey}: ${result.error}`);
+  }
+
+  const [indexed] = indexSignatures([signed], keys, entry.priorNext?.digests);
+  const message = { ...entry.message, signatures: addIndexed(entry.message.signatures, indexed) };
+  return entries.with(-1, { ...entry, message });
 }
 
 /** Checks that `message` can follow `entries`, and adds it with the signatures it has. */

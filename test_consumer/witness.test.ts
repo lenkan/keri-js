@@ -14,12 +14,11 @@ function createWitness(): Witness {
 function signedInception(witness: Witness): PendingEvent {
   const current = generateKeyPair();
   const next = generateKeyPair();
-  const inception = incept({
+  return incept({
     keys: [current.publicKey],
     next: [next.publicKeyDigest],
     witnesses: [witness.identifier],
-  });
-  return inception.addSignature(current.sign(inception.raw));
+  }).sign(current);
 }
 
 function requestReceipt(witness: Witness, event: PendingEvent): Promise<Response> {

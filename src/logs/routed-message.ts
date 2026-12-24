@@ -9,10 +9,11 @@ import {
 } from "../events/main.ts";
 import {
   digestCode,
-  encodeSignature,
   indexSignatures,
   isTransferable,
   type Signature,
+  type Signer,
+  signatureOf,
   verifySignature,
 } from "../keys/main.ts";
 import { exchange, exchangeV2, query, queryV2, reply, replyV2 } from "../routed-events/main.ts";
@@ -58,8 +59,11 @@ export interface PendingMessage {
   readonly messages: readonly KeriMessage[];
   /** Keys that can still sign. Empty when the threshold is met. */
   readonly missing: { signatures: string[] };
-  /** Throws when it is not valid, or not by one of the keys */
-  addSignature(signature: Signature): PendingMessage;
+  /**
+   * With signers, or with signatures of `raw` made somewhere else. Throws when one is not valid, or not by one of
+   * the keys.
+   */
+  sign(...by: (Signer | Signature)[]): PendingMessage;
   /** A copy of this message, with signatures that someone else has collected */
   merge(message: RoutedMessage): PendingMessage;
   /** Throws if a signature is missing. */
@@ -190,24 +194,28 @@ class Pending implements PendingMessage {
     return { signatures: unsigned(keys, threshold, this.#endorsement().signatures.map(indexOf)) };
   }
 
-  addSignature(signature: Signature): PendingMessage {
-    const { identifier, keys } = this.#speaker;
-    const encoded = encodeSignature(signature.publicKey, signature.signature);
+  sign(...by: (Signer | Signature)[]): PendingMessage {
+    return by.reduce<Pending>((pending, one) => pending.#signedBy(one), this);
+  }
 
-    if (!keys.includes(signature.publicKey)) {
-      throw new Error(`${signature.publicKey} is not a signing key of ${identifier}`);
+  #signedBy(by: Signer | Signature): Pending {
+    const { identifier, keys } = this.#speaker;
+    const signed = signatureOf(this.raw, by);
+
+    if (!keys.includes(signed.publicKey)) {
+      throw new Error(`${signed.publicKey} is not a signing key of ${identifier}`);
     }
 
-    const result = verifySignature(this.raw, signature.publicKey, encoded);
+    const result = verifySignature(this.raw, signed.publicKey, signed.signature);
     if (!result.ok) {
-      throw new Error(`Invalid signature by ${signature.publicKey}: ${result.error}`);
+      throw new Error(`Invalid signature by ${signed.publicKey}: ${result.error}`);
     }
 
     if (!isTransferable(identifier)) {
-      return this.#withCouple(encoded);
+      return this.#withCouple(signed.signature);
     }
 
-    const [indexed] = indexSignatures([{ publicKey: signature.publicKey, signature: encoded }], keys);
+    const [indexed] = indexSignatures([signed], keys);
     return this.#withSignatures(addIndexed(this.#endorsement().signatures, indexed));
   }
 

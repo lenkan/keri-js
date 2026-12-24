@@ -36,7 +36,7 @@ function makeController(witnesses: string[] = []) {
   const key = generateKeyPair();
   const next = generateKeyPair();
   const inception = incept({ keys: [key.publicKey], next: [next.publicKeyDigest], witnesses });
-  const pending = inception.addSignature(key.sign(inception.raw));
+  const pending = inception.sign(key);
 
   return {
     aid: pending.identifier,
@@ -54,7 +54,7 @@ type Controller = ReturnType<typeof makeController>;
 function receiptFrom(event: PendingEvent, key: { privateKey: Uint8Array; publicKey: string }): ReceiptMessage {
   const any = generateKeyPair({ nonTransferable: true });
   return {
-    ...createReceipt(event, any.sign(event.raw)),
+    ...createReceipt(event, any),
     couples: [{ publicKey: key.publicKey, signature: signRaw(event.raw, key.privateKey) }],
   };
 }
@@ -68,7 +68,7 @@ async function backedBy(witness: Witness): Promise<Controller & { log: KeyEventL
 
 function interaction(log: KeyEventLog, signer: KeyPair, data = ""): KeyEventMessage {
   const pending = log.interact({ anchors: data ? [{ kind: "digest", digest: digest(data) }] : [] });
-  return pending.addSignature(signer.sign(pending.raw)).message;
+  return pending.sign(signer).message;
 }
 
 function committed(controller: Controller): KeyEventLog {
@@ -87,7 +87,7 @@ function forwardTo(controller: Controller, topic: string, payload: KeriMessage):
 
 function pollFor(controller: Controller, src: string, topics: Record<string, number>, as: Controller = controller) {
   const query = committed(as).query({ route: "mbx", query: { src, i: controller.aid, topics } });
-  return query.addSignature(as.signer.sign(query.raw)).commit().message;
+  return query.sign(as.signer).commit().message;
 }
 
 /** Any message is a valid mailbox payload; an icp is the cheapest one to make. */
@@ -106,7 +106,7 @@ function roleReply(controller: Controller, witness: Witness, timestamp: Date) {
     data: { cid: controller.aid, role: "mailbox", eid: witness.identifier },
     timestamp,
   });
-  return reply.addSignature(controller.signer.sign(reply.raw)).commit().message;
+  return reply.sign(controller.signer).commit().message;
 }
 
 describe(basename(import.meta.url), () => {
@@ -435,7 +435,7 @@ describe(basename(import.meta.url), () => {
           next: [generateKeyPair().publicKeyDigest],
           witnesses: [witness.identifier, late.publicKey],
         });
-      await witness.receipt(rotation.addSignature(next.sign(rotation.raw)).message);
+      await witness.receipt(rotation.sign(next).message);
 
       await witness.handleMessage(receipts[1]);
       await witness.handleMessage(receipts[2]);
@@ -601,7 +601,7 @@ describe(basename(import.meta.url), () => {
       const controller = await backedBy(witness);
       const stale = roleReply(controller, witness, new Date("2026-01-01T00:00:00Z"));
       const rotation = controller.log.rotate({ keys: [controller.next.publicKey], next: [] });
-      await witness.receipt(rotation.addSignature(controller.next.sign(rotation.raw)).message);
+      await witness.receipt(rotation.sign(controller.next).message);
 
       await witness.handleMessage(stale);
 

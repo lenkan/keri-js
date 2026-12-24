@@ -7,15 +7,22 @@ import { indexOfCommitment } from "./digest.ts";
  *
  * Synchronous, because the keys this holds are in memory. A key that must be
  * awaited — an HSM, a hardware wallet, a non-extractable WebCrypto `CryptoKey`
- * — is not a `Signer`: sign with it yourself and pass the result as
- * {@link Signature `signatures`}.
+ * — is not a `Signer`: sign with it yourself and pass the {@link Signature} on.
  */
 export interface Signer {
   /** CESR-encoded public key. */
   readonly publicKey: string;
 
-  /** Unindexed, together with the key, so that it can be added as it is. */
-  sign(payload: Uint8Array): Signature & { signature: string };
+  sign(payload: Uint8Array): Signature;
+}
+
+/** The signature in CESR, made with the signer when it is one */
+export function signatureOf(payload: Uint8Array, by: Signer | Signature): Signature & { signature: string } {
+  const { publicKey, signature } = "sign" in by ? by.sign(payload) : by;
+  if (publicKey === undefined || signature === undefined) {
+    throw new Error("Not a signature. A signer that is async has to be awaited first.");
+  }
+  return { publicKey, signature: encodeSignature(publicKey, signature) };
 }
 
 /** An unindexed signature paired with the key that produced it. */
@@ -25,6 +32,11 @@ export interface Signature {
   signature: string | Uint8Array | ArrayBuffer;
 }
 
+/** Holds an Ed25519 key, and gives its signatures in CESR */
+export interface Ed25519Signer extends Signer {
+  sign(payload: Uint8Array): Signature & { signature: string };
+}
+
 export interface PublicKeyOptions {
   /** Ed25519 when left out, which is the only one so far */
   algorithm?: "Ed25519";
@@ -32,7 +44,7 @@ export interface PublicKeyOptions {
   nonTransferable?: boolean;
 }
 
-export function ed25519Signer(privateKey: Uint8Array, options?: { nonTransferable?: boolean }): Signer {
+export function ed25519Signer(privateKey: Uint8Array, options?: { nonTransferable?: boolean }): Ed25519Signer {
   const publicKey = encodePublicKey(ed25519.getPublicKey(privateKey), { nonTransferable: options?.nonTransferable });
 
   return {

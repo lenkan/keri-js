@@ -8,13 +8,14 @@
 export { type DigestCode, digest, digestCode, digestWith, indexOfCommitment, nextKeyDigest } from "./digest.ts";
 export { type GenerateKeyPairOptions, generateKeyPair, isTransferable, type KeyPair } from "./keys.ts";
 export {
+  type Ed25519Signer,
   ed25519Signer,
   encodePublicKey,
-  encodeSignature,
   indexSignatures,
   type PublicKeyOptions,
   type Signature,
   type Signer,
+  signatureOf,
 } from "./signer.ts";
 export { parseThreshold, type Threshold, type WeightedThreshold } from "./threshold.ts";
 export {

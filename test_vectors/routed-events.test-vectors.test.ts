@@ -48,11 +48,11 @@ function sender(vectors: Vectors, version: 1 | 2): KeyEventLog {
     keys: [key.publicKey],
     next: [digest(signer(vectors.sender.next).publicKey)],
   });
-  return inception.addSignature(key.sign(inception.raw)).commit();
+  return inception.sign(key).commit();
 }
 
 function signed(vectors: Vectors, pending: PendingMessage): KeriMessage {
-  const [message] = pending.addSignature(signer(vectors.sender.seed).sign(pending.raw)).commit().messages;
+  const [message] = pending.sign(signer(vectors.sender.seed)).commit().messages;
   return message;
 }
 

@@ -30,7 +30,7 @@ describe("keri", () => {
 
     const inception = incept({ keys: [publicKey], next: [digest(generateKeyPair().publicKey)] });
     const signature = await crypto.subtle.sign("Ed25519", key.privateKey, inception.raw);
-    const log = inception.addSignature({ publicKey, signature }).commit();
+    const log = inception.sign({ publicKey, signature }).commit();
 
     assert.equal(log.state.keys[0], publicKey);
   });
@@ -38,8 +38,9 @@ describe("keri", () => {
   test("writes a log that parses back, and verifies", async () => {
     const key = generateKeyPair();
     const next = generateKeyPair();
-    const inception = incept({ keys: [key.publicKey], next: [next.publicKeyDigest] });
-    const log = inception.addSignature(key.sign(inception.raw)).commit();
+    const log = incept({ keys: [key.publicKey], next: [next.publicKeyDigest] })
+      .sign(key)
+      .commit();
 
     const stream = encode(log.messages);
     const [read, ...rest] = await Array.fromAsync(parse(stream));

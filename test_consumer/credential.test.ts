@@ -1,37 +1,26 @@
 import assert from "node:assert";
 import { test } from "node:test";
-import {
-  createCredential,
-  createRegistry,
-  encode,
-  generateKeyPair,
-  incept,
-  issue,
-  type KeyEventLog,
-  type PendingEvent,
-  type Signer,
-  verify,
-} from "keri";
+import { createCredential, createRegistry, encode, generateKeyPair, incept, issue, verify } from "keri";
 import { grant, readGrant } from "keri/ipex";
 
 const SCHEMA = "EBfdlu8R27Fbx-ehrqwImnK-8Cm79sqbAQ4MmvEAYqao";
 const HOLDER = "EK6sRsUxUa4baTVYf_e2ketpucvddhhKHStYA7ho4foC";
-
-/** For one key in memory and no witnesses */
-function sign(event: PendingEvent, signer: Signer): KeyEventLog {
-  return event.addSignature(signer.sign(event.raw)).commit();
-}
 
 // Program 5 of docs/plan/keri-api, and the credential example of the README. Keep the two the same.
 test("issues, grants, stores, loads and revokes a credential", async () => {
   const key = generateKeyPair();
   const next = generateKeyPair();
 
-  let issuer = sign(incept({ keys: [key.publicKey], next: [next.publicKeyDigest] }), key);
+  let issuer = incept({ keys: [key.publicKey], next: [next.publicKeyDigest] })
+    .sign(key)
+    .commit();
 
   // A registry is a log of its own. The issuer only anchors its seal.
   const creating = createRegistry({ issuer });
-  issuer = sign(issuer.interact({ anchors: [creating.seal] }), key);
+  issuer = issuer
+    .interact({ anchors: [creating.seal] })
+    .sign(key)
+    .commit();
   const registry = creating.addAnchor(issuer).commit();
 
   // A credential is a document, and its issuance is a log of its own
@@ -42,16 +31,23 @@ test("issues, grants, stores, loads and revokes a credential", async () => {
     claims: { LEI: "5493001KJTIIGC8Y1R17" },
   });
   const issuing = issue(credential);
-  issuer = sign(issuer.interact({ anchors: [issuing.seal] }), key);
+  issuer = issuer
+    .interact({ anchors: [issuing.seal] })
+    .sign(key)
+    .commit();
   const issuance = issuing.addAnchor(issuer).commit();
 
   // Send it to the holder, with everything that proves it
-  const message = issuer.exchange(grant({ issuance, recipient: HOLDER }));
-  const signed = message.addSignature(key.sign(message.raw)).commit();
+  const signed = issuer
+    .exchange(grant({ issuance, recipient: HOLDER }))
+    .sign(key)
+    .commit();
   const received = await verify([encode([issuer, registry, signed])]);
 
   assert.deepEqual(received.problems, []);
-  assert.equal(readGrant(received.messages[0], received)?.issuance?.credential.issuee, HOLDER);
+  const message = received.messages.find(({ route }) => route === "/ipex/grant");
+  const granted = message && readGrant(message, received);
+  assert.equal(granted?.issuance?.credential.issuee, HOLDER);
 
   // Revoke it, a year later and in another process
   const stored = encode([issuer, registry, issuance]);
@@ -61,7 +57,10 @@ test("issues, grants, stores, loads and revokes a credential", async () => {
   assert.ok(loadedIssuer && loadedIssuance);
 
   const revoking = loadedIssuance.revoke();
-  const laterIssuer = sign(loadedIssuer.interact({ anchors: [revoking.seal] }), key);
+  const laterIssuer = loadedIssuer
+    .interact({ anchors: [revoking.seal] })
+    .sign(key)
+    .commit();
   const revoked = revoking.addAnchor(laterIssuer).commit();
   assert.equal(revoked.status, "revoked");
 
