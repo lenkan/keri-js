@@ -163,6 +163,28 @@ describe(basename(import.meta.url), () => {
       await assert.rejects(() => witness.receipt(msg), WitnessError);
     });
 
+    test("should reject an event signed by too few, also while the one before it lacks receipts", async () => {
+      const witness = makeWitness();
+      const other = generateKeyPair({ nonTransferable: true });
+      const [one, two] = [generateKeyPair(), generateKeyPair()];
+      const inception = incept({
+        keys: [one.publicKey, two.publicKey],
+        next: [generateKeyPair().publicKeyDigest],
+        witnesses: [witness.identifier, other.publicKey],
+        witnessThreshold: 2,
+      })
+        .sign(one)
+        .sign(two);
+      const log = inception
+        .receipt(await witness.receipt(inception.message))
+        .receipt(createReceipt(inception, other))
+        .commit();
+      const partly = log.interact({ anchors: [] }).sign(one);
+
+      await assert.rejects(() => witness.receipt(partly.message), /Threshold not met/);
+      await witness.receipt(partly.sign(two).message);
+    });
+
     test("should store the event so getKeyEvents returns it", async () => {
       const witness = makeWitness();
       const msg = makeController([witness.identifier]).message;

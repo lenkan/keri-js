@@ -173,7 +173,8 @@ export class Witness {
       throw new WitnessError(`Failed to append message to KEL: ${reason}`);
     }
 
-    if (event.missing.signatures.length > 0) {
+    // Not `event.missing`, which is about the first incomplete event: often an earlier one, that lacks receipts.
+    if (event.events.some(({ missing }) => missing.signatures.length > 0)) {
       this.#log.warn("rejecting receipt: signing threshold not met", { aid: body.i, s: body.s, d: body.d });
       throw new WitnessError("Failed to append message to KEL: Threshold not met");
     }
