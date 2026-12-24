@@ -80,8 +80,8 @@ log = event.merge(reply).commit();
 const event = incept({ keys, next, witnesses: [w1, w2, w3], witnessThreshold: 2 }).sign(key);
 // Store `event` before you send it, so that you never sign another one in its place
 
-let log = event.addReceipt(receipt1).addReceipt(receipt2).commit();
-log = log.addReceipt(receipt3); // one that arrives later
+let log = event.receipt(receipt1).receipt(receipt2).commit();
+log = log.receipt(receipt3); // one that arrives later
 ```
 
 ### Delegate
@@ -93,7 +93,7 @@ company = company
   .interact({ anchors: [event.seal] })
   .sign(companyKey)
   .commit();
-const team = event.addAnchor(company).commit();
+const team = event.anchor(company).commit();
 ```
 
 ### Issue and revoke a credential
@@ -109,7 +109,7 @@ issuer = issuer
   .interact({ anchors: [creating.seal] })
   .sign(key)
   .commit();
-const registry = creating.addAnchor(issuer).commit();
+const registry = creating.anchor(issuer).commit();
 
 const credential = createCredential({ registry, schema, issuee: holder, claims: { LEI: "5493001KJTIIGC8Y1R17" } });
 const issuing = issue(credential);
@@ -117,7 +117,7 @@ issuer = issuer
   .interact({ anchors: [issuing.seal] })
   .sign(key)
   .commit();
-const issuance = issuing.addAnchor(issuer).commit();
+const issuance = issuing.anchor(issuer).commit();
 
 const message = issuer
   .exchange(grant({ issuance, recipient: holder }))
@@ -130,7 +130,7 @@ issuer = issuer
   .interact({ anchors: [revoking.seal] })
   .sign(key)
   .commit();
-const revoked = revoking.addAnchor(issuer).commit();
+const revoked = revoking.anchor(issuer).commit();
 ```
 
 `log.exchange`, `log.reply` and `log.query` make any other signed message.

@@ -130,7 +130,7 @@ export interface KeyEventLog {
   query(args: QueryArgs): PendingMessage;
 
   /** Receipts that arrive after the commit. A receipt names its event. */
-  addReceipt(receipt: ReceiptMessage): KeyEventLog;
+  receipt(receipt: ReceiptMessage): KeyEventLog;
   /** Signatures that arrive after the commit, on a copy of an event that is in the log */
   merge(event: KeyEventMessage): KeyEventLog;
 }
@@ -146,6 +146,7 @@ export interface PendingEvent {
   readonly messages: readonly KeyEventMessage[];
   /** The key state as it will be when this is committed */
   readonly state: KeyState;
+  /** What this event anchors. `anchor` is the other direction: the delegator anchors this event. */
   readonly anchors: readonly Seal[];
 
   /** This event and the ones before it */
@@ -165,9 +166,9 @@ export interface PendingEvent {
   // Each of them throws when what is added is not valid, or does not belong here.
   /** With a signer, or with a signature of `raw` made somewhere else */
   sign(by: Signer | Signature): PendingEvent;
-  addReceipt(receipt: ReceiptMessage): PendingEvent;
+  receipt(receipt: ReceiptMessage): PendingEvent;
   /** The log of the delegator, where the anchor is looked up */
-  addAnchor(delegator: KeyEventLog): PendingEvent;
+  anchor(delegator: KeyEventLog): PendingEvent;
   /** A copy of this event, with signatures and receipts that someone else has collected */
   merge(event: KeyEventMessage): PendingEvent;
 
@@ -398,7 +399,7 @@ class Log implements KeyEventLog {
     return createQuery(speakerOf(this), args);
   }
 
-  addReceipt(receipt: ReceiptMessage): KeyEventLog {
+  receipt(receipt: ReceiptMessage): KeyEventLog {
     return new Log(withReceipt(entriesOf(this), receipt));
   }
 
@@ -459,11 +460,11 @@ class Pending implements PendingEvent {
     return new Pending(withSignature(entriesOf(this), by));
   }
 
-  addReceipt(receipt: ReceiptMessage): PendingEvent {
+  receipt(receipt: ReceiptMessage): PendingEvent {
     return new Pending(withReceipt(entriesOf(this), receipt));
   }
 
-  addAnchor(delegator: KeyEventLog): PendingEvent {
+  anchor(delegator: KeyEventLog): PendingEvent {
     const entries = entriesOf(this);
     committedEntriesOf(delegator);
 

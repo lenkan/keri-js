@@ -301,7 +301,7 @@ class Run {
         if (!current) {
           throw new Error(`The receipt is for ${bodyOf(receipt).d}, and there is no log`);
         }
-        current = current.addReceipt(receipt);
+        current = current.receipt(receipt);
       } catch (error) {
         this.#report("log", identifier, error);
       }
@@ -314,7 +314,7 @@ class Run {
         this.#report("log", identifier, `Its delegator ${delegator} does not delegate`);
       } else if (log) {
         try {
-          current = current.addAnchor(log);
+          current = current.anchor(log);
         } catch {
           // Stays pending, which says what is missing.
         }

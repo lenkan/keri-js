@@ -47,7 +47,7 @@ function witnessed(): PendingEvent {
 }
 
 function receipted(event: PendingEvent): PendingEvent {
-  return event.addReceipt(createReceipt(event, w1)).addReceipt(createReceipt(event, w2));
+  return event.receipt(createReceipt(event, w1)).receipt(createReceipt(event, w2));
 }
 
 function forged(message: KeyEventMessage): KeyEventMessage {
@@ -61,12 +61,12 @@ function issued() {
   let issuer = createLog();
   const creating = createRegistry({ issuer });
   issuer = anchor(issuer, creating.seal);
-  const registry = creating.addAnchor(issuer).commit();
+  const registry = creating.anchor(issuer).commit();
 
   const credential = createCredential({ registry, schema: SCHEMA, claims: { LEI: "1" } });
   const issuing = issue(credential);
   issuer = anchor(issuer, issuing.seal);
-  return { issuer, registry, credential, issuance: issuing.addAnchor(issuer).commit() };
+  return { issuer, registry, credential, issuance: issuing.anchor(issuer).commit() };
 }
 
 describe(basename(import.meta.url), () => {
@@ -308,7 +308,7 @@ describe(basename(import.meta.url), () => {
       });
       const inception = dip.sign(second);
       const delegator = anchor(createLog(), inception.seal);
-      const interaction = inception.addAnchor(delegator).commit().interact({ anchors: [] });
+      const interaction = inception.anchor(delegator).commit().interact({ anchors: [] });
       const delegate = interaction.sign(second).commit();
 
       const result = await verify([encode([delegate, delegator])]);
@@ -362,7 +362,7 @@ describe(basename(import.meta.url), () => {
       const { issuer, registry, credential, issuance } = issued();
       const earlier = await verify([encode([issuer, registry, issuance])]);
       const revoking = issuance.revoke();
-      const revoked = revoking.addAnchor(anchor(issuer, revoking.seal)).commit();
+      const revoked = revoking.anchor(anchor(issuer, revoking.seal)).commit();
 
       const result = await verify([earlier, encode([anchor(issuer, revoking.seal), revoked])]);
 
@@ -384,7 +384,7 @@ describe(basename(import.meta.url), () => {
     test("should report a revocation that the issuer has not anchored, and keep it issued", async () => {
       const { issuer, registry, credential, issuance } = issued();
       const revoking = issuance.revoke();
-      const revoked = revoking.addAnchor(anchor(issuer, revoking.seal)).commit();
+      const revoked = revoking.anchor(anchor(issuer, revoking.seal)).commit();
 
       const result = await verify([encode([issuer, registry, revoked])]);
 

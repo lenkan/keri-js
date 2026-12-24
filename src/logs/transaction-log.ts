@@ -21,7 +21,7 @@ export interface PendingTransaction<Log> {
   readonly seal: EventSeal;
   readonly messages: readonly KeriMessage[];
   /** The log of the issuer, where the anchor is looked up. Throws when it is not there. */
-  addAnchor(issuer: KeyEventLog): PendingTransaction<Log>;
+  anchor(issuer: KeyEventLog): PendingTransaction<Log>;
   /** Throws until it is anchored. */
   commit(): Log;
 }
@@ -329,7 +329,7 @@ class Pending<Log> implements PendingTransaction<Log> {
     return [...this.#before, this.#anchored()];
   }
 
-  addAnchor(issuer: KeyEventLog): PendingTransaction<Log> {
+  anchor(issuer: KeyEventLog): PendingTransaction<Log> {
     if (issuer.identifier !== this.#issuer) {
       throw new Error(`The issuer is ${this.#issuer}, not ${issuer.identifier}`);
     }

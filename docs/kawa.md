@@ -68,7 +68,7 @@ witness's receipt, forming a complete KERL entry.
 ## Implementation
 
 `keri` implements the primitives KAWA is built from: a witness makes a receipt
-with `createReceipt`, and `addReceipt` folds it back onto its event as a wig
+with `createReceipt`, and `event.receipt` folds it back onto its event as a wig
 and counts it against the witness threshold (`src/logs/key-event-log.ts`).
 `keri/witness` is a witness built on them. Collecting and forwarding receipts
 on the controller's side is not part of this package.

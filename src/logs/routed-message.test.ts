@@ -203,7 +203,7 @@ describe(basename(import.meta.url), () => {
         witnesses: [witness.publicKey],
       });
       const unwitnessed = inception.sign(first);
-      const alice = unwitnessed.addReceipt(createReceipt(unwitnessed, witness)).commit();
+      const alice = unwitnessed.receipt(createReceipt(unwitnessed, witness)).commit();
       const pending = alice.reply({ route: "/end/role/add", data: {} });
       const signed = pending.sign(first).commit();
 

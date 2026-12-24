@@ -127,7 +127,7 @@ State-preserving — anchors external data via seals in `a`. Signed by current k
 
 Field order: `[v, t, d, i, s]`.
 
-Body is just a reference to a key event; the signatures are attached via CESR groups, and are over the **receipted event's** bytes, not the receipt's. A witness names itself by its position in the event's `b`, using the `WitnessIdxSigs` group (count code `B` in v1, `L` in v2); anyone else non-transferable names itself by prefix, using `NonTransReceiptCouples` (`C` in v1, `M` in v2) carrying `(prefix, signature)` couples. `addReceipt` turns a couple whose prefix is in `b` into an indexed signature, and ignores the couples of anyone else. Transferable signers use a `TransIdxSigGroups` seal instead, which this codebase does not read on a receipt.
+Body is just a reference to a key event; the signatures are attached via CESR groups, and are over the **receipted event's** bytes, not the receipt's. A witness names itself by its position in the event's `b`, using the `WitnessIdxSigs` group (count code `B` in v1, `L` in v2); anyone else non-transferable names itself by prefix, using `NonTransReceiptCouples` (`C` in v1, `M` in v2) carrying `(prefix, signature)` couples. `event.receipt(receipt)` turns a couple whose prefix is in `b` into an indexed signature, and ignores the couples of anyone else. Transferable signers use a `TransIdxSigGroups` seal instead, which this codebase does not read on a receipt.
 
 In v1 the attachments of an `rct` and an `exn` are not in an attachment group, as KERIpy's habitat writes them. KERIpy's controller depends on it for a receipt: it strips one count code off the receipt a witness returns, and forwards the rest to the other witnesses.
 
@@ -144,7 +144,7 @@ Two attachment groups can carry a *hint* about which delegator event holds the a
 | `SealSourceCouples` | `(snu, digest)` | Delegator event's sequence + SAID. Used when delegator is implied. |
 | `SealSourceTriples` | `(prefix, snu, digest)` | Same, plus explicit delegator prefix. Filtered on `prefix == body.di`. |
 
-Both are `sourceSeals` on the message, where a triple has an `i` and a couple does not. A delegated event is pending until the delegator's log anchors it: `addAnchor(log)` looks for any event of the delegator that anchors it, since KERIpy does not always send a hint. `verify` does so itself when the delegator's events are in the input.
+Both are `sourceSeals` on the message, where a triple has an `i` and a couple does not. A delegated event is pending until the delegator's log anchors it: `event.anchor(log)` looks for any event of the delegator that anchors it, since KERIpy does not always send a hint. `verify` does so itself when the delegator's events are in the input.
 
 ### Routed messages (`qry` / `rpy` / `exn`)
 

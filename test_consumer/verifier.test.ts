@@ -91,7 +91,7 @@ function issued(holder: KeyEventLog) {
     .interact({ anchors: [creating.seal] })
     .sign(issuerKey)
     .commit();
-  const registry = creating.addAnchor(issuer).commit();
+  const registry = creating.anchor(issuer).commit();
 
   const credential = createCredential({ registry, schema: SCHEMA, issuee: holder.identifier, claims: { LEI: "1" } });
   const issuing = issue(credential);
@@ -99,7 +99,7 @@ function issued(holder: KeyEventLog) {
     .interact({ anchors: [issuing.seal] })
     .sign(issuerKey)
     .commit();
-  return { issuer, registry, issuance: issuing.addAnchor(issuer).commit() };
+  return { issuer, registry, issuance: issuing.anchor(issuer).commit() };
 }
 
 function revoke(issuer: KeyEventLog, issuance: Issuance): { issuer: KeyEventLog; issuance: Issuance } {
@@ -108,7 +108,7 @@ function revoke(issuer: KeyEventLog, issuance: Issuance): { issuer: KeyEventLog;
     .interact({ anchors: [revoking.seal] })
     .sign(issuerKey)
     .commit();
-  return { issuer: anchoring, issuance: revoking.addAnchor(anchoring).commit() };
+  return { issuer: anchoring, issuance: revoking.anchor(anchoring).commit() };
 }
 
 /** The holder presents the credential to the verifier */

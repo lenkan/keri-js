@@ -43,7 +43,7 @@ describe("keri/witness", () => {
     const [receipt] = await Array.fromAsync(parse(response.body ?? new Uint8Array()));
     assert.ok(receipt.kind === "receipt");
 
-    const log = inception.addReceipt(receipt).commit();
+    const log = inception.receipt(receipt).commit();
     assert.deepEqual(log.state.witnesses, [witness.identifier]);
   });
 

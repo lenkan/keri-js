@@ -305,7 +305,7 @@ function rebuild(log: Log): Rebuilt[] {
           pending = pending.sign(signer);
         }
         for (const witness of receiptors(entry, pending.state.witnesses, available)) {
-          pending = pending.addReceipt(createReceipt(pending, witness));
+          pending = pending.receipt(createReceipt(pending, witness));
         }
       } catch (error) {
         if (!(error instanceof Unwritable)) {
@@ -319,7 +319,7 @@ function rebuild(log: Log): Rebuilt[] {
       if (pending.missing.anchor !== null && delegator) {
         const anchoring = logs.get(delegator);
         assert.ok(anchoring, `${entry.name} is delegated by ${delegator}, which the log does not carry`);
-        pending = pending.addAnchor(anchoring);
+        pending = pending.anchor(anchoring);
       }
 
       // `commit` throws unless every signature, receipt and anchor is there and verifies.
@@ -406,7 +406,7 @@ describe(path.parse(import.meta.url).base, () => {
               const event = parsed(target);
               assert.ok(receipt.kind === "receipt" && event.kind === "key-event");
 
-              const applied = propose({ ...event, witnessSignatures: [] }).addReceipt(receipt).message;
+              const applied = propose({ ...event, witnessSignatures: [] }).receipt(receipt).message;
 
               assert.ok(applied.witnessSignatures.length > 0, "no witness signature came out of the receipt");
               for (const sig of applied.witnessSignatures) {

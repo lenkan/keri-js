@@ -135,7 +135,7 @@ function issueOf(log: Log, iss: Case, registry: Registry, issuer: KeyEventLog): 
   });
 
   return issue(credential, { timestamp: new Date(iss.sad.dt as string) })
-    .addAnchor(issuer)
+    .anchor(issuer)
     .commit();
 }
 
@@ -181,7 +181,7 @@ function rebuild(log: Log): Rebuilt[] {
           const issuer = logs.get(sad.ii as string);
           assert.ok(issuer, `${entry.name} is anchored in ${String(sad.ii)}, which has no KEL yet`);
           const registry = createRegistry({ issuer, nonce: sad.n as string })
-            .addAnchor(issuer)
+            .anchor(issuer)
             .commit();
           registries.set(registry.identifier, registry);
           return { entry, message: registry.messages[0] };

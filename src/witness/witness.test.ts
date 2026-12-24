@@ -63,7 +63,7 @@ function receiptFrom(event: PendingEvent, key: { privateKey: Uint8Array; publicK
 async function backedBy(witness: Witness): Promise<Controller & { log: KeyEventLog }> {
   const controller = makeController([witness.identifier]);
   const receipt = await witness.receipt(controller.message);
-  return { ...controller, log: controller.pending.addReceipt(receipt).commit() };
+  return { ...controller, log: controller.pending.receipt(receipt).commit() };
 }
 
 function interaction(log: KeyEventLog, signer: KeyPair, data = ""): KeyEventMessage {
@@ -178,7 +178,7 @@ describe(basename(import.meta.url), () => {
       const witness = makeWitness();
       const { message, pending, signer } = makeController([witness.identifier]);
       const first = await witness.receipt(message);
-      const ixn = interaction(pending.addReceipt(first).commit(), signer);
+      const ixn = interaction(pending.receipt(first).commit(), signer);
 
       await witness.receipt(ixn);
 
@@ -415,7 +415,7 @@ describe(basename(import.meta.url), () => {
       const after = await Array.fromAsync(witness.getKeyEvents(icp.body.i));
       assert.deepStrictEqual(after[0].witnessSignatures, before[0].witnessSignatures);
 
-      const ixn = interaction(pending.addReceipt(own).commit(), signer);
+      const ixn = interaction(pending.receipt(own).commit(), signer);
       const receipt = await witness.receipt(ixn);
       assert.strictEqual(receipt.body.d, ixn.body.d);
     });
@@ -429,9 +429,9 @@ describe(basename(import.meta.url), () => {
       const lateReceipt = receiptFrom(pending, late);
       const removedReceipt = receiptFrom(pending, removed);
       const rotation = pending
-        .addReceipt(await witness.receipt(icp))
-        .addReceipt(lateReceipt)
-        .addReceipt(removedReceipt)
+        .receipt(await witness.receipt(icp))
+        .receipt(lateReceipt)
+        .receipt(removedReceipt)
         .commit()
         .rotate({
           keys: [next.publicKey],

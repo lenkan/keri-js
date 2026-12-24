@@ -197,7 +197,7 @@ export class Witness {
     this.#log.debug("issuing receipt", { aid: body.i, s: body.s, d: body.d });
 
     const receipt = createReceipt(event, this.#signer);
-    const stored = { ...event.addReceipt(receipt).message, sourceSeals: [] };
+    const stored = { ...event.receipt(receipt).message, sourceSeals: [] };
 
     await this.#save(stored);
 
@@ -262,7 +262,7 @@ export class Witness {
     let receipted = event;
     for (const part of parts) {
       try {
-        receipted = receipted.addReceipt(part);
+        receipted = receipted.receipt(part);
       } catch (error) {
         this.#log.warn("ignoring witness signature: verification failed", {
           aid: body.i,

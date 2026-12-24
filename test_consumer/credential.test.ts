@@ -21,7 +21,7 @@ test("issues, grants, stores, loads and revokes a credential", async () => {
     .interact({ anchors: [creating.seal] })
     .sign(key)
     .commit();
-  const registry = creating.addAnchor(issuer).commit();
+  const registry = creating.anchor(issuer).commit();
 
   // A credential is a document, and its issuance is a log of its own
   const credential = createCredential({
@@ -35,7 +35,7 @@ test("issues, grants, stores, loads and revokes a credential", async () => {
     .interact({ anchors: [issuing.seal] })
     .sign(key)
     .commit();
-  const issuance = issuing.addAnchor(issuer).commit();
+  const issuance = issuing.anchor(issuer).commit();
 
   // Send it to the holder, with everything that proves it
   const signed = issuer
@@ -61,7 +61,7 @@ test("issues, grants, stores, loads and revokes a credential", async () => {
     .interact({ anchors: [revoking.seal] })
     .sign(key)
     .commit();
-  const revoked = revoking.addAnchor(laterIssuer).commit();
+  const revoked = revoking.anchor(laterIssuer).commit();
   assert.equal(revoked.status, "revoked");
 
   const later = await verify([received, encode([laterIssuer, revoked])]);

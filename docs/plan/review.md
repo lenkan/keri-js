@@ -95,7 +95,7 @@ All of it is done, with these decisions:
 - `Threshold` can hold groups of weights, and they throw until they are implemented.
 - Claims can be any JSON. Sequence numbers stay `number`.
 - `sign(by)` replaces `addSignature`, and takes a signer or a signature, so that a chain needs no variable. It takes one,
-  as `addReceipt` does, and is called again for the next. `commit` is not async. An async signer is awaited in the argument, and `signAsync` can be added later.
+  as `receipt` and `anchor` do (they were `addReceipt` and `addAnchor`), and is called again for the next. `commit` is not async. An async signer is awaited in the argument, and `signAsync` can be added later.
 
 Each of these is a breaking change. I recommend the first five.
 

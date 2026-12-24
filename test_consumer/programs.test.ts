@@ -95,13 +95,13 @@ describe("programs", () => {
         witnesses: [w1.publicKey, w2.publicKey, w3.publicKey],
         witnessThreshold: 2,
       }).sign(first);
-      inception = inception.addReceipt(createReceipt(inception, w1));
+      inception = inception.receipt(createReceipt(inception, w1));
       assert.deepEqual(inception.missing.receipts, [w2.publicKey, w3.publicKey]);
-      inception = inception.addReceipt(createReceipt(inception, w2));
+      inception = inception.receipt(createReceipt(inception, w2));
       assert.deepEqual(inception.missing.receipts, []);
 
       let alice = inception.commit();
-      alice = alice.addReceipt(createReceipt(inception, w3));
+      alice = alice.receipt(createReceipt(inception, w3));
       assert.equal(alice.messages[0].witnessSignatures.length, 3);
 
       const rotation = alice
@@ -119,9 +119,9 @@ describe("programs", () => {
       assert.deepEqual(loaded.missing.receipts, [w2.publicKey, w3.publicKey, w4.publicKey]);
 
       alice = loaded
-        .addReceipt(createReceipt(loaded, w2))
-        .addReceipt(createReceipt(loaded, w3))
-        .addReceipt(createReceipt(loaded, w4))
+        .receipt(createReceipt(loaded, w2))
+        .receipt(createReceipt(loaded, w3))
+        .receipt(createReceipt(loaded, w4))
         .commit();
       assert.deepEqual(alice.state.witnesses, [w2.publicKey, w3.publicKey, w4.publicKey]);
     });
@@ -137,11 +137,11 @@ describe("programs", () => {
         witnesses: [w1.publicKey, w2.publicKey, w3.publicKey],
         witnessThreshold: 2,
       }).sign(first);
-      inception = inception.addReceipt(createReceipt(inception, w1));
-      inception = inception.addReceipt(createReceipt(inception, w2));
+      inception = inception.receipt(createReceipt(inception, w1));
+      inception = inception.receipt(createReceipt(inception, w2));
 
       let alice = inception.commit();
-      alice = alice.addReceipt(createReceipt(inception, w3));
+      alice = alice.receipt(createReceipt(inception, w3));
 
       const rotation = alice
         .rotate({
@@ -156,9 +156,9 @@ describe("programs", () => {
       const loaded = pending.get(rotation.identifier);
       assert.ok(loaded);
       alice = loaded
-        .addReceipt(createReceipt(loaded, w2))
-        .addReceipt(createReceipt(loaded, w3))
-        .addReceipt(createReceipt(loaded, w4))
+        .receipt(createReceipt(loaded, w2))
+        .receipt(createReceipt(loaded, w3))
+        .receipt(createReceipt(loaded, w4))
         .commit();
       assert.equal(alice.state.version, 2);
       assert.deepEqual(alice.state.witnesses, [w2.publicKey, w3.publicKey, w4.publicKey]);
@@ -262,13 +262,13 @@ describe("programs", () => {
       assert.equal(inception.missing.anchor, company.identifier);
 
       company = approve(company, inception);
-      let team = inception.addAnchor(company).commit();
+      let team = inception.anchor(company).commit();
 
       const rotation = team.rotate({ keys: [second.publicKey], next: [third.publicKeyDigest] }).sign(second);
       assert.equal(rotation.missing.anchor, company.identifier);
 
       company = approve(company, rotation);
-      team = rotation.addAnchor(company).commit();
+      team = rotation.anchor(company).commit();
 
       assert.equal(team.delegator, company);
       assert.equal(team.state.delegator, company.identifier);
@@ -290,12 +290,12 @@ describe("programs", () => {
       }).sign(first);
 
       company = approve(company, inception);
-      let team = inception.addAnchor(company).commit();
+      let team = inception.anchor(company).commit();
 
       const rotation = team.rotate({ keys: [second.publicKey], next: [third.publicKeyDigest] }).sign(second);
 
       company = approve(company, rotation);
-      team = rotation.addAnchor(company).commit();
+      team = rotation.anchor(company).commit();
 
       const { logs } = await verify([encode([company, team])]);
       assert.deepEqual(logs.get(team.identifier)?.state, team.state);
