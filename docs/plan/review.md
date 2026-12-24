@@ -13,6 +13,16 @@ A1–A6 are fixed, each with a test that failed first. A2 and A5 also have KERIp
 message verifies with the keys its signature names, and `SignedMessage.current` says whether they are still the
 latest. The witness accepts only current keys, and so does the verifier program for a presentation.
 
+A7–A12 are fixed too, with these differences from the fixes proposed below:
+
+- A7 also made the arrays of `KeyState` `readonly`.
+- A8: `SignedMessage` got no brand, since `keri` trusts it for nothing. The same argument removed the brand checks on
+  results, credentials and the registry of `createCredential`.
+- A11: `Credential.registry` stays a `string`. A credential without a registry parses, and `verify` reports that its
+  status cannot be checked.
+- A12: embeds are still compared as JSON. Both sides are parsed by JS, so comparing by SAID would change nothing.
+  A KERIpy message with a whole-number key still fails its SAID check, which would take hashing the raw bytes to fix.
+
 1. **A rotation does not check the prior next threshold.** All four reviewers found it, and it is confirmed.
    - `verifyContinuation` only checks that each new key is in the prior `n`.
    - `missingOf` only counts signatures against the new `kt`.
