@@ -28,9 +28,8 @@ const encoders = {
   2: new Encoder({ table: v2, genus: false }),
 };
 
-function majorOf(message: KeriMessage): 1 | 2 {
-  const version = VersionString.parse(message.body.v as string);
-  const major = version.legacy ? 1 : (version.genus?.major ?? 2);
+function tableVersion(message: KeriMessage): 1 | 2 {
+  const { major } = VersionString.parse(message.body.v as string).genus;
 
   if (major !== 1 && major !== 2) {
     throw new Error(`Unsupported version of the code tables: ${major}`);
@@ -171,7 +170,7 @@ function wrap(groups: Out[], major: 1 | 2): Out[] {
 
 /** For a `CESR-ATTACHMENT` header, or to follow the body in a stream. */
 export function encodeAttachments(message: KeriMessage): string {
-  const major = majorOf(message);
+  const major = tableVersion(message);
   const groups = groupsOf(message, major);
   // KERIpy 1.x does not group the attachments of a receipt or an exchange, and its controller
   // depends on it for a receipt.

@@ -23,7 +23,8 @@ interface Formats<C extends string> {
   indexed: IndexedSignature<C>;
 }
 
-export type PrimitiveOf<T> = T extends CodeTable<infer F, infer C> ? Formats<C>[F] : never;
+/** A primitive with a code of the table, and a value of its format */
+export type TablePrimitive<T> = T extends CodeTable<infer F, infer C> ? Formats<C>[F] : never;
 
 export interface Body {
   readonly type: "body";
@@ -48,11 +49,11 @@ export interface UnknownGroup {
 type GroupName<T extends Table> = keyof T["groups"] & string;
 
 type FieldValue<T extends Table, F> = F extends { readonly table: infer K }
-  ? PrimitiveOf<K>
-  : F extends { readonly group: "*" }
+  ? TablePrimitive<K>
+  : F extends { readonly anyGroups: true }
     ? readonly GroupContent<T>[]
-    : F extends { readonly group: infer N extends GroupName<T> }
-      ? Group<T, N>
+    : F extends { readonly group: infer D }
+      ? { [N in GroupName<T>]: T["groups"][N] extends D ? Group<T, N> : never }[GroupName<T>]
       : never;
 
 type GroupItem<T extends Table, D extends readonly Field[]> = {

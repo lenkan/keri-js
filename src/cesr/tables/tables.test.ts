@@ -18,9 +18,9 @@ import {
   tags,
 } from "./primitives.ts";
 import { softLength } from "./resolve.ts";
-import type { Code, CodeTable, Table } from "./table.ts";
+import type { Code, CodeTable, Format, IndexedCode, Table } from "./table.ts";
 
-const PRIMITIVES: CodeTable[] = [
+const PRIMITIVES: CodeTable<Exclude<Format, "indexed">>[] = [
   keys,
   digests,
   prefixes,
@@ -59,22 +59,6 @@ const SELECTORS: Record<string, { length: number; lead: number; size?: number }>
   "9": { length: 4, lead: 2, size: 4 },
 };
 
-/** The path from `name` back to a group that is already on it */
-function findCycle(table: Table, name: string, parents: string[] = []): string[] | null {
-  if (parents.includes(name)) {
-    return [...parents, name];
-  }
-
-  for (const field of table.groups[name].item ?? []) {
-    const cycle = "group" in field && field.group !== "*" ? findCycle(table, field.group, [...parents, name]) : null;
-    if (cycle) {
-      return cycle;
-    }
-  }
-
-  return null;
-}
-
 describe(basename(import.meta.url), () => {
   describe("codes", () => {
     test("should be one character when it is a letter", () => {
@@ -99,12 +83,16 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should have one size, fixed or in the soft part", () => {
-      for (const table of [...PRIMITIVES, indexedSignatures]) {
+      for (const table of PRIMITIVES) {
         for (const [code, entry] of Object.entries<Code>(table.codes)) {
           assert.notEqual(entry.size === undefined, entry.soft?.size === undefined, code);
           assert.equal((entry.size ?? 0) % 4, 0, code);
           assert.ok(entry.size === undefined || entry.size >= code.length + softLength(entry), code);
         }
+      }
+      for (const [code, entry] of Object.entries<IndexedCode>(indexedSignatures.codes)) {
+        assert.equal(entry.size % 4, 0, code);
+        assert.ok(entry.size >= code.length + softLength(entry), code);
       }
     });
 
@@ -115,11 +103,6 @@ describe(basename(import.meta.url), () => {
           assert.equal(isText, table.format === "text", `${table.name} ${code}`);
         }
       }
-    });
-
-    test("should have an index only in indexed signatures", () => {
-      assert.ok(Object.values<Code>(indexedSignatures.codes).every((code) => code.soft?.index !== undefined));
-      assert.ok(PRIMITIVES.every((table) => Object.values(table.codes).every((code) => !code.soft?.index)));
     });
 
     test("should be in one table, apart from 0A", () => {
@@ -143,28 +126,26 @@ describe(basename(import.meta.url), () => {
       assert.match(letters2.join(""), /^[A-Za-z]+$/);
     });
 
-    test("should only refer to groups that exist", () => {
+    test("should only refer to groups of the same table", () => {
       for (const table of [v1, v2] as Table[]) {
         for (const [name, group] of Object.entries(table.groups)) {
-          for (const [index, field] of (group.item ?? []).entries()) {
-            if ("table" in field) {
-              continue;
-            }
-            if (field.group === "*") {
-              assert.equal(group.count, "quadlets", `${name}.${field.name}`);
-              assert.equal(index, (group.item?.length ?? 0) - 1, `${name}.${field.name}`);
-            } else {
-              assert.ok(field.group in table.groups, `${name}.${field.name}`);
+          for (const field of group.item ?? []) {
+            if ("group" in field) {
+              assert.ok(Object.values(table.groups).includes(field.group), `${name}.${field.name}`);
             }
           }
         }
       }
     });
 
-    test("should not nest a group in itself", () => {
+    test("should have any groups only at the end of a group with a length", () => {
       for (const table of [v1, v2] as Table[]) {
-        for (const name of Object.keys(table.groups)) {
-          assert.equal(findCycle(table, name), null);
+        for (const [name, group] of Object.entries(table.groups)) {
+          const index = group.item?.findIndex((field) => "anyGroups" in field) ?? -1;
+          if (index >= 0) {
+            assert.equal(group.count, "quadlets", name);
+            assert.equal(index, (group.item?.length ?? 0) - 1, name);
+          }
         }
       }
     });

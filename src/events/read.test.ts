@@ -514,7 +514,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should read the groups of a message on every version of the tables", async () => {
-      const v2 = text({ ...bodies().icp, v: "KERICAAJSONAAAA." });
+      const v2 = text({ ...bodies().icp, v: "KERICAACAAJSONAAAA." });
       const [first, second] = await readAll(`${v2}-KAW${sig0}${icp}-AAB${sig1}`);
 
       assert.ok(first.kind === "key-event" && second.kind === "key-event");

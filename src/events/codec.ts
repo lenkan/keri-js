@@ -1,4 +1,4 @@
-import type { numbers, Primitive, PrimitiveOf, paths } from "../cesr/main.ts";
+import type { numbers, Primitive, paths, TablePrimitive } from "../cesr/main.ts";
 
 const HEX = /^[0-9a-f]+$/;
 
@@ -18,7 +18,7 @@ const NUMBER_CODES = [
 ] as const;
 
 /** Version 1 always has the 16 byte form. Version 2 has the shortest one. */
-export function fromHex(text: string, major: 1 | 2): PrimitiveOf<typeof numbers> {
+export function fromHex(text: string, major: 1 | 2): TablePrimitive<typeof numbers> {
   if (!HEX.test(text)) {
     throw new Error(`Expected a hex number, got ${text}`);
   }
@@ -37,6 +37,6 @@ export function fromHex(text: string, major: 1 | 2): PrimitiveOf<typeof numbers>
 
 const BASE64 = /^[A-Za-z0-9\-_]+$/;
 
-export function path(text: string): PrimitiveOf<typeof paths> {
+export function path(text: string): TablePrimitive<typeof paths> {
   return { code: BASE64.test(text) && !text.startsWith("A") ? "4A" : "4B", value: text };
 }

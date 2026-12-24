@@ -28,9 +28,11 @@ function sampleValue(table: Table, field: Field): AnyValue {
   if ("table" in field) {
     return samples[field.table.name];
   }
-  return field.group === "*"
-    ? [sampleGroup(table, "ControllerIdxSigs"), sampleGroup(table, "SealSourceCouples")]
-    : (sampleGroup(table, field.group) as AnyValue);
+  if ("anyGroups" in field) {
+    return [sampleGroup(table, "ControllerIdxSigs"), sampleGroup(table, "SealSourceCouples")];
+  }
+  const name = Object.keys(table.groups).find((name) => table.groups[name] === field.group) ?? "";
+  return sampleGroup(table, name) as AnyValue;
 }
 
 function sampleGroup(table: Table, name: string): AnyContent {
@@ -39,7 +41,7 @@ function sampleGroup(table: Table, name: string): AnyContent {
     return { type: "group", name, raw: new Uint8Array(9).fill(6) };
   }
   const sampled = Object.fromEntries(item.map((field) => [field.name, sampleValue(table, field)]));
-  const repeats = !item.some((field) => "group" in field && field.group === "*");
+  const repeats = !item.some((field) => "anyGroups" in field);
   return { type: "group", name, items: repeats ? [sampled, sampled] : [sampled] };
 }
 

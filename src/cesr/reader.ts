@@ -19,7 +19,7 @@ import { VersionString } from "./version-string.ts";
 const MAX_DEPTH = 32;
 
 const BODY_START = '{"v":"';
-const MIN_VERSION_LENGTH = 16;
+const MIN_VERSION_LENGTH = 17;
 const MAX_VERSION_LENGTH = 19;
 
 export type Reader<T> = Generator<undefined, T>;
@@ -110,14 +110,15 @@ function* readField(context: Context, field: Field, isFirst: boolean): Reader<An
     return yield* readPrimitive(context, field.table);
   }
 
-  if (field.group === "*") {
+  if ("anyGroups" in field) {
     return yield* readContent(context, isFirst);
   }
 
   const counter = yield* readCountCode(context);
   const group = counter.type === "count" ? yield* readGroup(context, counter) : counter;
-  if (group.type !== "group" || group.name !== field.group) {
-    throw new Error(`Expected ${field.group}, got ${group.type === "group" ? group.name : group.type}`);
+  if (group.type !== "group" || context.table.groups[group.name] !== field.group) {
+    const found = group.type === "group" ? group.name : group.type;
+    throw new Error(`Expected group -${field.group.code}, got ${found}`);
   }
   return group;
 }
@@ -267,6 +268,6 @@ export class FrameReader {
     if (version.legacy) {
       return this.#streamTable;
     }
-    return findTable(this.#tables, this.#streamTable.genus, version.genus?.major ?? 2);
+    return findTable(this.#tables, this.#streamTable.genus, version.genus.major);
   }
 }

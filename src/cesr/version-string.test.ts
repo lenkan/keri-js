@@ -58,8 +58,20 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should read every character of the size", () => {
-      assert.strictEqual(VersionString.parse("KERICAAJSONBAAA.").size, 64 ** 3);
       assert.strictEqual(VersionString.parse("KERICAACAAJSONBAAA.").size, 64 ** 3);
+    });
+
+    test("should be 1.0 for a legacy version string", () => {
+      assert.deepStrictEqual(VersionString.parse("KERI10JSON000180_").genus, { major: 1, minor: 0 });
+    });
+
+    test("should default to the major version of the protocol", () => {
+      const version = new VersionString({ protocol: "KERI", major: 2, minor: 1, legacy: false });
+      assert.deepStrictEqual(version.genus, { major: 2, minor: 0 });
+    });
+
+    test("should throw when a modern version string leaves it out", () => {
+      assert.throws(() => VersionString.parse("KERICAAJSONAAGA."), /Invalid version string format/);
     });
   });
 
@@ -163,7 +175,7 @@ describe(basename(import.meta.url), () => {
         legacy: false,
       });
 
-      assert.strictEqual(version.text, "KERIBAAJSONAAAA.");
+      assert.strictEqual(version.text, "KERIBAABAAJSONAAAA.");
       assert.strictEqual(version.protocol, "KERI");
       assert.strictEqual(version.major, 1);
       assert.strictEqual(version.minor, 0);
@@ -179,7 +191,7 @@ describe(basename(import.meta.url), () => {
         size: 12345,
       });
 
-      assert.strictEqual(version.text, "KERIBAAJSONADA5.");
+      assert.strictEqual(version.text, "KERIBAABAAJSONADA5.");
       assert.strictEqual(version.size, 12345);
     });
 
@@ -192,7 +204,7 @@ describe(basename(import.meta.url), () => {
         size: 0,
       });
 
-      assert.strictEqual(version.text, "ACDCBAAJSONAAAA.");
+      assert.strictEqual(version.text, "ACDCBAABAAJSONAAAA.");
     });
 
     test("should encode modern version custom version", () => {
@@ -203,7 +215,7 @@ describe(basename(import.meta.url), () => {
         legacy: false,
       });
 
-      assert.strictEqual(version.text, "KERIDAHJSONAAAA.");
+      assert.strictEqual(version.text, "KERIDAHDAAJSONAAAA.");
       assert.strictEqual(version.protocol, "KERI");
       assert.strictEqual(version.major, 3);
       assert.strictEqual(version.minor, 7);
@@ -271,19 +283,19 @@ describe(basename(import.meta.url), () => {
 
   describe("parsing modern format", () => {
     test("should parse modern KERI version from string", () => {
-      const input = '{"v":"KERICABJSONAAAm.","test":"data"}';
+      const input = '{"v":"KERICABCAAJSONAAAp.","test":"data"}';
       const version = VersionString.extract(input);
 
       assert.strictEqual(version.protocol, "KERI");
       assert.strictEqual(version.major, 2);
       assert.strictEqual(version.minor, 1);
       assert.strictEqual(version.kind, "JSON");
-      assert.strictEqual(version.size, 38);
+      assert.strictEqual(version.size, 41);
       assert.strictEqual(version.legacy, false);
     });
 
     test("should parse modern KERI version from Uint8Array", () => {
-      const input = encodeUtf8('{"v":"KERICABJSONAAAm.","test":"data"}');
+      const input = encodeUtf8('{"v":"KERICABCAAJSONAAAp.","test":"data"}');
       const version = VersionString.extract(input);
 
       assert.strictEqual(version.protocol, "KERI");
@@ -293,7 +305,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should parse modern ACDC version", () => {
-      const input = '{"v":"ACDCBAAJSONAAAA."}';
+      const input = '{"v":"ACDCBAABAAJSONAAAA."}';
       const version = VersionString.extract(input);
 
       assert.strictEqual(version.protocol, "ACDC");
@@ -317,7 +329,7 @@ describe(basename(import.meta.url), () => {
 
       assert.throws(() => VersionString.extract(input), {
         message:
-          'Invalid version string format. Expected 17-char legacy format (ending with "_") or 16- or 19-char modern format (ending with "."), got "INVALID"',
+          'Invalid version string format. Expected 17-char legacy format (ending with "_") or 19-char modern format (ending with "."), got "INVALID"',
       });
     });
 
@@ -326,16 +338,16 @@ describe(basename(import.meta.url), () => {
 
       assert.throws(() => VersionString.extract(input), {
         message:
-          'Invalid version string format. Expected 17-char legacy format (ending with "_") or 16- or 19-char modern format (ending with "."), got "KERI10JSON000000."',
+          'Invalid version string format. Expected 17-char legacy format (ending with "_") or 19-char modern format (ending with "."), got "KERI10JSON000000."',
       });
     });
 
     test("should throw for wrong terminator on modern format", () => {
-      const input = '{"v":"KERICAAJSONAAAA_"}'; // should end with .
+      const input = '{"v":"KERICAACAAJSONAAAA_"}'; // should end with .
 
       assert.throws(() => VersionString.extract(input), {
         message:
-          'Invalid version string format. Expected 17-char legacy format (ending with "_") or 16- or 19-char modern format (ending with "."), got "KERICAAJSONAAAA_"',
+          'Invalid version string format. Expected 17-char legacy format (ending with "_") or 19-char modern format (ending with "."), got "KERICAACAAJSONAAAA_"',
       });
     });
   });

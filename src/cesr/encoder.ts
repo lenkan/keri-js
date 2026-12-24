@@ -9,7 +9,7 @@ import type {
   Domain,
   Frame,
   GenusVersion,
-  PrimitiveOf,
+  TablePrimitive,
 } from "./frames.ts";
 import { encodePrimitive } from "./primitive.ts";
 import { v1 } from "./tables/keri-acdc-v1.ts";
@@ -26,7 +26,7 @@ function writeGenus(table: Table, { genus, major, minor }: Omit<GenusVersion, "t
   return `${table.genusPrefix[0]}${genus}${encodeBase64Int(major, 1)}${encodeBase64Int(minor, 2)}`;
 }
 
-function writePrimitive(table: CodeTable, primitive: PrimitiveOf<CodeTable>): string {
+function writePrimitive(table: CodeTable, primitive: TablePrimitive<CodeTable>): string {
   try {
     return encodePrimitive(table, primitive);
   } catch (error) {
@@ -56,9 +56,9 @@ function writeField(table: Table, field: Field, value: AnyValue | undefined, isF
     throw new Error(`Missing field ${field.name}`);
   }
   if ("table" in field) {
-    return writePrimitive(field.table, value as PrimitiveOf<CodeTable>);
+    return writePrimitive(field.table, value as TablePrimitive<CodeTable>);
   }
-  if (field.group === "*") {
+  if ("anyGroups" in field) {
     return (value as AnyContent[])
       .map((content, index) => {
         if (content.type === "genus" && !(isFirst && index === 0)) {
@@ -69,8 +69,8 @@ function writeField(table: Table, field: Field, value: AnyValue | undefined, isF
       .join("");
   }
   const group = value as AnyGroup;
-  if (group.name !== field.group) {
-    throw new Error(`Expected ${field.group}, got ${group.name}`);
+  if (table.groups[group.name] !== field.group) {
+    throw new Error(`Expected group -${field.group.code}, got ${group.name}`);
   }
   return writeContent(table, group);
 }
@@ -115,7 +115,7 @@ function writeContent(table: Table, content: AnyContent): string {
 }
 
 function writeBody(table: Table, { version, raw }: Body): Uint8Array {
-  const major = version.legacy ? table.major : (version.genus?.major ?? 2);
+  const major = version.legacy ? table.major : version.genus.major;
   if (major !== table.major) {
     throw new Error(`Version string ${version.text} selects version ${major} of the tables, not ${table.major}`);
   }

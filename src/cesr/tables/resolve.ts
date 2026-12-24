@@ -1,11 +1,11 @@
-import type { Code, CodeTable, Table } from "./table.ts";
+import type { Code, CodeTable, Format, IndexedCode, Table } from "./table.ts";
 
 /** Whether a group can be skipped without knowing its code */
 export function countsOnlyQuadlets(table: Table): boolean {
   return Object.values(table.groups).every((group) => group.count === "quadlets");
 }
 
-export function softLength({ soft = {} }: Code): number {
+export function softLength({ soft = {} }: Code | IndexedCode): number {
   return Object.values<number>(soft).reduce((total, chars) => total + chars, 0);
 }
 
@@ -18,7 +18,7 @@ export function readCode(table: CodeTable, text: string): string {
   return code;
 }
 
-export function getCode(table: CodeTable, code: string): Code {
+export function getCode<F extends Format>(table: CodeTable<F>, code: string): CodeTable<F>["codes"][string] {
   if (!Object.hasOwn(table.codes, code)) {
     throw new Error(`Unexpected code ${code}`);
   }

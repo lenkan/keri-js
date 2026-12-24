@@ -2,6 +2,8 @@ import { indexedSignatures } from "./indexed-signatures.ts";
 import { dates, digests, keys, numbers, paths, prefixes, signatures } from "./primitives.ts";
 import type { Table } from "./table.ts";
 
+const controllerIdxSigs = { code: "K", count: "quadlets", item: [{ name: "sig", table: indexedSignatures }] } as const;
+
 export const v2 = {
   genus: "AAA",
   major: 2,
@@ -10,7 +12,7 @@ export const v2 = {
   groups: {
     GenericGroup: { code: "A", count: "quadlets" },
     BodyWithAttachmentGroup: { code: "B", count: "quadlets" },
-    AttachmentGroup: { code: "C", count: "quadlets", item: [{ name: "attachments", group: "*" }] },
+    AttachmentGroup: { code: "C", count: "quadlets", item: [{ name: "attachments", anyGroups: true }] },
     DatagramSegmentGroup: { code: "D", count: "quadlets" },
     ESSRWrapperGroup: { code: "E", count: "quadlets" },
     FixBodyGroup: { code: "F", count: "quadlets" },
@@ -18,7 +20,7 @@ export const v2 = {
     NonNativeBodyGroup: { code: "H", count: "quadlets" },
     GenericMapGroup: { code: "I", count: "quadlets" },
     GenericListGroup: { code: "J", count: "quadlets" },
-    ControllerIdxSigs: { code: "K", count: "quadlets", item: [{ name: "sig", table: indexedSignatures }] },
+    ControllerIdxSigs: controllerIdxSigs,
     WitnessIdxSigs: { code: "L", count: "quadlets", item: [{ name: "sig", table: indexedSignatures }] },
     NonTransReceiptCouples: {
       code: "M",
@@ -42,7 +44,7 @@ export const v2 = {
       count: "quadlets",
       item: [
         { name: "path", table: paths },
-        { name: "attachments", group: "*" },
+        { name: "attachments", anyGroups: true },
       ],
     },
     DigestSealSingles: { code: "Q", count: "quadlets" },
@@ -74,7 +76,7 @@ export const v2 = {
         { name: "prefix", table: prefixes },
         { name: "snu", table: numbers },
         { name: "digest", table: digests },
-        { name: "sigs", group: "ControllerIdxSigs" },
+        { name: "sigs", group: controllerIdxSigs },
       ],
     },
     TransLastIdxSigGroups: {
@@ -82,7 +84,7 @@ export const v2 = {
       count: "quadlets",
       item: [
         { name: "prefix", table: prefixes },
-        { name: "sigs", group: "ControllerIdxSigs" },
+        { name: "sigs", group: controllerIdxSigs },
       ],
     },
     ESSRPayloadGroup: { code: "Z", count: "quadlets" },

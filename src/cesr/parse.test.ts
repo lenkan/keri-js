@@ -25,7 +25,6 @@ function inceptionBody(version: VersionString): string {
 }
 
 const LEGACY = inceptionBody(new VersionString({ protocol: "KERI" }));
-const KERIPY1_V2 = inceptionBody(new VersionString({ protocol: "KERI", major: 2, legacy: false }));
 const SPEC_V2 = inceptionBody(
   new VersionString({ protocol: "KERI", major: 2, legacy: false, genus: { major: 2, minor: 0 } }),
 );
@@ -242,14 +241,6 @@ describe(basename(import.meta.url), () => {
       assert.partialDeepStrictEqual(frames[1], { type: "group", name: "ControllerIdxSigs" });
       assert.deepEqual(frames[2], { type: "genus", genus: "AAA", major: 1, minor: 0 });
       assert.partialDeepStrictEqual(frames[3], { type: "group", name: "ControllerIdxSigs" });
-    });
-
-    test("should read v2 groups after a v2 body of KERIpy 1.x", async () => {
-      const frames = await readAll(`${KERIPY1_V2}${V2_SIGS}`);
-
-      assert.equal(frames.length, 2);
-      assert.partialDeepStrictEqual(frames[0], { type: "body" });
-      assert.partialDeepStrictEqual(frames[1], { type: "group", name: "ControllerIdxSigs" });
     });
 
     test("should read v2 groups after a body with genus version 2", async () => {

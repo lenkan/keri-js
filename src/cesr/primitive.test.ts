@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { AID, indexedSig, KEY, SAID, SIGNATURE } from "../../test_utils/samples.ts";
-import type { PrimitiveOf } from "./frames.ts";
+import type { TablePrimitive } from "./frames.ts";
 import { decodePrimitive, encodePrimitive } from "./primitive.ts";
 import { indexedSignatures } from "./tables/indexed-signatures.ts";
 import { dates, digests, keys, numbers, paths, prefixes, signatures, tags } from "./tables/primitives.ts";
@@ -10,7 +10,7 @@ import type { CodeTable } from "./tables/table.ts";
 
 /** Without the type check, to pass values that do not fit */
 function encodeValue(table: CodeTable, value: object): string {
-  return encodePrimitive(table, value as PrimitiveOf<CodeTable>);
+  return encodePrimitive(table, value as TablePrimitive<CodeTable>);
 }
 
 describe(basename(import.meta.url), () => {

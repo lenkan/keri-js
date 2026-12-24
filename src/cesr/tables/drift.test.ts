@@ -19,7 +19,7 @@ import {
   tags,
 } from "./primitives.ts";
 import { getCode, softLength } from "./resolve.ts";
-import type { Code, CodeTable, Table } from "./table.ts";
+import type { BaseCode, CodeTable, Table } from "./table.ts";
 
 /** KERIpy has all primitives in one table, where `0A` has its name as a salt. */
 const ALL: CodeTable = {
@@ -66,11 +66,11 @@ async function dump(version: string): Promise<Dump> {
 }
 
 function resolveSize(table: CodeTable, code: string): Size {
-  const entry = getCode(table, code);
+  const entry: BaseCode = getCode(table, code);
 
   return {
     hs: code.length,
-    ss: softLength(entry),
+    ss: softLength(getCode(table, code)),
     xs: entry.soft?.pad ?? 0,
     os: entry.soft?.ondex ?? 0,
     fs: entry.size ?? 0,
@@ -100,7 +100,10 @@ function diffGroups(table: Table, dump: Dump): string[] {
 function diffCodes(table: CodeTable, dump: CodeDump): string[] {
   return diff(
     new Map(
-      Object.entries<Code>(table.codes).map(([code, { name }]) => [code, describeCode(name, resolveSize(table, code))]),
+      Object.entries<BaseCode>(table.codes).map(([code, { name }]) => [
+        code,
+        describeCode(name, resolveSize(table, code)),
+      ]),
     ),
     new Map(
       Object.entries(dump.codes)
@@ -148,7 +151,7 @@ function lettersCountingQuadlets(table: Table): string[] {
     .map((group) => group.code);
 }
 
-function currentOnlyCodes(table: CodeTable): string[] {
+function currentOnlyCodes(table: CodeTable<"indexed">): string[] {
   return Object.keys(table.codes).filter((code) => table.codes[code].currentOnly);
 }
 

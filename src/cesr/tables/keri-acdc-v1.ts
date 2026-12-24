@@ -2,13 +2,16 @@ import { indexedSignatures } from "./indexed-signatures.ts";
 import { dates, digests, keys, numbers, paths, prefixes, signatures } from "./primitives.ts";
 import type { Table } from "./table.ts";
 
+const controllerIdxSigs = { code: "A", count: "items", item: [{ name: "sig", table: indexedSignatures }] } as const;
+
 export const v1 = {
   genus: "AAA",
   major: 1,
   genusPrefix: ["-_"],
+  // KERIpy 1.3.6 has `-0L`, and 2.x has `--L`.
   big: ["0", "-"],
   groups: {
-    ControllerIdxSigs: { code: "A", count: "items", item: [{ name: "sig", table: indexedSignatures }] },
+    ControllerIdxSigs: controllerIdxSigs,
     WitnessIdxSigs: { code: "B", count: "items", item: [{ name: "sig", table: indexedSignatures }] },
     NonTransReceiptCouples: {
       code: "C",
@@ -43,7 +46,7 @@ export const v1 = {
         { name: "prefix", table: prefixes },
         { name: "snu", table: numbers },
         { name: "digest", table: digests },
-        { name: "sigs", group: "ControllerIdxSigs" },
+        { name: "sigs", group: controllerIdxSigs },
       ],
     },
     SealSourceCouples: {
@@ -59,7 +62,7 @@ export const v1 = {
       count: "items",
       item: [
         { name: "prefix", table: prefixes },
-        { name: "sigs", group: "ControllerIdxSigs" },
+        { name: "sigs", group: controllerIdxSigs },
       ],
     },
     SealSourceTriples: {
@@ -76,9 +79,9 @@ export const v1 = {
       count: "quadlets",
       item: [
         { name: "path", table: paths },
-        { name: "attachments", group: "*" },
+        { name: "attachments", anyGroups: true },
       ],
     },
-    AttachmentGroup: { code: "V", count: "quadlets", item: [{ name: "attachments", group: "*" }] },
+    AttachmentGroup: { code: "V", count: "quadlets", item: [{ name: "attachments", anyGroups: true }] },
   },
 } as const satisfies Table;

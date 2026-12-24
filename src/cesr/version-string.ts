@@ -30,6 +30,7 @@ export interface VersionStringInit {
   kind?: string;
   legacy?: boolean;
   size?: number;
+  /** Defaults to 1.0 when legacy, and otherwise to the major version of the protocol. */
   genus?: { major: number; minor: number };
 }
 
@@ -40,8 +41,8 @@ export class VersionString {
   readonly kind: string;
   readonly legacy: boolean;
   readonly size: number;
-  /** Version of the CESR code tables. KERIpy 1.x leaves it out. */
-  readonly genus?: { readonly major: number; readonly minor: number };
+  /** Version of the CESR code tables. A legacy text does not have it, so there the stream can select another. */
+  readonly genus: { readonly major: number; readonly minor: number };
 
   constructor(init: VersionStringInit) {
     if (!REGEX_VERSION_STRING_PROTOCOL.test(init.protocol)) {
@@ -68,13 +69,18 @@ export class VersionString {
     this.kind = kind;
     this.legacy = init.legacy ?? true;
     this.size = init.size ?? 0;
-    if (init.genus) {
-      this.genus = init.genus;
-    }
+    this.genus = init.genus ?? { major: this.legacy ? 1 : this.major, minor: 0 };
   }
 
   get text(): string {
-    return VersionString.encode(this);
+    const { protocol, major, minor, genus, kind, size } = this;
+    if (this.legacy) {
+      return `${protocol}${encodeHexInt(major, 1)}${encodeHexInt(minor, 1)}${kind}${encodeHexInt(size, 6)}_`;
+    }
+
+    const version = `${encodeBase64Int(major, 1)}${encodeBase64Int(minor, 2)}`;
+    const genusVersion = `${encodeBase64Int(genus.major, 1)}${encodeBase64Int(genus.minor, 2)}`;
+    return `${protocol}${version}${genusVersion}${kind}${encodeBase64Int(size, 4)}.`;
   }
 
   /**
@@ -103,16 +109,13 @@ export class VersionString {
    * @returns The parsed {@link VersionString} object
    */
   static parse(input: string): VersionString {
-    if (input.endsWith(".") && (input.length === 16 || input.length === 19)) {
+    if (input.endsWith(".") && input.length === 19) {
       const protocol = input.slice(0, 4);
       const major = decodeBase64Int(input.slice(4, 5));
       const minor = decodeBase64Int(input.slice(5, 7));
-      const genus =
-        input.length === 19
-          ? { major: decodeBase64Int(input.slice(7, 8)), minor: decodeBase64Int(input.slice(8, 10)) }
-          : undefined;
-      const kind = input.slice(-9, -5);
-      const size = decodeBase64Int(input.slice(-5, -1));
+      const genus = { major: decodeBase64Int(input.slice(7, 8)), minor: decodeBase64Int(input.slice(8, 10)) };
+      const kind = input.slice(10, 14);
+      const size = decodeBase64Int(input.slice(14, 18));
 
       return new VersionString({
         protocol,
@@ -143,26 +146,8 @@ export class VersionString {
     }
 
     throw new Error(
-      `Invalid version string format. Expected 17-char legacy format (ending with "_") or 16- or 19-char modern format (ending with "."), got "${input}"`,
+      `Invalid version string format. Expected 17-char legacy format (ending with "_") or 19-char modern format (ending with "."), got "${input}"`,
     );
-  }
-
-  static encode(init: VersionStringInit): string {
-    const protocol = init.protocol;
-    const major = init.major ?? 1;
-    const minor = init.minor ?? 0;
-    const format = init.kind ?? "JSON";
-
-    if (init.legacy) {
-      const version = `${encodeHexInt(major, 1)}${encodeHexInt(minor, 1)}`;
-      const size = encodeHexInt(init.size ?? 0, 6);
-      return `${protocol}${version}${format}${size}_`;
-    }
-
-    const version = `${encodeBase64Int(major, 1)}${encodeBase64Int(minor, 2)}`;
-    const genus = init.genus ? `${encodeBase64Int(init.genus.major, 1)}${encodeBase64Int(init.genus.minor, 2)}` : "";
-    const size = encodeBase64Int(init.size ?? 0, 4);
-    return `${protocol}${version}${genus}${format}${size}.`;
   }
 
   static readonly KERI_LEGACY: string = new VersionString({

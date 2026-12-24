@@ -274,7 +274,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should write the large form of the attachment group of version 2", async () => {
-      const message = await messageWith({ ...bodies().icp, v: "KERICAAJSONAAAA." }, { signatures });
+      const message = await messageWith({ ...bodies().icp, v: "KERICAACAAJSONAAAA." }, { signatures });
       const text = encodeAttachments(message);
 
       assert.ok(text.startsWith("--C"));

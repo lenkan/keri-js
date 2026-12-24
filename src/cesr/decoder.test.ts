@@ -157,7 +157,7 @@ describe(basename(import.meta.url), () => {
       const decoder = new Decoder();
       assert.throws(() => decoder.decode(`-GAB${DIGEST}${DIGEST}`), /Expected number, got EEXV/);
       assert.throws(() => decoder.decode(`-AAB${DIGEST}`), /Unexpected end of input/);
-      assert.throws(() => decoder.decode(`-HAB${DIGEST}-BAB${SIG0}`), /Expected ControllerIdxSigs, got WitnessIdxSigs/);
+      assert.throws(() => decoder.decode(`-HAB${DIGEST}-BAB${SIG0}`), /Expected group -A, got WitnessIdxSigs/);
     });
 
     test("should throw when the count cuts through an item", () => {

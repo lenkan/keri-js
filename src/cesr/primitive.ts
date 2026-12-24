@@ -1,8 +1,8 @@
 import { prepad } from "./array-utils.ts";
 import { decodeBase64Int, decodeBase64Url, encodeBase64Int, encodeBase64Url } from "./base64.ts";
-import type { IndexedSignature, Primitive, PrimitiveOf } from "./frames.ts";
+import type { IndexedSignature, Primitive, TablePrimitive } from "./frames.ts";
 import { getCode, readCode, softLength } from "./tables/resolve.ts";
-import type { Code, CodeTable, Format, SoftPart } from "./tables/table.ts";
+import type { Code, CodeTable, Format, IndexedCode, SoftPart } from "./tables/table.ts";
 import { decodeUtf8, encodeUtf8 } from "./utf8.ts";
 
 const BASE64 = /^[A-Za-z0-9\-_]*$/;
@@ -58,8 +58,14 @@ function decodeBase64Text(raw: Uint8Array): string {
   return lead === 0 ? text.replace(/^A/, "") : text.slice(lead + 1);
 }
 
+type PlainFormat = Exclude<Format, "indexed">;
+
+function isIndexed(table: CodeTable): table is CodeTable<"indexed"> {
+  return table.format === "indexed";
+}
+
 /** Picks the code for the length of the value, among those that only differ in lead and size. */
-function fitCode(table: CodeTable, code: string, length: number): string {
+function fitCode(table: CodeTable<PlainFormat>, code: string, length: number): string {
   const { soft, lead = 0 } = getCode(table, code);
   if (soft?.size === undefined) {
     return code;
@@ -76,15 +82,32 @@ function fitCode(table: CodeTable, code: string, length: number): string {
 }
 
 /** The number of bytes in a code of fixed size */
-function rawLength(code: string, entry: Code): number {
+function rawLength(code: string, entry: Code | IndexedCode): number {
   const { size = 0, lead = 0 } = entry;
   const chars = code.length + softLength(entry);
   const pad = chars % 4;
   return ((size - chars + pad) / 4) * 3 - pad - lead;
 }
 
-function encodeRaw(format: Format, entry: Code, value: Primitive["value"], length: number): Uint8Array {
-  if ((format === "bytes" || format === "indexed") && value instanceof Uint8Array) {
+function checkLength(code: string, entry: Code | IndexedCode, raw: Uint8Array): void {
+  if (entry.size !== undefined && raw.length !== rawLength(code, entry)) {
+    throw new Error(`Expected ${rawLength(code, entry)} bytes for code ${code}, got ${raw.length}`);
+  }
+}
+
+/** The value fills the characters that the code and the soft part leave of a quadlet. */
+function writeText(prefix: string, raw: Uint8Array, lead = 0): string {
+  const pad = prefix.length % 4;
+  return prefix + encodeBase64Url(prepad(raw, pad + lead)).slice(pad);
+}
+
+function readBytes(text: string, offset: number, lead = 0): Uint8Array {
+  const pad = offset % 4;
+  return decodeBase64Url("A".repeat(pad) + text.slice(offset)).slice(pad + lead);
+}
+
+function encodeRaw(format: PlainFormat, entry: Code, value: Primitive["value"], length: number): Uint8Array {
+  if (format === "bytes" && value instanceof Uint8Array) {
     return value;
   }
   if (format === "integer" && typeof value === "bigint") {
@@ -99,12 +122,12 @@ function encodeRaw(format: Format, entry: Code, value: Primitive["value"], lengt
   throw new Error(`Expected a value of format ${format}`);
 }
 
-function checkOndex(code: string, entry: Code, { index, ondex }: IndexedSignature): void {
+function checkOndex(code: string, entry: IndexedCode, { index, ondex }: IndexedSignature): void {
   if (entry.currentOnly) {
     if (ondex !== undefined) {
       throw new Error(`Expected no ondex for code ${code}, got ${ondex}`);
     }
-  } else if (entry.soft?.ondex !== undefined) {
+  } else if (entry.soft.ondex !== undefined) {
     if (ondex === undefined) {
       throw new Error(`Expected an ondex for code ${code}`);
     }
@@ -120,17 +143,32 @@ function encodeInt(value: number, chars: number): string {
   return encodeBase64Int(value, chars);
 }
 
-/**
- * Encodes one primitive as text
- *
- * @example
- *
- * ```ts
- * const publicKey = encodePrimitive(keys, { code: "D", value: bytes });
- * ```
- */
-export function encodePrimitive<T extends CodeTable>(table: T, primitive: PrimitiveOf<T>): string;
-export function encodePrimitive(table: CodeTable, primitive: Primitive): string {
+function encodeIndexed(table: CodeTable<"indexed">, signature: IndexedSignature): string {
+  const { code, value, index, ondex = 0 } = signature;
+  const entry = getCode(table, code);
+  if (!(value instanceof Uint8Array)) {
+    throw new Error("Expected a value of format indexed");
+  }
+
+  checkLength(code, entry, value);
+  checkOndex(code, entry, signature);
+
+  const { soft } = entry;
+  const suffix = soft.ondex === undefined ? "" : encodeInt(ondex, soft.ondex);
+  return writeText(code + encodeInt(index, soft.index) + suffix, value);
+}
+
+function decodeIndexed(table: CodeTable<"indexed">, code: string, text: string): IndexedSignature {
+  const { soft, currentOnly } = getCode(table, code);
+  const middle = code.length + soft.index;
+  const end = middle + (soft.ondex ?? 0);
+
+  const index = decodeBase64Int(text.slice(code.length, middle));
+  const ondex = soft.ondex === undefined ? index : decodeBase64Int(text.slice(middle, end));
+  return { code, value: readBytes(text, end), index, ...(currentOnly ? {} : { ondex }) };
+}
+
+function encodePlain(table: CodeTable<PlainFormat>, primitive: Primitive): string {
   const given = getCode(table, primitive.code);
   const isSoftText = given.soft?.text !== undefined;
   const { value } = primitive;
@@ -146,18 +184,12 @@ export function encodePrimitive(table: CodeTable, primitive: Primitive): string 
   const code = fitCode(table, primitive.code, raw.length);
   const entry = getCode(table, code);
   const { lead = 0, soft = {} } = entry;
-  if (entry.size !== undefined && raw.length !== rawLength(code, entry)) {
-    throw new Error(`Expected ${rawLength(code, entry)} bytes for code ${code}, got ${raw.length}`);
-  }
+  checkLength(code, entry, raw);
 
   function encodePart([name, chars]: [string, number]): string {
     switch (name) {
       case "size":
         return encodeInt((raw.length + lead) / 3, chars);
-      case "index":
-        return encodeInt((primitive as IndexedSignature).index, chars);
-      case "ondex":
-        return encodeInt((primitive as IndexedSignature).ondex ?? 0, chars);
       case "pad":
         return "_".repeat(chars);
       case "text":
@@ -170,24 +202,11 @@ export function encodePrimitive(table: CodeTable, primitive: Primitive): string 
     }
   }
 
-  if (table.format === "indexed") {
-    checkOndex(code, entry, primitive as IndexedSignature);
-  }
-
-  const prefix = code + Object.entries<number>(soft).map(encodePart).join("");
-  const pad = prefix.length % 4;
-  return prefix + encodeBase64Url(prepad(raw, pad + lead)).slice(pad);
+  return writeText(code + Object.entries<number>(soft).map(encodePart).join(""), raw, lead);
 }
 
-/** Decodes a text that is exactly one primitive */
-export function decodePrimitive<T extends CodeTable>(table: T, text: string): PrimitiveOf<T>;
-export function decodePrimitive(table: CodeTable, text: string): Primitive | IndexedSignature {
-  const code = readCode(table, text);
+function decodePlain(table: CodeTable<PlainFormat>, code: string, text: string): Primitive {
   const entry = getCode(table, code);
-  if (entry.size !== undefined && text.length !== entry.size) {
-    throw new Error(`Expected ${entry.size} characters for code ${code}, got ${text.length}`);
-  }
-
   const { lead = 0, soft = {} } = entry;
 
   const parts: Partial<Record<SoftPart, string>> = {};
@@ -197,32 +216,51 @@ export function decodePrimitive(table: CodeTable, text: string): Primitive | Ind
     offset += chars;
   }
 
-  const pad = offset % 4;
-  const raw = decodeBase64Url("A".repeat(pad) + text.slice(offset)).slice(pad + lead);
+  const raw = readBytes(text, offset, lead);
 
-  function decodeValue(): Primitive["value"] {
-    switch (table.format) {
-      case "bytes":
-      case "indexed":
-        return raw;
-      case "integer":
-        return decodeInteger(raw);
-      case "datetime":
-        return decodeDatetime(raw);
-      case "text":
-        return parts.text ?? (entry.text === "utf8" ? decodeUtf8(raw) : decodeBase64Text(raw));
-    }
+  switch (table.format) {
+    case "bytes":
+      return { code, value: raw };
+    case "integer":
+      return { code, value: decodeInteger(raw) };
+    case "datetime":
+      return { code, value: decodeDatetime(raw) };
+    case "text":
+      return { code, value: parts.text ?? (entry.text === "utf8" ? decodeUtf8(raw) : decodeBase64Text(raw)) };
+  }
+}
+
+/**
+ * Encodes one primitive as text
+ *
+ * @example
+ *
+ * ```ts
+ * const publicKey = encodePrimitive(keys, { code: "D", value: bytes });
+ * ```
+ */
+export function encodePrimitive<T extends CodeTable>(table: T, primitive: TablePrimitive<T>): string;
+export function encodePrimitive(table: CodeTable, primitive: Primitive | IndexedSignature): string {
+  return isIndexed(table)
+    ? encodeIndexed(table, primitive as IndexedSignature)
+    : encodePlain(table as CodeTable<PlainFormat>, primitive);
+}
+
+/** Decodes a text that is exactly one primitive */
+export function decodePrimitive<T extends CodeTable>(table: T, text: string): TablePrimitive<T>;
+export function decodePrimitive(table: CodeTable, text: string): Primitive | IndexedSignature {
+  const code = readCode(table, text);
+  const { size } = getCode(table, code);
+  if (size !== undefined && text.length !== size) {
+    throw new Error(`Expected ${size} characters for code ${code}, got ${text.length}`);
   }
 
-  let primitive: Primitive | IndexedSignature = { code, value: decodeValue() };
-  if (parts.index !== undefined) {
-    const index = decodeBase64Int(parts.index);
-    const ondex = parts.ondex === undefined ? index : decodeBase64Int(parts.ondex);
-    primitive = { code, value: raw, index, ...(entry.currentOnly ? {} : { ondex }) };
-  }
+  const primitive = isIndexed(table)
+    ? decodeIndexed(table, code, text)
+    : decodePlain(table as CodeTable<PlainFormat>, code, text);
 
   // Pad and lead bits that are not zero would be lost, and give one value several encodings.
-  if (encodePrimitive(table, primitive as PrimitiveOf<CodeTable>) !== text) {
+  if (encodePrimitive(table, primitive as TablePrimitive<CodeTable>) !== text) {
     throw new Error(`Malformed value for code ${code}`);
   }
 

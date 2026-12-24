@@ -10,7 +10,7 @@ export type {
   GroupContent,
   IndexedSignature,
   Primitive,
-  PrimitiveOf,
+  TablePrimitive,
   UnknownGroup,
 } from "./frames.ts";
 export { type ParseInput, type ParseOptions, parse } from "./parse.ts";

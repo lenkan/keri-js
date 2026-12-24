@@ -133,8 +133,9 @@ The **genus** names a set of code tables, and its version is the version of thos
 | Version string | Format | Example |
 | --- | --- | --- |
 | v1 | protocol, version, kind, size | `KERI10JSON000180_` |
-| v2, spec and KERIpy 2.x | protocol, version, **genus version**, kind, size | `KERICAACAAJSONAAGA.` |
-| v2, KERIpy 1.x | as above without the genus version | `KERICAAJSONAAGA.` |
+| v2 | protocol, version, **genus version**, kind, size | `KERICAACAAJSONAAGA.` |
+
+KERIpy 1.x writes v2 without the genus version (`KERICAAJSONAAGA.`). That form is not supported.
 
 v1 counts *items* in most groups, so their length is only known by reading them. v2 always counts quadlets.
 

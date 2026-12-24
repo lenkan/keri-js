@@ -1,16 +1,26 @@
-export type SoftPart = "size" | "pad" | "text" | "head" | "index" | "ondex";
+export type SoftPart = "size" | "pad" | "text" | "head";
 
 /** The number of characters of each part between the code and the value, in order */
 export type Soft = { readonly [K in SoftPart]?: number };
 
-export interface Code {
+export interface BaseCode {
   readonly name: string;
   /** In characters, with the code. Left out when it is in the soft part. */
   readonly size?: number;
   /** Zero bytes before the value */
   readonly lead?: number;
+  readonly soft?: { readonly [part: string]: number | undefined };
+}
+
+export interface Code extends BaseCode {
   readonly soft?: Soft;
   readonly text?: "base64" | "utf8";
+}
+
+/** A code of a signature that says which key made it */
+export interface IndexedCode extends BaseCode {
+  readonly size: number;
+  readonly soft: { readonly index: number; readonly ondex?: number };
   /**
    * The signature has no ondex, the position of its key in the next keys of the prior event. Without
    * this, an ondex that is not in the soft part equals the index.
@@ -25,7 +35,7 @@ export type Format = "bytes" | "integer" | "datetime" | "text" | "indexed";
 export interface CodeTable<F extends Format = Format, C extends string = string> {
   readonly name: string;
   readonly format: F;
-  readonly codes: Readonly<Record<C, Code>>;
+  readonly codes: Readonly<Record<C, F extends "indexed" ? IndexedCode : Code>>;
 }
 
 /** Keeps the format and the codes in the type, but not the sizes, since each use repeats them in the `.d.ts` files. */
@@ -33,9 +43,11 @@ export function codeTable<F extends Format, C extends string>(table: CodeTable<F
   return table;
 }
 
-/** The group `*` is any groups up to the end of the parent. */
+/** One primitive, one group, or all the groups that are left in the parent */
 export type Field =
-  { readonly name: string; readonly table: CodeTable } | { readonly name: string; readonly group: string };
+  | { readonly name: string; readonly table: CodeTable }
+  | { readonly name: string; readonly group: GroupDefinition }
+  | { readonly name: string; readonly anyGroups: true };
 
 export type GroupDefinition =
   | { readonly code: string; readonly count: "items"; readonly item: readonly Field[] }

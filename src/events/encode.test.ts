@@ -17,7 +17,7 @@ describe(basename(import.meta.url), () => {
 
     test("should keep the form of the version string", () => {
       assert.match(encodeEvent({ ...bodies().ixn, v: "KERICAACAAJSONAAAA." }).v, /^KERICAACAAJSON.{4}\.$/);
-      assert.match(encodeEvent({ ...bodies().ixn, v: "KERICAAJSONAAAA." }).v, /^KERICAAJSON.{4}\.$/);
+      assert.match(encodeEvent({ ...bodies().ixn, v: "KERICAABAAJSONAAAA." }).v, /^KERICAABAAJSON.{4}\.$/);
     });
 
     test("should compute the SAID, and leave the other fields as they are", () => {
