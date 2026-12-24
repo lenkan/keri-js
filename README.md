@@ -178,6 +178,32 @@ Then check what `verify` cannot know:
 
 What you know wins over what you receive, so nobody can hide a revocation you have seen.
 
+### Save and restore
+
+```ts
+await save(encode([event])); // a log, or a pending event with the log before it
+
+const { logs, pending } = await verify([await load()]);
+logs.get(event.identifier); // the part that is complete
+pending.get(event.identifier)?.missing;
+```
+
+### Resolve an OOBI
+
+```ts
+const response = await fetch(oobi);
+const { logs, messages } = await verify([response.body]);
+
+const witness = logs.get(response.headers.get("Keri-Aid"));
+const [location] = messages
+  .filter(({ route, sender }) => route === "/loc/scheme" && sender === witness.identifier)
+  .sort((a, b) => b.timestamp - a.timestamp); // the newest one counts
+location.data.url; // "https://w1.example.com"
+```
+
+The OOBI of a controller also has the location of its witness, signed by that witness. Resolve the witness first, and
+pass the result to `verify` too.
+
 ### Read and write streams
 
 ```ts
@@ -202,6 +228,23 @@ const witness = new Witness({
 });
 
 Deno.serve(witness.fetch);
+witness.oobi; // "https://witness.example.com/oobi/B…"
+```
+
+A witness is also a mailbox. The owner asks for its messages with a signed query:
+
+```ts
+import { createRequest, readMailbox } from "keri/witness";
+
+const query = log
+  .query({ route: "mbx", query: { src: witness.identifier, i: log.identifier, topics: { "/credential": 0 } } })
+  .sign(key)
+  .commit();
+
+const response = await fetch(createRequest("https://witness.example.com", query.message));
+for await (const { id, message } of readMailbox(response)) {
+  // The next time, ask from the last `id` plus one
+}
 ```
 
 A deployment needs a durable `Store`, such as the one over Deno KV in
