@@ -72,7 +72,13 @@ export async function verify(input: readonly VerifyInput[]): Promise<Verificatio
   const unreadable: string[] = [];
 
   for (const item of input) {
-    if (typeof item === "string" || item instanceof Uint8Array || Symbol.asyncIterator in item) {
+    if (!isInput(item)) {
+      throw new TypeError(
+        `verify takes streams, bytes, messages, logs and results, and not ${Object.prototype.toString.call(item)}`,
+      );
+    }
+
+    if (isStream(item)) {
       try {
         for await (const message of parse(item)) {
           received.push(message);
@@ -379,6 +385,31 @@ class Run {
       this.#problems.push(`Message ${String(said)}: ${describe(error)}`);
     }
   }
+}
+
+function isStream(item: VerifyInput): item is ParseInput {
+  return (
+    typeof item === "string" ||
+    item instanceof Uint8Array ||
+    item instanceof ArrayBuffer ||
+    item instanceof ReadableStream ||
+    Symbol.asyncIterator in item
+  );
+}
+
+function isInput(item: unknown): item is VerifyInput {
+  if (typeof item === "string") {
+    return true;
+  }
+  if (typeof item !== "object" || item === null) {
+    return false;
+  }
+  return (
+    isStream(item as VerifyInput) ||
+    "referenced" in item ||
+    "messages" in item ||
+    ("kind" in item && typeof item.kind === "string")
+  );
 }
 
 /** First seen holds a sequence number only against an event that has come less far. */

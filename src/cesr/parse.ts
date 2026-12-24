@@ -7,7 +7,7 @@ import { encodeUtf8 } from "./utf8.ts";
 
 const DEFAULT_MAX_BUFFER = 16 * 1024 * 1024;
 
-export type ParseInput = Uint8Array | string | AsyncIterable<Uint8Array>;
+export type ParseInput = Uint8Array | ArrayBuffer | string | ReadableStream<Uint8Array> | AsyncIterable<Uint8Array>;
 
 export interface ParseOptions {
   /** Largest number of bytes to hold for an unfinished frame. Defaults to 16 MiB. */
@@ -19,8 +19,27 @@ async function* toChunks(input: ParseInput): AsyncIterable<Uint8Array> {
     yield encodeUtf8(input);
   } else if (input instanceof Uint8Array) {
     yield input;
-  } else {
+  } else if (input instanceof ArrayBuffer) {
+    yield new Uint8Array(input);
+  } else if (input instanceof ReadableStream) {
+    // Safari's ReadableStream is not async iterable.
+    const reader = input.getReader();
+    let finished = false;
+    try {
+      for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
+        yield chunk.value;
+      }
+      finished = true;
+    } finally {
+      if (!finished) {
+        await reader.cancel();
+      }
+      reader.releaseLock();
+    }
+  } else if (typeof input === "object" && input !== null && Symbol.asyncIterator in input) {
     yield* input;
+  } else {
+    throw new TypeError(`Cannot parse ${Object.prototype.toString.call(input)}`);
   }
 }
 

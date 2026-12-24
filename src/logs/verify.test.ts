@@ -428,6 +428,48 @@ describe(basename(import.meta.url), () => {
   });
 
   describe("input", () => {
+    test("should read an ArrayBuffer", async () => {
+      const alice = createLog();
+      const bytes = encode(alice.messages);
+
+      const result = await verify([new Uint8Array(bytes).buffer]);
+
+      assert.deepEqual(result.problems, []);
+      assert.ok(result.logs.has(alice.identifier));
+    });
+
+    test("should read a ReadableStream that cannot be iterated", async () => {
+      const alice = createLog();
+      const bytes = encode(alice.messages);
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(bytes.subarray(0, 50));
+          controller.enqueue(bytes.subarray(50));
+          controller.close();
+        },
+      });
+      Object.defineProperty(stream, Symbol.asyncIterator, { value: undefined });
+
+      const result = await verify([stream]);
+
+      assert.deepEqual(result.problems, []);
+      assert.ok(result.logs.has(alice.identifier));
+    });
+
+    test("should throw on an object that is not something to verify", async () => {
+      await assert.rejects(verify([{} as Verification]), TypeError);
+    });
+
+    test("should throw on a Response, which is not its body", async () => {
+      const response = new Response("{}");
+
+      await assert.rejects(verify([response as unknown as Verification]), TypeError);
+    });
+
+    test("should throw on a number", async () => {
+      await assert.rejects(verify([42 as unknown as Verification]), TypeError);
+    });
+
     test("should throw on a result with a registry that keri did not make", async () => {
       const registry: Registry = { identifier: "Eregistry", issuer: "Eissuer", messages: [] };
       const result: Verification = {
