@@ -222,8 +222,20 @@ export class KERIPy {
     },
   };
 
-  async rotate(opts: { alias?: string } = {}): Promise<void> {
-    await this.run(["rotate", "--name", this.name, "--alias", opts.alias ?? this.name, ...this.baseArgs]);
+  async rotate(
+    opts: { alias?: string; addWitness?: string; toad?: number; receiptEndpoint?: boolean } = {},
+  ): Promise<void> {
+    const args = ["rotate", "--name", this.name, "--alias", opts.alias ?? this.name, ...this.baseArgs];
+    if (opts.addWitness) {
+      args.push("--witness-add", opts.addWitness);
+    }
+    if (opts.toad !== undefined) {
+      args.push("--toad", String(opts.toad));
+    }
+    if (opts.receiptEndpoint) {
+      args.push("--receipt-endpoint");
+    }
+    await this.run(args);
   }
 
   async interact(opts: { alias?: string; data?: unknown } = {}): Promise<void> {

@@ -207,13 +207,18 @@ export class Witness {
 
   /**
    * The intake dispatch. In KERIpy a witness is also a mailbox, so `POST /`
-   * carries three different things: cross-witness receipts, `exn /fwd`
-   * deposits, and `qry mbx` polls. Only the poll produces a response body.
+   * carries different things: earlier key events, cross-witness receipts, `exn
+   * /fwd` deposits, and `qry mbx` polls. Only the poll produces a response body.
    *
    * Eager, not a generator: the receipt and deposit branches are side effects,
    * and a lazy result would skip them for any caller that ignores the return.
    */
   async handleMessage(message: KeriMessage): Promise<MailboxReply[]> {
+    if (message.kind === "key-event") {
+      await this.#handleKeyEvent(message);
+      return [];
+    }
+
     if (message.kind === "receipt") {
       await this.#handleReceipt(message);
       return [];
@@ -235,6 +240,37 @@ export class Witness {
 
     this.#log.debug("ignoring message", { kind: message.kind });
     return [];
+  }
+
+  /**
+   * How a witness that a rotation adds gets the events from before it, which it cannot receipt. Only events with
+   * all their signatures and receipts are stored: what is stored claims its sequence number for good.
+   */
+  async #handleKeyEvent(message: KeyEventMessage): Promise<void> {
+    const { i: aid, s, d } = message.body;
+
+    let event: PendingEvent;
+    try {
+      event = propose(message, await this.#loadLog(aid));
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      this.#log.warn("ignoring key event: KEL append failed", { aid, s, d, error: reason });
+      return;
+    }
+
+    const missing = event.events.at(-1)?.missing;
+    if (!missing || missing.signatures.length > 0 || missing.receipts.length > 0) {
+      this.#log.debug("ignoring key event: it lacks signatures or receipts", { aid, s, d });
+      return;
+    }
+
+    if (!(await this.#storage.claimSequenceNumber(aid, s, d))) {
+      this.#log.warn("ignoring key event: another event has this sequence number", { aid, s, d });
+      return;
+    }
+
+    this.#log.debug("storing key event", { aid, s, d });
+    await this.#save({ ...event.message, sourceSeals: [] });
   }
 
   async #handleReceipt(message: ReceiptMessage): Promise<void> {

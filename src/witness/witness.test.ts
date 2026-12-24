@@ -321,17 +321,75 @@ describe(basename(import.meta.url), () => {
     });
   });
 
-  describe("rct", () => {
-    test("should be a no-op for non-rct events", async () => {
-      const witness = makeWitness();
-      const icp = makeController().message;
+  describe("key event", () => {
+    test("should store what came before the rotation that adds the witness, and receipt the rotation", async () => {
+      const [first, added] = [makeWitness(), new Witness({ ...generateKeyPair(), store: new MemoryStore() })];
+      const { log, next } = await backedBy(first);
+      const rotation = log
+        .rotate({
+          keys: [next.publicKey],
+          next: [generateKeyPair().publicKeyDigest],
+          witnesses: [first.identifier, added.identifier],
+        })
+        .sign(next);
 
-      await witness.handleMessage(icp);
+      for (const message of log.messages) {
+        await added.handleMessage(message);
+      }
+      const receipted = rotation
+        .receipt(await first.receipt(rotation.message))
+        .receipt(await added.receipt(rotation.message));
 
-      const stored = await Array.fromAsync(witness.getKeyEvents(icp.body.i));
-      assert.strictEqual(stored.length, 0);
+      assert.deepEqual(receipted.commit().state.witnesses, [first.identifier, added.identifier]);
+      assert.strictEqual((await Array.fromAsync(added.getKeyEvents(log.identifier))).length, 2);
     });
 
+    test("should not store an event that lacks receipts", async () => {
+      const witness = makeWitness();
+      const other = generateKeyPair({ nonTransferable: true });
+      const { aid, message } = makeController([other.publicKey]);
+
+      await witness.handleMessage(message);
+
+      assert.deepEqual(await Array.fromAsync(witness.getKeyEvents(aid)), []);
+    });
+
+    test("should not store an event that lacks signatures", async () => {
+      const witness = makeWitness();
+      const { aid, message } = makeController();
+
+      await witness.handleMessage({ ...message, signatures: [] });
+
+      assert.deepEqual(await Array.fromAsync(witness.getKeyEvents(aid)), []);
+    });
+
+    test("should not store an event without the ones before it", async () => {
+      const witness = makeWitness();
+      const controller = makeController();
+
+      await witness.handleMessage(interaction(committed(controller), controller.signer));
+
+      assert.deepEqual(await Array.fromAsync(witness.getKeyEvents(controller.aid)), []);
+    });
+
+    test("should keep the event that it has when it gets another with the same sequence number", async () => {
+      const witness = makeWitness();
+      const controller = await backedBy(witness);
+      const kept = interaction(controller.log, controller.signer, "kept");
+      await witness.receipt(kept);
+      const other = controller.log.interact({ anchors: [] }).sign(controller.signer);
+
+      await witness.handleMessage(other.message);
+
+      const stored = await Array.fromAsync(witness.getKeyEvents(controller.aid));
+      assert.deepEqual(
+        stored.map((event) => event.body.d),
+        [controller.message.body.d, kept.body.d],
+      );
+    });
+  });
+
+  describe("rct", () => {
     test("should be a no-op for rct when no event is stored for that AID", async () => {
       const witness = makeWitness();
       const { privateKey: otherKey, publicKey: otherPub } = generateKeyPair({

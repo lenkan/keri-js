@@ -1,6 +1,6 @@
 import assert from "node:assert";
 import test, { after } from "node:test";
-import { parse } from "../src/main.ts";
+import { parse, verify } from "../src/main.ts";
 import { KERIPy } from "../test_utils/keripy.ts";
 import { startWitness } from "./utils.ts";
 
@@ -72,4 +72,27 @@ test("KERIpy collects a receipt from each of two witnesses", async () => {
   assert.equal(own.length, 1);
   assert.ok(own[0]?.kind === "key-event");
   assert.equal(own[0].witnessSignatures.length, 2, "KERIpy collected a receipt from both witnesses");
+});
+
+test("KERIpy adds a witness in a rotation", async () => {
+  const wan = await startWitness({ signal: abortController.signal });
+  const wil = await startWitness({ signal: abortController.signal });
+
+  const keripy = new KERIPy();
+  await keripy.init();
+  await keripy.oobi.resolve(wan.oobi, "wan");
+  await keripy.oobi.resolve(wil.oobi, "wil");
+  await keripy.incept({ wits: [wan.aid], toad: 1, receiptEndpoint: true });
+  await keripy.rotate({ addWitness: wil.aid, toad: 2, receiptEndpoint: true });
+
+  const aid = await keripy.aid();
+
+  for (const witness of [wan, wil]) {
+    const response = await fetch(`${witness.url}/oobi/${aid}`);
+    assert(response.body, "Expected response body");
+
+    const { problems, logs } = await verify([response.body]);
+    assert.deepEqual(problems, []);
+    assert.deepEqual(logs.get(aid)?.state.witnesses, [wan.aid, wil.aid]);
+  }
 });
