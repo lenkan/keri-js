@@ -131,6 +131,16 @@ Each of these is a breaking change. I recommend the first five.
 
 ## C. For the demo page and the witness deployment
 
+C1–C6 are done. C7, the performance, waits until after the demo. Differences from the text below:
+
+- `collect` sends earlier events to any witness that lacks them, also one that was down, and not only to one that a
+  rotation adds. KERIpy only takes events that it is a witness of on `/receipts`, so those go there.
+- `createRequest(url, message)` and `readMailbox(response)` are exported for the rest: deposits, roles and polls.
+- `log.events` also has what each event lacks. The witness needed it: it receipted an event signed by too few keys while
+  an earlier event lacked receipts.
+- `POST /` stores key events of any identifier, when they have all their signatures and receipts. A witness cannot know
+  beforehand who will add it. `/receipts` was open to anyone already, so a public witness needs a limit in front of both.
+
 1. **CORS in the witness.** A preflight gets 405 today, and `Keri-Aid` is not exposed. This blocks a browser page
    outright. Any origin is allowed, with no option for it: there are no cookies, and polls are signed.
 2. **Reasons in rejections.** Every rejection is `400 {"error":"Bad Request"}`. Return the `WitnessError` message, and
