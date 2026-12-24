@@ -1,6 +1,6 @@
 import { decodeUtf8, encodeUtf8 } from "../cesr/main.ts";
 import { encode, parse } from "../main.ts";
-import { rejectionOf } from "./request.ts";
+import { readRejection } from "./request.ts";
 import type { MailboxReply } from "./witness.ts";
 
 const RETRY_MS = 5000;
@@ -41,12 +41,12 @@ export function createMailboxResponse(replies: readonly MailboxReply[]): Respons
  */
 export async function* readMailbox(response: Response): AsyncGenerator<MailboxReply> {
   if (!response.ok) {
-    throw await rejectionOf(response);
+    throw await readRejection(response);
   }
 
   const decoder = new TextDecoder();
   let buffer = "";
-  for await (const chunk of chunksOf(response)) {
+  for await (const chunk of readChunks(response)) {
     buffer += decoder.decode(chunk, { stream: true }).replaceAll("\r", "");
 
     const events = buffer.split("\n\n");
@@ -58,7 +58,7 @@ export async function* readMailbox(response: Response): AsyncGenerator<MailboxRe
 }
 
 /** Not every browser can iterate a stream */
-async function* chunksOf(response: Response): AsyncGenerator<Uint8Array> {
+async function* readChunks(response: Response): AsyncGenerator<Uint8Array> {
   const reader = response.body?.getReader();
   if (!reader) {
     return;

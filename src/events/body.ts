@@ -1,8 +1,8 @@
 import type { acdcV1 } from "./versions/acdc-v1.ts";
-import type { BodyOf, FieldMap } from "./versions/field.ts";
+import type { DefinedBody, FieldMap } from "./versions/field.ts";
 import type { keriV1 } from "./versions/keri-v1.ts";
 import type { keriV2 } from "./versions/keri-v2.ts";
-import { checkFields, definitionOf } from "./versions/resolve.ts";
+import { checkFields, findDefinition } from "./versions/resolve.ts";
 
 export type { CredentialEdges, CredentialRules, CredentialSubject } from "./versions/acdc-v1.ts";
 export { isFieldMap } from "./versions/field.ts";
@@ -10,28 +10,28 @@ export { isFieldMap } from "./versions/field.ts";
 type V1 = (typeof keriV1)["messages"];
 type V2 = (typeof keriV2)["messages"];
 
-export type InceptEventBody = BodyOf<V1["inception"]> | BodyOf<V2["inception"]>;
-export type DipEventBody = BodyOf<V1["delegatedInception"]> | BodyOf<V2["delegatedInception"]>;
-export type InteractEventBody = BodyOf<V1["interaction"]> | BodyOf<V2["interaction"]>;
-export type RotateEventBody = BodyOf<V1["rotation"]> | BodyOf<V2["rotation"]>;
-export type DrtEventBody = BodyOf<V1["delegatedRotation"]> | BodyOf<V2["delegatedRotation"]>;
+export type InceptEventBody = DefinedBody<V1["inception"]> | DefinedBody<V2["inception"]>;
+export type DipEventBody = DefinedBody<V1["delegatedInception"]> | DefinedBody<V2["delegatedInception"]>;
+export type InteractEventBody = DefinedBody<V1["interaction"]> | DefinedBody<V2["interaction"]>;
+export type RotateEventBody = DefinedBody<V1["rotation"]> | DefinedBody<V2["rotation"]>;
+export type DrtEventBody = DefinedBody<V1["delegatedRotation"]> | DefinedBody<V2["delegatedRotation"]>;
 export type KeyEventBody = InceptEventBody | DipEventBody | InteractEventBody | RotateEventBody | DrtEventBody;
 
-export type ReceiptEventBody = BodyOf<V1["receipt"]> | BodyOf<V2["receipt"]>;
+export type ReceiptEventBody = DefinedBody<V1["receipt"]> | DefinedBody<V2["receipt"]>;
 
-export type QueryEventBody = BodyOf<V1["query"]> | BodyOf<V2["query"]>;
-export type ReplyEventBody = BodyOf<V1["reply"]> | BodyOf<V2["reply"]>;
-export type ExchangeEventBody = BodyOf<V1["exchange"]> | BodyOf<V2["exchange"]>;
+export type QueryEventBody = DefinedBody<V1["query"]> | DefinedBody<V2["query"]>;
+export type ReplyEventBody = DefinedBody<V1["reply"]> | DefinedBody<V2["reply"]>;
+export type ExchangeEventBody = DefinedBody<V1["exchange"]> | DefinedBody<V2["exchange"]>;
 /** Starts an exchange. Only in version 2. */
-export type ExchangeInceptEventBody = BodyOf<V2["exchangeInception"]>;
+export type ExchangeInceptEventBody = DefinedBody<V2["exchangeInception"]>;
 export type RoutedEventBody = ExchangeEventBody | ExchangeInceptEventBody | QueryEventBody | ReplyEventBody;
 
-export type RegistryInceptEventBody = BodyOf<V1["registryInception"]>;
-export type IssueEventBody = BodyOf<V1["issuance"]>;
-export type RevokeEventBody = BodyOf<V1["revocation"]>;
+export type RegistryInceptEventBody = DefinedBody<V1["registryInception"]>;
+export type IssueEventBody = DefinedBody<V1["issuance"]>;
+export type RevokeEventBody = DefinedBody<V1["revocation"]>;
 export type RegistryEventBody = RegistryInceptEventBody | IssueEventBody | RevokeEventBody;
 
-export type CredentialBody = BodyOf<(typeof acdcV1)["messages"]["credential"]>;
+export type CredentialBody = DefinedBody<(typeof acdcV1)["messages"]["credential"]>;
 
 export type CheckedBody =
   | { readonly kind: "key-event"; readonly body: KeyEventBody }
@@ -44,7 +44,7 @@ export type CheckedBody =
 
 /** Throws unless it is a well formed body of a version and type that is declared. */
 export function checkBody(body: FieldMap): CheckedBody {
-  const definition = definitionOf(body);
+  const definition = findDefinition(body);
   checkFields(body, definition);
   return { kind: definition.kind, body } as unknown as CheckedBody;
 }

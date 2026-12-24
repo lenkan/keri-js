@@ -15,7 +15,7 @@ export {
   type PublicKeyOptions,
   type Signature,
   type Signer,
-  signatureOf,
+  toSignature,
 } from "./signer.ts";
 export {
   decodeThreshold,

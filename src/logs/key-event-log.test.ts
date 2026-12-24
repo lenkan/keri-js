@@ -285,7 +285,7 @@ describe(basename(import.meta.url), () => {
       const forged = createReceipt(inception, w1);
 
       assert.throws(
-        () => inception.receipt({ ...forged, couples: [{ publicKey: w1.publicKey, signature }] }),
+        () => inception.receipt({ ...forged, nonTransferableSignatures: [{ publicKey: w1.publicKey, signature }] }),
         /Invalid receipt/,
       );
     });
@@ -299,10 +299,14 @@ describe(basename(import.meta.url), () => {
 
     test("should throw on a witness signature with the index of another witness", () => {
       const inception = witnessedInception();
-      const [couple] = createReceipt(inception, w1).couples;
+      const [signature] = createReceipt(inception, w1).nonTransferableSignatures;
       // The signature of w1, at the index of w2
-      const moved = indexSignature(couple, [w2.publicKey, w1.publicKey]);
-      const receipt = { ...createReceipt(inception, w1), couples: [], witnessSignatures: [moved] };
+      const moved = indexSignature(signature, [w2.publicKey, w1.publicKey]);
+      const receipt = {
+        ...createReceipt(inception, w1),
+        nonTransferableSignatures: [],
+        witnessSignatures: [moved],
+      };
 
       assert.throws(() => inception.receipt(receipt), /Invalid signature by witness/);
     });

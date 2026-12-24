@@ -29,14 +29,14 @@ export interface ProtocolVersion {
   readonly messages: Readonly<Record<string, MessageDefinition>>;
 }
 
-type ValueOf<F> = F extends Field<infer T> ? T : never;
+type FieldValue<F> = F extends Field<infer T> ? T : never;
 type OptionalLabels<F extends Fields> = { [L in keyof F]: F[L] extends OptionalField ? L : never }[keyof F];
 
 /** The body that a declaration describes */
-export type BodyOf<D extends MessageDefinition> = {
-  -readonly [L in Exclude<keyof D["fields"], OptionalLabels<D["fields"]>>]: ValueOf<D["fields"][L]>;
+export type DefinedBody<D extends MessageDefinition> = {
+  -readonly [L in Exclude<keyof D["fields"], OptionalLabels<D["fields"]>>]: FieldValue<D["fields"][L]>;
 } & {
-  -readonly [L in OptionalLabels<D["fields"]>]?: ValueOf<D["fields"][L]>;
+  -readonly [L in OptionalLabels<D["fields"]>]?: FieldValue<D["fields"][L]>;
 };
 
 export type FieldMap = Record<string, unknown>;
@@ -71,7 +71,7 @@ function isPrimitive(table: CodeTable): (value: unknown) => value is string {
 
 export const isDigest = isPrimitive(digests);
 
-function isListOf<T>(is: (value: unknown) => value is T): (value: unknown) => value is T[] {
+function isList<T>(is: (value: unknown) => value is T): (value: unknown) => value is T[] {
   return (value): value is T[] => Array.isArray(value) && value.every(is);
 }
 
@@ -80,7 +80,7 @@ function isEmptyOr(is: (value: unknown) => value is string): (value: unknown) =>
 }
 
 function isThreshold(value: unknown): value is EncodedThreshold {
-  return isHex(value) || isListOf(isText)(value);
+  return isHex(value) || isList(isText)(value);
 }
 
 function text(name: string): Field<string> {
@@ -100,11 +100,11 @@ function primitiveOrEmpty(name: string, table: CodeTable): Field<string> {
 }
 
 function primitives(name: string, table: CodeTable): Field<string[]> {
-  return { name, is: isListOf(isPrimitive(table)) };
+  return { name, is: isList(isPrimitive(table)) };
 }
 
 function texts(name: string): Field<string[]> {
-  return { name, is: isListOf(isText) };
+  return { name, is: isList(isText) };
 }
 
 function threshold(name: string): Field<EncodedThreshold> {
@@ -150,7 +150,7 @@ export const backers = primitives("backers", keys);
 export const removedBackers = primitives("removed backers", keys);
 export const addedBackers = primitives("added backers", keys);
 export const configTraits = texts("configuration traits");
-export const seals: Field<FieldMap[]> = { name: "seals", is: isListOf(isFieldMap) };
+export const seals: Field<FieldMap[]> = { name: "seals", is: isList(isFieldMap) };
 
 export const receiptedEvent = primitive("SAID of the receipted event", digests);
 

@@ -3,7 +3,7 @@ import { type DigestCode, digestCode, type VerifyResult } from "../keys/main.ts"
 import { serialize } from "./message.ts";
 import { placeholder, saidify } from "./said.ts";
 import type { MessageDefinition } from "./versions/field.ts";
-import { checkFields, definitionOf, saidLabels } from "./versions/resolve.ts";
+import { checkFields, findDefinition, saidLabels } from "./versions/resolve.ts";
 
 export type KeriVersion = 1 | 2;
 
@@ -48,7 +48,7 @@ function computeSaids(
  * identifier that is left empty becomes the SAID. Throws unless the result is well formed.
  */
 export function encodeEvent<B extends Versioned>(body: B): B {
-  const definition = definitionOf(body);
+  const definition = findDefinition(body);
   const encoded = computeSaids(body, definition);
   checkFields(encoded, definition);
   return encoded as B;
@@ -62,7 +62,7 @@ export function encodeEvent<B extends Versioned>(body: B): B {
 export function verifyEventSaid(body: Versioned): VerifyResult {
   let definition: MessageDefinition;
   try {
-    definition = definitionOf(body);
+    definition = findDefinition(body);
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) };
   }

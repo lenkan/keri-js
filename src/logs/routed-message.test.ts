@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
-import { encode, encodeEvent, parse, type RoutedMessage, routedMessage } from "../events/main.ts";
+import { encode, encodeEvent, exchangeMessage, parse, type RoutedMessage } from "../events/main.ts";
 import { generateKeyPair } from "../keys/main.ts";
 import { createReceipt, incept, type KeyEventLog, verifyMessage } from "./main.ts";
 
@@ -36,7 +36,7 @@ describe(basename(import.meta.url), () => {
       assert.deepEqual(signed.timestamp, timestamp);
     });
 
-    test("should be signed with a couple by a non-transferable identifier", () => {
+    test("should be signed by a non-transferable identifier", () => {
       const witness = generateKeyPair({ nonTransferable: true });
       const inception = incept({ version: 2, keys: [witness.publicKey], next: [] });
       const me = inception.sign(witness).commit();
@@ -44,7 +44,7 @@ describe(basename(import.meta.url), () => {
 
       const signed = pending.sign(witness).commit();
 
-      assert.deepEqual(signed.message.couples, [witness.sign(pending.raw)]);
+      assert.deepEqual(signed.message.nonTransferableSignatures, [witness.sign(pending.raw)]);
       assert.deepEqual(signed.message.endorsements, []);
     });
 
@@ -155,7 +155,7 @@ describe(basename(import.meta.url), () => {
       const pending = alice.exchange({ route: "/ipex/grant", data: {} });
       const signed = pending.sign(first).commit();
       const [endorsement] = signed.message.endorsements;
-      const elsewhere = { ...endorsement, establishment: { s: "1", d: alice.identifier } };
+      const elsewhere = { ...endorsement, establishment: { sequence: 1, digest: alice.identifier } };
 
       assert.throws(
         () => verifyMessage({ ...signed.message, endorsements: [elsewhere] }, alice),
@@ -170,7 +170,7 @@ describe(basename(import.meta.url), () => {
       const wrong = encodeEvent({ ...body, d: "", e: { ...body.e, d: alice.identifier } });
 
       assert.throws(
-        () => verifyMessage(routedMessage(wrong, { evt: alice.messages[0] }), alice),
+        () => verifyMessage(exchangeMessage(wrong, { evt: alice.messages[0] }), alice),
         /SAID of the embedded/,
       );
     });

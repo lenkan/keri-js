@@ -7,7 +7,7 @@ import { keriV2 } from "./keri-v2.ts";
 const VERSIONS: readonly ProtocolVersion[] = [keriV1, keriV2, acdcV1];
 
 /** Throws when there is no declaration of such a message. */
-export function definitionOf(body: FieldMap): MessageDefinition {
+export function findDefinition(body: FieldMap): MessageDefinition {
   if (typeof body.v !== "string") {
     throw new Error("The message has no version string");
   }

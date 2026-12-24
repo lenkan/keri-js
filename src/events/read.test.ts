@@ -3,17 +3,7 @@ import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { chunk } from "../../test_utils/chunk.ts";
 import { readFixture } from "../../test_utils/fixture.ts";
-import {
-  AID,
-  bodies,
-  bodiesV2,
-  indexedSig,
-  KEY,
-  messageOf,
-  readAll,
-  SAID,
-  SIGNATURE,
-} from "../../test_utils/samples.ts";
+import { AID, bodies, bodiesV2, indexedSig, KEY, readAll, readOne, SAID, SIGNATURE } from "../../test_utils/samples.ts";
 import { streamOf } from "../../test_utils/stream.ts";
 import { decodeUtf8, Encoder, encodeBase64Int, encodeUtf8, VersionString } from "../cesr/main.ts";
 import { type KeriMessage, parse, serialize } from "./main.ts";
@@ -136,7 +126,7 @@ describe(basename(import.meta.url), () => {
         "AABNdZWH0GbClYvhaOCeFDVU5ZzfK8fyYV9bRkPy-be92qcPT51PpbAKqleKJ0He9OiwYVQ5sYHUzC7RfUsUQyEE",
       ]);
       assert.equal(icp.witnessSignatures.length, 2);
-      assert.deepEqual(icp.firstSeen, { fn: "0", dt: "2025-02-01T12:03:46.247069+00:00" });
+      assert.deepEqual(icp.firstSeen, { ordinal: 0, timestamp: "2025-02-01T12:03:46.247069+00:00" });
       assert.equal(ixn.kind, "key-event");
       assert.equal(ixn.body.t, "ixn");
     });
@@ -154,7 +144,7 @@ describe(basename(import.meta.url), () => {
       );
       assert.ok(dip?.kind === "key-event");
       assert.equal(dip.sourceSeals.length, 1);
-      assert.equal(dip.sourceSeals[0].i, undefined);
+      assert.equal(dip.sourceSeals[0].identifier, undefined);
     });
 
     test("should read the messages of a credential stream in order", async () => {
@@ -173,7 +163,7 @@ describe(basename(import.meta.url), () => {
       const [, , , vcp] = await readAll(await readFixture("credential"));
       assert.ok(vcp.kind === "registry");
       assert.equal(vcp.sourceSeals.length, 1);
-      assert.equal(vcp.sourceSeals[0].i, undefined);
+      assert.equal(vcp.sourceSeals[0].identifier, undefined);
     });
 
     test("should read the seal of a credential", async () => {
@@ -181,9 +171,9 @@ describe(basename(import.meta.url), () => {
       assert.ok(acdc.kind === "credential");
       assert.deepEqual(acdc.sourceSeals, [
         {
-          i: "EKBG6wNsN9iT_gujAjOytqAyQdwtA24qc5C96xgu6Qy9",
-          s: "0",
-          d: "EEUs6vfVMrXAwWmJAKX1yWtQTJ6AhCIEQF1K_HEXdNLC",
+          identifier: "EKBG6wNsN9iT_gujAjOytqAyQdwtA24qc5C96xgu6Qy9",
+          sequence: 0,
+          digest: "EEUs6vfVMrXAwWmJAKX1yWtQTJ6AhCIEQF1K_HEXdNLC",
         },
       ]);
     });
@@ -193,8 +183,8 @@ describe(basename(import.meta.url), () => {
       assert.ok(grant.kind === "exchange");
       assert.equal(grant.endorsements.length, 1);
       assert.deepEqual(grant.endorsements[0].establishment, {
-        s: "0",
-        d: "EDGJXBwhWweT2nQpMiMPt7F9k1nybWCoiPvFp04acnuu",
+        sequence: 0,
+        digest: "EDGJXBwhWweT2nQpMiMPt7F9k1nybWCoiPvFp04acnuu",
       });
       assert.deepEqual(Object.keys(grant.embeds), ["evt"]);
 
@@ -225,185 +215,181 @@ describe(basename(import.meta.url), () => {
 
   describe("kinds", () => {
     test("should read an icp as a key-event", async () => {
-      assert.equal((await messageOf(bodies().icp)).kind, "key-event");
+      assert.equal((await readOne(bodies().icp)).kind, "key-event");
     });
 
     test("should read a dip as a key-event", async () => {
-      assert.equal((await messageOf(bodies().dip)).kind, "key-event");
+      assert.equal((await readOne(bodies().dip)).kind, "key-event");
     });
 
     test("should read an ixn as a key-event", async () => {
-      assert.equal((await messageOf(bodies().ixn)).kind, "key-event");
+      assert.equal((await readOne(bodies().ixn)).kind, "key-event");
     });
 
     test("should read an rot as a key-event", async () => {
-      assert.equal((await messageOf(bodies().rot)).kind, "key-event");
+      assert.equal((await readOne(bodies().rot)).kind, "key-event");
     });
 
     test("should read a drt as a key-event", async () => {
-      assert.equal((await messageOf(bodies().drt)).kind, "key-event");
+      assert.equal((await readOne(bodies().drt)).kind, "key-event");
     });
 
     test("should read an rct as a receipt", async () => {
-      assert.equal((await messageOf(bodies().rct)).kind, "receipt");
+      assert.equal((await readOne(bodies().rct)).kind, "receipt");
     });
 
     test("should read a qry as a query", async () => {
-      assert.equal((await messageOf(bodies().qry)).kind, "query");
+      assert.equal((await readOne(bodies().qry)).kind, "query");
     });
 
     test("should read an rpy as a reply", async () => {
-      assert.equal((await messageOf(bodies().rpy)).kind, "reply");
+      assert.equal((await readOne(bodies().rpy)).kind, "reply");
     });
 
     test("should read an exn as an exchange", async () => {
-      assert.equal((await messageOf(bodies().exn)).kind, "exchange");
+      assert.equal((await readOne(bodies().exn)).kind, "exchange");
     });
 
     test("should read a vcp as a registry", async () => {
-      assert.equal((await messageOf(bodies().vcp)).kind, "registry");
+      assert.equal((await readOne(bodies().vcp)).kind, "registry");
     });
 
     test("should read an iss as a registry", async () => {
-      assert.equal((await messageOf(bodies().iss)).kind, "registry");
+      assert.equal((await readOne(bodies().iss)).kind, "registry");
     });
 
     test("should read an rev as a registry", async () => {
-      assert.equal((await messageOf(bodies().rev)).kind, "registry");
+      assert.equal((await readOne(bodies().rev)).kind, "registry");
     });
 
     test("should read an acdc as a credential", async () => {
-      assert.equal((await messageOf(bodies().acdc)).kind, "credential");
+      assert.equal((await readOne(bodies().acdc)).kind, "credential");
     });
 
     test("should read an icp with a missing or wrong field as unknown", async () => {
       for (const field of ["t", "d", "i", "s", "kt", "k", "nt", "n", "bt", "b", "c", "a"]) {
-        assert.equal((await messageOf({ ...bodies().icp, [field]: undefined })).kind, "unknown", `without ${field}`);
-        assert.equal((await messageOf({ ...bodies().icp, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
+        assert.equal((await readOne({ ...bodies().icp, [field]: undefined })).kind, "unknown", `without ${field}`);
+        assert.equal((await readOne({ ...bodies().icp, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
       }
     });
 
     test("should read a dip with a missing or wrong field as unknown", async () => {
       for (const field of ["t", "d", "i", "s", "kt", "k", "nt", "n", "bt", "b", "c", "a", "di"]) {
-        assert.equal((await messageOf({ ...bodies().dip, [field]: undefined })).kind, "unknown", `without ${field}`);
-        assert.equal((await messageOf({ ...bodies().dip, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
+        assert.equal((await readOne({ ...bodies().dip, [field]: undefined })).kind, "unknown", `without ${field}`);
+        assert.equal((await readOne({ ...bodies().dip, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
       }
     });
 
     test("should read an ixn with a missing or wrong field as unknown", async () => {
       for (const field of ["t", "d", "i", "s", "p", "a"]) {
-        assert.equal((await messageOf({ ...bodies().ixn, [field]: undefined })).kind, "unknown", `without ${field}`);
-        assert.equal((await messageOf({ ...bodies().ixn, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
+        assert.equal((await readOne({ ...bodies().ixn, [field]: undefined })).kind, "unknown", `without ${field}`);
+        assert.equal((await readOne({ ...bodies().ixn, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
       }
     });
 
     test("should read an rot with a missing or wrong field as unknown", async () => {
       for (const field of ["t", "d", "i", "s", "p", "kt", "k", "nt", "n", "bt", "br", "ba", "a"]) {
-        assert.equal((await messageOf({ ...bodies().rot, [field]: undefined })).kind, "unknown", `without ${field}`);
-        assert.equal((await messageOf({ ...bodies().rot, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
+        assert.equal((await readOne({ ...bodies().rot, [field]: undefined })).kind, "unknown", `without ${field}`);
+        assert.equal((await readOne({ ...bodies().rot, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
       }
     });
 
     test("should read a drt with a missing or wrong field as unknown", async () => {
       for (const field of ["t", "d", "i", "s", "p", "kt", "k", "nt", "n", "bt", "br", "ba", "a"]) {
-        assert.equal((await messageOf({ ...bodies().drt, [field]: undefined })).kind, "unknown", `without ${field}`);
-        assert.equal((await messageOf({ ...bodies().drt, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
+        assert.equal((await readOne({ ...bodies().drt, [field]: undefined })).kind, "unknown", `without ${field}`);
+        assert.equal((await readOne({ ...bodies().drt, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
       }
     });
 
     test("should read an rct with a missing or wrong field as unknown", async () => {
       for (const field of ["t", "d", "i", "s"]) {
-        assert.equal((await messageOf({ ...bodies().rct, [field]: undefined })).kind, "unknown", `without ${field}`);
-        assert.equal((await messageOf({ ...bodies().rct, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
+        assert.equal((await readOne({ ...bodies().rct, [field]: undefined })).kind, "unknown", `without ${field}`);
+        assert.equal((await readOne({ ...bodies().rct, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
       }
     });
 
     test("should read a qry with a missing or wrong field as unknown", async () => {
       for (const field of ["t", "d", "dt", "r", "rr", "q"]) {
-        assert.equal((await messageOf({ ...bodies().qry, [field]: undefined })).kind, "unknown", `without ${field}`);
-        assert.equal((await messageOf({ ...bodies().qry, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
+        assert.equal((await readOne({ ...bodies().qry, [field]: undefined })).kind, "unknown", `without ${field}`);
+        assert.equal((await readOne({ ...bodies().qry, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
       }
     });
 
     test("should read an rpy with a missing or wrong field as unknown", async () => {
       for (const field of ["t", "d", "dt", "r", "a"]) {
-        assert.equal((await messageOf({ ...bodies().rpy, [field]: undefined })).kind, "unknown", `without ${field}`);
-        assert.equal((await messageOf({ ...bodies().rpy, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
+        assert.equal((await readOne({ ...bodies().rpy, [field]: undefined })).kind, "unknown", `without ${field}`);
+        assert.equal((await readOne({ ...bodies().rpy, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
       }
     });
 
     test("should read an exn with a missing or wrong field as unknown", async () => {
       for (const field of ["t", "d", "i", "rp", "p", "dt", "r", "q", "a", "e"]) {
-        assert.equal((await messageOf({ ...bodies().exn, [field]: undefined })).kind, "unknown", `without ${field}`);
-        assert.equal((await messageOf({ ...bodies().exn, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
+        assert.equal((await readOne({ ...bodies().exn, [field]: undefined })).kind, "unknown", `without ${field}`);
+        assert.equal((await readOne({ ...bodies().exn, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
       }
     });
 
     test("should read a vcp with a missing or wrong field as unknown", async () => {
       for (const field of ["t", "d", "i", "ii", "s", "c", "bt", "b", "n"]) {
-        assert.equal((await messageOf({ ...bodies().vcp, [field]: undefined })).kind, "unknown", `without ${field}`);
-        assert.equal((await messageOf({ ...bodies().vcp, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
+        assert.equal((await readOne({ ...bodies().vcp, [field]: undefined })).kind, "unknown", `without ${field}`);
+        assert.equal((await readOne({ ...bodies().vcp, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
       }
     });
 
     test("should read an iss with a missing or wrong field as unknown", async () => {
       for (const field of ["t", "d", "i", "s", "ri", "dt"]) {
-        assert.equal((await messageOf({ ...bodies().iss, [field]: undefined })).kind, "unknown", `without ${field}`);
-        assert.equal((await messageOf({ ...bodies().iss, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
+        assert.equal((await readOne({ ...bodies().iss, [field]: undefined })).kind, "unknown", `without ${field}`);
+        assert.equal((await readOne({ ...bodies().iss, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
       }
     });
 
     test("should read an rev with a missing or wrong field as unknown", async () => {
       for (const field of ["t", "d", "i", "s", "ri", "p", "dt"]) {
-        assert.equal((await messageOf({ ...bodies().rev, [field]: undefined })).kind, "unknown", `without ${field}`);
-        assert.equal((await messageOf({ ...bodies().rev, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
+        assert.equal((await readOne({ ...bodies().rev, [field]: undefined })).kind, "unknown", `without ${field}`);
+        assert.equal((await readOne({ ...bodies().rev, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
       }
     });
 
     test("should read an acdc with a missing or wrong field as unknown", async () => {
       for (const field of ["d", "i", "s", "a"]) {
-        assert.equal((await messageOf({ ...bodies().acdc, [field]: undefined })).kind, "unknown", `without ${field}`);
-        assert.equal((await messageOf({ ...bodies().acdc, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
+        assert.equal((await readOne({ ...bodies().acdc, [field]: undefined })).kind, "unknown", `without ${field}`);
+        assert.equal((await readOne({ ...bodies().acdc, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
       }
     });
 
     test("should read an acdc without a registry or rules, and one with them wrong as unknown", async () => {
       for (const field of ["ri", "r"]) {
-        assert.equal(
-          (await messageOf({ ...bodies().acdc, [field]: undefined })).kind,
-          "credential",
-          `without ${field}`,
-        );
-        assert.equal((await messageOf({ ...bodies().acdc, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
+        assert.equal((await readOne({ ...bodies().acdc, [field]: undefined })).kind, "credential", `without ${field}`);
+        assert.equal((await readOne({ ...bodies().acdc, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
       }
     });
 
     test("should read a list of the wrong kind as unknown", async () => {
       const { icp, ixn, exn } = bodies();
 
-      assert.equal((await messageOf({ ...icp, k: [1] })).kind, "unknown");
-      assert.equal((await messageOf({ ...icp, a: ["x"] })).kind, "unknown");
-      assert.equal((await messageOf({ ...icp, nt: [["1"]] })).kind, "unknown");
-      assert.equal((await messageOf({ ...ixn, a: {} })).kind, "unknown");
-      assert.equal((await messageOf({ ...exn, e: [] })).kind, "unknown");
+      assert.equal((await readOne({ ...icp, k: [1] })).kind, "unknown");
+      assert.equal((await readOne({ ...icp, a: ["x"] })).kind, "unknown");
+      assert.equal((await readOne({ ...icp, nt: [["1"]] })).kind, "unknown");
+      assert.equal((await readOne({ ...ixn, a: {} })).kind, "unknown");
+      assert.equal((await readOne({ ...exn, e: [] })).kind, "unknown");
     });
 
     test("should read a credential without its optional fields, and a compact one", async () => {
       const { u: _u, e: _e, ...bare } = bodies().acdc;
 
-      assert.equal((await messageOf(bare)).kind, "credential");
-      assert.equal((await messageOf({ ...bare, a: SAID, r: SAID })).kind, "credential");
-      assert.equal((await messageOf({ ...bare, u: 42 })).kind, "unknown");
-      assert.equal((await messageOf({ ...bare, e: 42 })).kind, "unknown");
+      assert.equal((await readOne(bare)).kind, "credential");
+      assert.equal((await readOne({ ...bare, a: SAID, r: SAID })).kind, "credential");
+      assert.equal((await readOne({ ...bare, u: 42 })).kind, "unknown");
+      assert.equal((await readOne({ ...bare, e: 42 })).kind, "unknown");
     });
 
     test("should read other messages as unknown", async () => {
       const { icp, acdc } = bodies();
 
-      assert.equal((await messageOf({ ...icp, t: "xyz" })).kind, "unknown");
-      assert.equal((await messageOf({ ...icp, t: "constructor" })).kind, "unknown");
-      assert.equal((await messageOf({ ...icp, v: "ACDC10JSON000000_" })).kind, "unknown");
-      assert.equal((await messageOf({ ...acdc, v: "KERI10JSON000000_" })).kind, "unknown");
+      assert.equal((await readOne({ ...icp, t: "xyz" })).kind, "unknown");
+      assert.equal((await readOne({ ...icp, t: "constructor" })).kind, "unknown");
+      assert.equal((await readOne({ ...icp, v: "ACDC10JSON000000_" })).kind, "unknown");
+      assert.equal((await readOne({ ...acdc, v: "KERI10JSON000000_" })).kind, "unknown");
     });
 
     test("should not trust the type of an unknown message", async () => {
@@ -414,66 +400,66 @@ describe(basename(import.meta.url), () => {
   });
 
   describe("versions", () => {
-    async function problemOf(body: { v: string; [key: string]: unknown }): Promise<string | undefined> {
-      const message = await messageOf(body);
+    async function readProblem(body: { v: string; [key: string]: unknown }): Promise<string | undefined> {
+      const message = await readOne(body);
       return message.kind === "unknown" ? message.problem : undefined;
     }
 
     test("should read the key events and receipts of version 2", async () => {
       const { icp, dip, ixn, rot, drt, rct } = bodiesV2();
 
-      assert.equal((await messageOf(icp)).kind, "key-event");
-      assert.equal((await messageOf(dip)).kind, "key-event");
-      assert.equal((await messageOf(ixn)).kind, "key-event");
-      assert.equal((await messageOf(rot)).kind, "key-event");
-      assert.equal((await messageOf(drt)).kind, "key-event");
-      assert.equal((await messageOf(rct)).kind, "receipt");
+      assert.equal((await readOne(icp)).kind, "key-event");
+      assert.equal((await readOne(dip)).kind, "key-event");
+      assert.equal((await readOne(ixn)).kind, "key-event");
+      assert.equal((await readOne(rot)).kind, "key-event");
+      assert.equal((await readOne(drt)).kind, "key-event");
+      assert.equal((await readOne(rct)).kind, "receipt");
     });
 
     test("should read the routed messages of version 2", async () => {
       const { qry, rpy, xip, exn } = bodiesV2();
 
-      assert.equal((await messageOf(qry)).kind, "query");
-      assert.equal((await messageOf(rpy)).kind, "reply");
-      assert.equal((await messageOf(xip)).kind, "exchange");
-      assert.equal((await messageOf(exn)).kind, "exchange");
+      assert.equal((await readOne(qry)).kind, "query");
+      assert.equal((await readOne(rpy)).kind, "reply");
+      assert.equal((await readOne(xip)).kind, "exchange");
+      assert.equal((await readOne(exn)).kind, "exchange");
     });
 
     test("should not read fields of version 2 in version 1", async () => {
       const v = "KERI10JSON000000_";
       const { rot, rpy, exn, xip } = bodiesV2();
 
-      assert.equal(await problemOf({ ...rot, v }), "Unexpected field c");
-      assert.equal(await problemOf({ ...rpy, v }), "Unexpected field i");
-      assert.equal(await problemOf({ ...exn, v }), "Unexpected field ri");
-      assert.equal(await problemOf({ ...xip, v }), 'KERI version 1 has no message of type "xip"');
+      assert.equal(await readProblem({ ...rot, v }), "Unexpected field c");
+      assert.equal(await readProblem({ ...rpy, v }), "Unexpected field i");
+      assert.equal(await readProblem({ ...exn, v }), "Unexpected field ri");
+      assert.equal(await readProblem({ ...xip, v }), 'KERI version 1 has no message of type "xip"');
     });
 
     test("should not read fields of version 1 in version 2", async () => {
       const v = "KERICAACAAJSONAAAA.";
       const { rot, rpy, exn, vcp } = bodies();
 
-      assert.equal(await problemOf({ ...rot, v }), "Missing field c, the configuration traits");
-      assert.equal(await problemOf({ ...rpy, v }), "Missing field i, the sender");
-      assert.equal(await problemOf({ ...exn, v }), "Unexpected field rp");
-      assert.equal(await problemOf({ ...vcp, v }), 'KERI version 2 has no message of type "vcp"');
+      assert.equal(await readProblem({ ...rot, v }), "Missing field c, the configuration traits");
+      assert.equal(await readProblem({ ...rpy, v }), "Missing field i, the sender");
+      assert.equal(await readProblem({ ...exn, v }), "Unexpected field rp");
+      assert.equal(await readProblem({ ...vcp, v }), 'KERI version 2 has no message of type "vcp"');
     });
 
     test("should not read a version that is not declared", async () => {
       const { rot, acdc } = bodies();
 
-      assert.equal(await problemOf({ ...rot, v: "KERI90JSON000000_" }), "KERI version 9 is not supported");
-      assert.equal(await problemOf({ ...acdc, v: "ACDCCAACAAJSONAAAA." }), "ACDC version 2 is not supported");
+      assert.equal(await readProblem({ ...rot, v: "KERI90JSON000000_" }), "KERI version 9 is not supported");
+      assert.equal(await readProblem({ ...acdc, v: "ACDCCAACAAJSONAAAA." }), "ACDC version 2 is not supported");
     });
 
     test("should say what is wrong with the fields", async () => {
       const { icp, ixn } = bodies();
       const { t, d, ...rest } = ixn;
 
-      assert.equal(await problemOf({ ...icp, x: 1 }), "Unexpected field x");
-      assert.equal(await problemOf({ ...icp, kt: undefined }), "Missing field kt, the signing threshold");
-      assert.equal(await problemOf({ ...icp, n: [AID] }), "Invalid value of field n, the next key digests");
-      assert.equal(await problemOf({ ...rest, d, t }), "Field i is out of order, expected v t d i s p a");
+      assert.equal(await readProblem({ ...icp, x: 1 }), "Unexpected field x");
+      assert.equal(await readProblem({ ...icp, kt: undefined }), "Missing field kt, the signing threshold");
+      assert.equal(await readProblem({ ...icp, n: [AID] }), "Invalid value of field n, the next key digests");
+      assert.equal(await readProblem({ ...rest, d, t }), "Field i is out of order, expected v t d i s p a");
     });
   });
 
@@ -488,7 +474,7 @@ describe(basename(import.meta.url), () => {
 
       assert.ok(first.kind === "key-event" && second.kind === "key-event");
       assert.deepEqual(first.signatures, [sig0, sig1]);
-      assert.deepEqual(first.sourceSeals, [{ s: "1", d: SAID }]);
+      assert.deepEqual(first.sourceSeals, [{ sequence: 1, digest: SAID }]);
       assert.deepEqual(second.signatures, [sig1]);
 
       for (let cut = 0; cut <= stream.length; cut++) {
@@ -549,16 +535,25 @@ describe(basename(import.meta.url), () => {
       assert.deepEqual(second.signatures, [sig0]);
     });
 
-    test("should read a receipt with its couples", async () => {
-      const [receipt] = await readAll(`${text(bodies().rct)}-CAB${KEY}${SIGNATURE}`);
-      assert.ok(receipt.kind === "receipt");
-      assert.deepEqual(receipt.couples, [{ publicKey: KEY, signature: SIGNATURE }]);
+    test("should read a number that is too large as an unknown message, and go on", async () => {
+      const large = `0AAAAAAAAAAAACAAAAAAAAAA${SAID}`;
+      const [first, second] = await readAll(`${icp}-GAB${large}${ixn}`);
+
+      assert.ok(first.kind === "unknown");
+      assert.match(first.problem, /in the attachments is too large/);
+      assert.equal(second.kind, "key-event");
     });
 
-    test("should read a reply with its couples", async () => {
+    test("should read a receipt with the signature of a witness", async () => {
+      const [receipt] = await readAll(`${text(bodies().rct)}-CAB${KEY}${SIGNATURE}`);
+      assert.ok(receipt.kind === "receipt");
+      assert.deepEqual(receipt.nonTransferableSignatures, [{ publicKey: KEY, signature: SIGNATURE }]);
+    });
+
+    test("should read a reply with the signature of a witness", async () => {
       const [reply] = await readAll(`${text(bodies().rpy)}-CAB${KEY}${SIGNATURE}`);
       assert.ok(reply.kind === "reply");
-      assert.deepEqual(reply.couples, [{ publicKey: KEY, signature: SIGNATURE }]);
+      assert.deepEqual(reply.nonTransferableSignatures, [{ publicKey: KEY, signature: SIGNATURE }]);
     });
 
     test("should keep the bytes of a body with spaces in it", async () => {
@@ -645,7 +640,7 @@ describe(basename(import.meta.url), () => {
     test("should only read embeds of an exchange", async () => {
       const [reply] = await readAll(serialize({ ...bodies().rpy, a: { x: bodies().ixn } }));
       assert.ok(reply.kind === "reply");
-      assert.deepEqual(reply.embeds, {});
+      assert.ok(!("embeds" in reply));
     });
 
     test("should not follow embeds deeper than 8 levels", async () => {

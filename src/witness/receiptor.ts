@@ -1,5 +1,5 @@
 import { type KeyEventMessage, type PendingEvent, parse, type ReceiptMessage } from "../main.ts";
-import { createRequest, rejectionOf } from "./request.ts";
+import { createRequest, readRejection } from "./request.ts";
 
 export interface ReceiptorOptions {
   fetch: (request: Request) => Promise<Response>;
@@ -41,7 +41,7 @@ export function createReceiptor(options: ReceiptorOptions): Receiptor {
     const request = createRequest(`${url.replace(/\/+$/, "")}${path}`, message);
     const response = await fetch(new Request(request, { signal: AbortSignal.timeout(timeout) }));
     if (!response.ok) {
-      throw await rejectionOf(response);
+      throw await readRejection(response);
     }
     return response;
   }

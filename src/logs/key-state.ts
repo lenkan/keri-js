@@ -58,7 +58,7 @@ function incepted(body: Inception): KeyState {
 
   return Object.freeze({
     identifier: body.i,
-    version: versionOf(body),
+    version: protocolVersion(body),
     sequence: 0,
     digest: body.d,
     keys: frozen(body.k),
@@ -78,7 +78,7 @@ function rotated(body: Rotation, prior: KeyState): KeyState {
   verifyEstablishment(body, witnesses.length);
 
   // A log moves to version 2 with a rotation, and never back.
-  const version = versionOf(body);
+  const version = protocolVersion(body);
   verifyContinuation(body, prior, version === 2 ? 2 : prior.version);
 
   if (isDelegated(body) !== (prior.delegator !== null)) {
@@ -139,7 +139,7 @@ function verifyContinuation(body: Rotation | InteractEventBody, prior: KeyState,
     throw new Error(`Event belongs to ${body.i}, not ${prior.identifier}`);
   }
 
-  if (versionOf(body) !== version) {
+  if (protocolVersion(body) !== version) {
     throw new Error(`The log is in version ${prior.version}, and the event is not`);
   }
 
@@ -234,7 +234,7 @@ function frozenThreshold(value: string | readonly string[]): Threshold {
   return Object.freeze(decodeThreshold(value));
 }
 
-function versionOf(body: { v: string }): 1 | 2 {
+function protocolVersion(body: { v: string }): 1 | 2 {
   const version = VersionString.parse(body.v);
   return version.legacy ? 1 : 2;
 }

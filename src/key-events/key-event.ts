@@ -1,5 +1,4 @@
 import {
-  bodyOf,
   type CredentialMessage,
   type DipEventBody,
   type DrtEventBody,
@@ -13,6 +12,7 @@ import {
   keyEventMessage,
   type RegistryMessage,
   type RotateEventBody,
+  signedBody,
 } from "../events/main.ts";
 import { encodeThreshold, isTransferable, type Threshold } from "../keys/main.ts";
 import { encodeSeal, type Seal } from "./seal.ts";
@@ -88,9 +88,10 @@ export function attachSourceSeal(
   message: KeyEventMessage | RegistryMessage | CredentialMessage,
   source: KeyEventMessage | RegistryMessage,
 ): KeyEventMessage | RegistryMessage | CredentialMessage {
-  const { i, s, d } = bodyOf(source);
+  const { i: identifier, s, d: digest } = signedBody(source);
+  const sequence = Number.parseInt(s, 16);
   // KERIpy ignores a seal on a credential that does not name the log it points to.
-  const seal = message.kind === "credential" ? { i, s, d } : { s, d };
+  const seal = message.kind === "credential" ? { identifier, sequence, digest } : { sequence, digest };
   return { ...message, sourceSeals: [...message.sourceSeals, seal] };
 }
 

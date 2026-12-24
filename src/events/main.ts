@@ -39,27 +39,32 @@ export {
 } from "./encode.ts";
 export { verifyKeyOrder } from "./key-order.ts";
 export type {
-  Couple,
   CredentialMessage,
   Endorsement,
+  ExchangeMessage,
   KeriMessage,
   KeyEventMessage,
   Message,
+  NonTransferableSignature,
+  QueryMessage,
   ReceiptMessage,
   RegistryMessage,
+  ReplyMessage,
   RoutedMessage,
   SourceSeal,
   UnknownMessage,
 } from "./message.ts";
 export {
-  bodyOf,
   credentialMessage,
+  exchangeMessage,
   isRouted,
   keyEventMessage,
+  queryMessage,
   receiptMessage,
   registryMessage,
-  routedMessage,
+  replyMessage,
   serialize,
+  signedBody,
 } from "./message.ts";
 export { parse } from "./read.ts";
 export { saidify } from "./said.ts";

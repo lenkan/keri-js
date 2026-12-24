@@ -5,7 +5,7 @@ import test, { describe } from "node:test";
 import { fileURLToPath } from "node:url";
 import { decodeUtf8, encodeUtf8 } from "../src/cesr/main.ts";
 import { encode, encodeEvent, type KeriMessage } from "../src/events/main.ts";
-import { AID, bodies, indexedSig, messageOf, SAID } from "../test_utils/samples.ts";
+import { AID, bodies, indexedSig, readOne, SAID } from "../test_utils/samples.ts";
 
 /**
  * What KERIpy's own parser makes of an exchange with a signed message embedded in it. An embed that
@@ -74,7 +74,7 @@ function parseWithKeripy(release: Release, stream: Uint8Array): Promise<Parsed> 
 
 async function exchangeWithEmbed(signatures: number): Promise<Uint8Array> {
   const embedded = {
-    ...(await messageOf(bodies().ixn)),
+    ...(await readOne(bodies().ixn)),
     signatures: Array.from({ length: signatures }, (_, index) => indexedSig(index % 64, "D")),
     witnessSignatures: [],
     sourceSeals: [],
@@ -82,9 +82,9 @@ async function exchangeWithEmbed(signatures: number): Promise<Uint8Array> {
 
   const body = encodeEvent({ ...bodies().exn, d: "", e: { evt: JSON.parse(decodeUtf8(embedded.raw)) } });
   const exchange = {
-    ...(await messageOf(body)),
-    endorsements: [{ i: AID, establishment: { s: "0", d: SAID }, signatures: [indexedSig(0)] }],
-    couples: [],
+    ...(await readOne(body)),
+    endorsements: [{ identifier: AID, establishment: { sequence: 0, digest: SAID }, signatures: [indexedSig(0)] }],
+    nonTransferableSignatures: [],
     embeds: { evt: embedded },
   } as KeriMessage;
 

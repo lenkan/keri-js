@@ -10,7 +10,6 @@ import {
   type ReceiptEventBody,
   type RegistryEventBody,
   type ReplyEventBody,
-  type RoutedEventBody,
 } from "./body.ts";
 
 export interface Message<B = Record<string, unknown>> {
@@ -19,23 +18,25 @@ export interface Message<B = Record<string, unknown>> {
   readonly raw: Uint8Array<ArrayBuffer>;
 }
 
+/** Points at the event that proves a message */
 export interface SourceSeal {
-  /** Only in a triple. A couple means the event is in the log of the identifier that is implied. */
-  readonly i?: string;
-  readonly s: string;
-  readonly d: string;
+  /** Left out when the event is in the log of the identifier that is implied */
+  readonly identifier?: string;
+  readonly sequence: number;
+  readonly digest: string;
 }
 
-/** A signature with the key that made it, both in CESR text, as a non-transferable signer attaches it */
-export interface Couple {
+/** By a key that is an identifier of its own and never rotates, such as a witness. Both are CESR text. */
+export interface NonTransferableSignature {
   readonly publicKey: string;
   readonly signature: string;
 }
 
+/** Signatures by an identifier that has a log */
 export interface Endorsement {
-  readonly i: string;
+  readonly identifier: string;
   /** Left out when the signatures are of the latest establishment event */
-  readonly establishment?: { readonly s: string; readonly d: string };
+  readonly establishment?: { readonly sequence: number; readonly digest: string };
   readonly signatures: readonly string[];
 }
 
@@ -44,31 +45,37 @@ export interface KeyEventMessage<B extends KeyEventBody = KeyEventBody> extends 
   readonly signatures: readonly string[];
   readonly witnessSignatures: readonly string[];
   readonly sourceSeals: readonly SourceSeal[];
-  readonly firstSeen?: { readonly fn: string; readonly dt: string };
+  /** When the sender of a replay saw the event, and as which one in its order */
+  readonly firstSeen?: { readonly ordinal: number; readonly timestamp: string };
 }
 
 export interface ReceiptMessage extends Message<ReceiptEventBody> {
   readonly kind: "receipt";
   readonly witnessSignatures: readonly string[];
-  readonly couples: readonly Couple[];
+  readonly nonTransferableSignatures: readonly NonTransferableSignature[];
 }
 
-type RoutedKind<B> = B extends { t: "qry" } ? "query" : B extends { t: "rpy" } ? "reply" : "exchange";
-
-interface RoutedMessageOf<B extends RoutedEventBody> extends Message<B> {
-  readonly kind: RoutedKind<B>;
+export interface QueryMessage extends Message<QueryEventBody> {
+  readonly kind: "query";
   readonly endorsements: readonly Endorsement[];
-  readonly couples: readonly Couple[];
+  readonly nonTransferableSignatures: readonly NonTransferableSignature[];
+}
+
+export interface ReplyMessage extends Message<ReplyEventBody> {
+  readonly kind: "reply";
+  readonly endorsements: readonly Endorsement[];
+  readonly nonTransferableSignatures: readonly NonTransferableSignature[];
+}
+
+export interface ExchangeMessage extends Message<ExchangeEventBody | ExchangeInceptEventBody> {
+  readonly kind: "exchange";
+  readonly endorsements: readonly Endorsement[];
+  readonly nonTransferableSignatures: readonly NonTransferableSignature[];
   readonly embeds: Readonly<Record<string, KeriMessage>>;
 }
 
-/** A query, a reply or an exchange: the messages that are addressed by a route */
-export type RoutedMessage<B extends RoutedEventBody = RoutedEventBody> = RoutedEventBody extends B
-  ?
-      | RoutedMessageOf<QueryEventBody>
-      | RoutedMessageOf<ReplyEventBody>
-      | RoutedMessageOf<ExchangeEventBody | ExchangeInceptEventBody>
-  : RoutedMessageOf<B>;
+/** The messages that are addressed by a route */
+export type RoutedMessage = QueryMessage | ReplyMessage | ExchangeMessage;
 
 export interface RegistryMessage<B extends RegistryEventBody = RegistryEventBody> extends Message<B> {
   readonly kind: "registry";
@@ -101,15 +108,22 @@ export function keyEventMessage<B extends KeyEventBody>(body: B): KeyEventMessag
 }
 
 export function receiptMessage(body: ReceiptEventBody): ReceiptMessage {
-  return { kind: "receipt", body, raw: serialize(body), witnessSignatures: [], couples: [] };
+  return { kind: "receipt", body, raw: serialize(body), witnessSignatures: [], nonTransferableSignatures: [] };
 }
 
-export function routedMessage<B extends RoutedEventBody>(
-  body: B,
+export function queryMessage(body: QueryEventBody): QueryMessage {
+  return { kind: "query", body, raw: serialize(body), endorsements: [], nonTransferableSignatures: [] };
+}
+
+export function replyMessage(body: ReplyEventBody): ReplyMessage {
+  return { kind: "reply", body, raw: serialize(body), endorsements: [], nonTransferableSignatures: [] };
+}
+
+export function exchangeMessage(
+  body: ExchangeEventBody | ExchangeInceptEventBody,
   embeds: Readonly<Record<string, KeriMessage>> = {},
-): RoutedMessage<B> {
-  const kind = body.t === "qry" ? "query" : body.t === "rpy" ? "reply" : "exchange";
-  return { kind, body, raw: serialize(body), endorsements: [], couples: [], embeds } as unknown as RoutedMessage<B>;
+): ExchangeMessage {
+  return { kind: "exchange", body, raw: serialize(body), endorsements: [], nonTransferableSignatures: [], embeds };
 }
 
 export function registryMessage<B extends RegistryEventBody>(body: B): RegistryMessage<B> {
@@ -130,7 +144,7 @@ export function isRouted(message: KeriMessage): message is RoutedMessage {
  * What a signature covers is `raw`, so anything that verifies must decide from this and not from
  * `message.body`, which a caller could have changed after the fact.
  */
-export function bodyOf<M extends KeriMessage>(message: M): M["body"] {
+export function signedBody<M extends KeriMessage>(message: M): M["body"] {
   const body: unknown = JSON.parse(decodeUtf8(message.raw));
 
   if (!isFieldMap(body) || (message.kind !== "unknown" && checkBody(body).kind !== message.kind)) {

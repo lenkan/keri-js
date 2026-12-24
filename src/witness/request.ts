@@ -15,7 +15,7 @@ export function createRequest(url: string, message: KeriMessage): Request {
 }
 
 /** Why a request was refused. KERIpy has it in `description`. */
-export async function rejectionOf(response: Response): Promise<Error> {
+export async function readRejection(response: Response): Promise<Error> {
   const text = await response.text();
   let reason = text;
   try {

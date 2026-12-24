@@ -255,12 +255,12 @@ describe(basename(import.meta.url), () => {
       assert.strictEqual(messages[0].body.t, "rct");
       assert.strictEqual(messages[0].body.d, context.icp.body.d);
 
-      const { couples } = messages[0];
-      assert.strictEqual(couples.length, 1);
+      const { nonTransferableSignatures } = messages[0];
+      assert.strictEqual(nonTransferableSignatures.length, 1);
 
-      const couple = couples[0];
-      const sig = decodePrimitive(signatures, couple.signature);
-      const key = decodePrimitive(keys, couple.publicKey);
+      const [{ publicKey, signature }] = nonTransferableSignatures;
+      const sig = decodePrimitive(signatures, signature);
+      const key = decodePrimitive(keys, publicKey);
       assert(ed25519.verify(sig.value, context.icp.raw, key.value));
     });
 

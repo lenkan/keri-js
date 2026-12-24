@@ -1,10 +1,10 @@
 import { decodePrimitive, indexedSignatures } from "../cesr/main.ts";
 import {
-  bodyOf,
   type KeyEventBody,
   type KeyEventMessage,
   type ReceiptMessage,
   type SourceSeal,
+  signedBody,
 } from "../events/main.ts";
 import {
   createInception,
@@ -25,8 +25,8 @@ import {
   indexSignature,
   type Signature,
   type Signer,
-  signatureOf,
   type Threshold,
+  toSignature,
   verifySignature,
 } from "../keys/main.ts";
 import {
@@ -39,7 +39,7 @@ import {
 } from "../routed-events/main.ts";
 import { applyEvent, type KeyState } from "./key-state.ts";
 import { type PendingMessage, pendingMessage } from "./routed-message.ts";
-import { addIndexed, indexOf, unsigned, verifyIndexed } from "./signatures.ts";
+import { addIndexed, signatureIndex, unsigned, verifyIndexed } from "./signatures.ts";
 
 /** One event of a log, for showing its history */
 export interface LogEvent {
@@ -146,7 +146,7 @@ export interface Speaker {
   readonly keys: readonly string[];
   readonly threshold: Threshold;
   /** The establishment event whose keys these are, which an endorsement names */
-  readonly establishment: { readonly s: string; readonly d: string };
+  readonly establishment: { readonly sequence: number; readonly digest: string };
   /** Whether it is the latest establishment event */
   readonly current: boolean;
 }
@@ -155,18 +155,20 @@ export interface Speaker {
  * With the keys of the latest establishment event, or of the one that `at` names. Throws when that event, or
  * one before it, is not signed. Receipts and an anchor may be missing.
  */
-export function speakerOf(log: KeyEventLog | PendingEvent, at?: { s: string; d: string }): Speaker {
-  const entries = entriesOf(log);
-  const { state } = lastOf(entries);
+export function findSpeaker(log: KeyEventLog | PendingEvent, at?: Speaker["establishment"]): Speaker {
+  const entries = getEntries(log);
+  const { state } = lastEntry(entries);
   const establishments = entries.filter(({ body }) => isInception(body) || isRotation(body));
-  const latest = lastOf(establishments);
-  const entry = at ? establishments.find(({ body }) => body.s === at.s && body.d === at.d) : latest;
+  const latest = lastEntry(establishments);
+  const entry = at
+    ? establishments.find((e) => e.state.sequence === at.sequence && e.state.digest === at.digest)
+    : latest;
 
   if (!entry) {
-    throw new Error(`Event ${at?.d} is not an establishment event of ${state.identifier}`);
+    throw new Error(`Event ${at?.digest} is not an establishment event of ${state.identifier}`);
   }
 
-  const unsignedEvent = entries.slice(0, entries.indexOf(entry) + 1).find((e) => missingOf(e).signatures.length > 0);
+  const unsignedEvent = entries.slice(0, entries.indexOf(entry) + 1).find((e) => findMissing(e).signatures.length > 0);
   if (unsignedEvent) {
     throw new Error(`Event ${unsignedEvent.body.d} of ${state.identifier} is not signed`);
   }
@@ -176,12 +178,12 @@ export function speakerOf(log: KeyEventLog | PendingEvent, at?: { s: string; d: 
     version: state.version,
     keys: entry.state.keys,
     threshold: entry.state.threshold,
-    establishment: { s: entry.body.s, d: entry.body.d },
+    establishment: { sequence: entry.state.sequence, digest: entry.state.digest },
     current: entry === latest,
   };
 }
 
-function entriesOf(log: KeyEventLog | PendingEvent): Entries {
+function getEntries(log: KeyEventLog | PendingEvent): Entries {
   const entries = chains.get(log);
   if (!entries) {
     throw new Error("Not a log or pending event made by keri");
@@ -189,11 +191,11 @@ function entriesOf(log: KeyEventLog | PendingEvent): Entries {
   return entries;
 }
 
-function committedEntriesOf(log: KeyEventLog): Entries {
+function getCommittedEntries(log: KeyEventLog): Entries {
   if (!(log instanceof Log)) {
     throw new Error("Not a committed log made by keri");
   }
-  return entriesOf(log);
+  return getEntries(log);
 }
 
 export function incept(args: InceptArgs): PendingEvent {
@@ -205,8 +207,8 @@ export function incept(args: InceptArgs): PendingEvent {
  * the message are verified and kept. An event that the log already has is accepted again.
  */
 export function propose(message: KeyEventMessage, log?: KeyEventLog | PendingEvent | null): PendingEvent {
-  const entries = log ? entriesOf(log) : [];
-  const { d } = bodyOf(message);
+  const entries = log ? getEntries(log) : [];
+  const { d } = signedBody(message);
   const position = entries.findIndex((entry) => entry.body.d === d);
 
   if (position !== -1) {
@@ -214,7 +216,7 @@ export function propose(message: KeyEventMessage, log?: KeyEventLog | PendingEve
   }
 
   const followed = follow(entries, message);
-  const delegator = delegatorOf(entries);
+  const delegator = findDelegator(entries);
   return new Pending(delegator ? tryAnchor(followed, delegator) : followed);
 }
 
@@ -228,22 +230,22 @@ export function isPending(value: object): value is PendingEvent {
 
 /** The log before the event at `sequence`, or null when that is its inception */
 export function before(log: KeyEventLog | PendingEvent, sequence: number): PendingEvent | null {
-  const entries = entriesOf(log).slice(0, sequence);
+  const entries = getEntries(log).slice(0, sequence);
   return entries.length > 0 ? new Pending(entries) : null;
 }
 
 /** How far the event at `sequence` has come: 2 when it is complete, 1 when it is signed, 0 when it is not */
-export function standingOf(log: KeyEventLog | PendingEvent, sequence: number): number {
-  const entry = entriesOf(log)[sequence];
+export function getStanding(log: KeyEventLog | PendingEvent, sequence: number): number {
+  const entry = getEntries(log)[sequence];
   if (isComplete(entry)) {
     return 2;
   }
-  return missingOf(entry).signatures.length === 0 ? 1 : 0;
+  return findMissing(entry).signatures.length === 0 ? 1 : 0;
 }
 
 /** The part of `event` that is complete as a log, and what is still pending after it */
 export function settle(event: PendingEvent): { log: KeyEventLog | null; pending: PendingEvent | null } {
-  const entries = entriesOf(event);
+  const entries = getEntries(event);
   const incomplete = entries.findIndex((entry) => !isComplete(entry));
 
   if (incomplete === -1) {
@@ -254,15 +256,15 @@ export function settle(event: PendingEvent): { log: KeyEventLog | null; pending:
 
 /** A receipt of an event, for a witness to send back */
 export function createReceipt(event: PendingEvent, by: Signer | Signature): ReceiptMessage {
-  const entry = lastOf(entriesOf(event));
-  const signed = signatureOf(entry.message.raw, by);
+  const entry = lastEntry(getEntries(event));
+  const signed = toSignature(entry.message.raw, by);
 
   const result = verifySignature(entry.message.raw, signed.publicKey, signed.signature);
   if (!result.ok) {
     throw new Error(`Invalid signature by ${signed.publicKey}: ${result.error}`);
   }
 
-  // A couple, not a signature indexed by the witnesses, since that is what KERIpy sends and expects back.
+  // Not a signature indexed by the witnesses, since KERIpy sends it with the key and expects that back.
   return receipt(entry.message, [signed]);
 }
 
@@ -276,47 +278,47 @@ class Log implements KeyEventLog {
   }
 
   get state(): KeyState {
-    return lastOf(entriesOf(this)).state;
+    return lastEntry(getEntries(this)).state;
   }
 
   get delegator(): KeyEventLog | null {
-    return delegatorOf(entriesOf(this));
+    return findDelegator(getEntries(this));
   }
 
   get messages(): readonly KeyEventMessage[] {
-    return entriesOf(this).map((entry) => entry.message);
+    return getEntries(this).map((entry) => entry.message);
   }
 
   get events(): readonly LogEvent[] {
-    return entriesOf(this).map(logEvent);
+    return getEntries(this).map(logEvent);
   }
 
   rotate(args: RotateArgs): PendingEvent {
-    return new Pending(follow(entriesOf(this), createRotation(this.state, args)));
+    return new Pending(follow(getEntries(this), createRotation(this.state, args)));
   }
 
   interact(args: { anchors: Seal[] }): PendingEvent {
-    return new Pending(follow(entriesOf(this), createInteraction(this.state, args.anchors)));
+    return new Pending(follow(getEntries(this), createInteraction(this.state, args.anchors)));
   }
 
   exchange(args: ExchangeArgs): PendingMessage {
-    return pendingMessage(speakerOf(this), createExchange(this.state, args));
+    return pendingMessage(findSpeaker(this), createExchange(this.state, args));
   }
 
   reply(args: ReplyArgs): PendingMessage {
-    return pendingMessage(speakerOf(this), createReply(this.state, args));
+    return pendingMessage(findSpeaker(this), createReply(this.state, args));
   }
 
   query(args: QueryArgs): PendingMessage {
-    return pendingMessage(speakerOf(this), createQuery(this.state, args));
+    return pendingMessage(findSpeaker(this), createQuery(this.state, args));
   }
 
   receipt(receipt: ReceiptMessage): KeyEventLog {
-    return new Log(withReceipt(entriesOf(this), receipt));
+    return new Log(withReceipt(getEntries(this), receipt));
   }
 
   merge(event: KeyEventMessage): KeyEventLog {
-    return new Log(mergeInto(entriesOf(this), event));
+    return new Log(mergeInto(getEntries(this), event));
   }
 }
 
@@ -326,7 +328,7 @@ class Pending implements PendingEvent {
   }
 
   get #entry(): Entry {
-    return lastOf(entriesOf(this));
+    return lastEntry(getEntries(this));
   }
 
   get identifier(): string {
@@ -347,11 +349,11 @@ class Pending implements PendingEvent {
   }
 
   get messages(): readonly KeyEventMessage[] {
-    return entriesOf(this).map((entry) => entry.message);
+    return getEntries(this).map((entry) => entry.message);
   }
 
   get events(): readonly LogEvent[] {
-    return entriesOf(this).map(logEvent);
+    return getEntries(this).map(logEvent);
   }
 
   get state(): KeyState {
@@ -363,26 +365,26 @@ class Pending implements PendingEvent {
   }
 
   get complete(): boolean {
-    return entriesOf(this).every(isComplete);
+    return getEntries(this).every(isComplete);
   }
 
   get missing(): PendingEvent["missing"] {
-    const entries = entriesOf(this);
-    const entry = entries.find((candidate) => !isComplete(candidate)) ?? lastOf(entries);
-    return { event: entry.body.d, ...missingOf(entry) };
+    const entries = getEntries(this);
+    const entry = entries.find((candidate) => !isComplete(candidate)) ?? lastEntry(entries);
+    return { event: entry.body.d, ...findMissing(entry) };
   }
 
   sign(by: Signer | Signature): PendingEvent {
-    return new Pending(withSignature(entriesOf(this), by));
+    return new Pending(withSignature(getEntries(this), by));
   }
 
   receipt(receipt: ReceiptMessage): PendingEvent {
-    return new Pending(withReceipt(entriesOf(this), receipt));
+    return new Pending(withReceipt(getEntries(this), receipt));
   }
 
   anchor(delegator: KeyEventLog): PendingEvent {
-    const entries = entriesOf(this);
-    committedEntriesOf(delegator);
+    const entries = getEntries(this);
+    getCommittedEntries(delegator);
 
     if (!entries.some(needsAnchor)) {
       throw new Error("Nothing here needs an anchor");
@@ -397,14 +399,14 @@ class Pending implements PendingEvent {
   }
 
   merge(event: KeyEventMessage): PendingEvent {
-    return new Pending(mergeInto(entriesOf(this), event));
+    return new Pending(mergeInto(getEntries(this), event));
   }
 
   commit(): KeyEventLog {
-    const entries = entriesOf(this);
+    const entries = getEntries(this);
 
     for (const entry of entries) {
-      const { signatures, receipts, anchor } = missingOf(entry);
+      const { signatures, receipts, anchor } = findMissing(entry);
       if (signatures.length > 0) {
         throw new Error(`Event ${entry.body.d} needs a signature from one of ${signatures.join(", ")}`);
       }
@@ -429,21 +431,21 @@ function logEvent(entry: Entry): LogEvent {
     digest: state.digest,
     state,
     anchors: body.a.map(decodeSeal),
-    signatures: membersOf(state.keys, message.signatures),
-    receipts: membersOf(state.witnesses, message.witnessSignatures),
-    missing: missingOf(entry),
+    signatures: findSigned(state.keys, message.signatures),
+    receipts: findSigned(state.witnesses, message.witnessSignatures),
+    missing: findMissing(entry),
   };
 }
 
-function membersOf(members: readonly string[], signatures: readonly string[]): string[] {
-  const indices = signatures.map(indexOf);
+function findSigned(members: readonly string[], signatures: readonly string[]): string[] {
+  const indices = signatures.map(signatureIndex);
   return members.filter((_, index) => indices.includes(index));
 }
 
 function withSignature(entries: Entries, by: Signer | Signature): Entries {
-  const entry = lastOf(entries);
+  const entry = lastEntry(entries);
   const { keys } = entry.state;
-  const signed = signatureOf(entry.message.raw, by);
+  const signed = toSignature(entry.message.raw, by);
 
   if (!keys.includes(signed.publicKey)) {
     throw new Error(`${signed.publicKey} is not a signing key of this event`);
@@ -465,7 +467,7 @@ function follow(entries: Entries, message: KeyEventMessage): Entries {
     throw new Error(`A ${message.kind} message is not a key event`);
   }
 
-  const body = bodyOf(message);
+  const body = signedBody(message);
   const prior = entries.at(-1)?.state ?? null;
   const entry: Entry = {
     body,
@@ -480,7 +482,7 @@ function follow(entries: Entries, message: KeyEventMessage): Entries {
 
 /** Adds the signatures in a copy of an event that is in `entries`, verifying each of them. */
 function mergeInto(entries: Entries, message: KeyEventMessage): Entries {
-  const { d } = bodyOf(message);
+  const { d } = signedBody(message);
   const position = entries.findIndex((entry) => entry.body.d === d);
   if (position === -1) {
     throw new Error(`Event ${d} is not in this log`);
@@ -511,7 +513,7 @@ function withReceipt(entries: Entries, message: ReceiptMessage): Entries {
     throw new Error(`A ${message.kind} message is not a receipt`);
   }
 
-  const { d } = bodyOf(message);
+  const { d } = signedBody(message);
   const position = entries.findIndex((entry) => entry.body.d === d);
   if (position === -1) {
     throw new Error(`The receipt is for ${d}, which is not in this log`);
@@ -527,20 +529,21 @@ function withReceipt(entries: Entries, message: ReceiptMessage): Entries {
     witnessSignatures = addIndexed(witnessSignatures, signature);
   }
 
-  // A receipt can also carry couples of others than the witnesses, which KERIpy keeps apart. Only the
+  // A receipt can also have signatures of others than the witnesses, which KERIpy keeps apart. Only the
   // witnesses count here, and a receipt with nothing from them is a mistake.
-  const couples = message.couples.filter((couple) => witnesses.includes(couple.publicKey));
-  if (couples.length === 0 && message.witnessSignatures.length === 0) {
-    throw new Error(`${message.couples.map((couple) => couple.publicKey).join(", ")} is not a witness of ${d}`);
+  const signatures = message.nonTransferableSignatures.filter(({ publicKey }) => witnesses.includes(publicKey));
+  if (signatures.length === 0 && message.witnessSignatures.length === 0) {
+    const signers = message.nonTransferableSignatures.map(({ publicKey }) => publicKey).join(", ");
+    throw new Error(`${signers} is not a witness of ${d}`);
   }
 
-  for (const couple of couples) {
-    const result = verifySignature(raw, couple.publicKey, couple.signature);
+  for (const signature of signatures) {
+    const result = verifySignature(raw, signature.publicKey, signature.signature);
     if (!result.ok) {
-      throw new Error(`Invalid receipt by ${couple.publicKey}: ${result.error}`);
+      throw new Error(`Invalid receipt by ${signature.publicKey}: ${result.error}`);
     }
 
-    witnessSignatures = addIndexed(witnessSignatures, indexSignature(couple, witnesses));
+    witnessSignatures = addIndexed(witnessSignatures, indexSignature(signature, witnesses));
   }
 
   return entries.with(position, { ...entry, message: { ...entry.message, witnessSignatures } });
@@ -562,14 +565,14 @@ function tryAnchor(entries: Entries, delegator: KeyEventLog): Entries {
       return entry;
     }
 
-    const seal: SourceSeal = { s: anchoring.body.s, d: anchoring.body.d };
+    const seal: SourceSeal = { sequence: Number.parseInt(anchoring.body.s, 16), digest: anchoring.body.d };
     return { ...entry, delegator, message: { ...entry.message, sourceSeals: [seal] } };
   });
 }
 
 /** The event of a committed log that anchors the event `target`, or null */
 export function findAnchoring(log: KeyEventLog, target: { i: string; s: string; d: string }): KeyEventMessage | null {
-  const anchoring = committedEntriesOf(log).find(({ body }) =>
+  const anchoring = getCommittedEntries(log).find(({ body }) =>
     body.a.some((seal) => seal.i === target.i && seal.s === target.s && seal.d === target.d),
   );
   return anchoring?.message ?? null;
@@ -580,30 +583,27 @@ function needsAnchor(entry: Entry): boolean {
 }
 
 function isComplete(entry: Entry): boolean {
-  const { signatures, receipts, anchor } = missingOf(entry);
+  const { signatures, receipts, anchor } = findMissing(entry);
   return signatures.length === 0 && receipts.length === 0 && anchor === null;
 }
 
-function missingOf(entry: Entry): Omit<PendingEvent["missing"], "event"> {
+function findMissing(entry: Entry): Omit<PendingEvent["missing"], "event"> {
   const { state, message, priorNext } = entry;
   const witnessed = state.witnesses.length === 0;
   const signed = message.signatures.map((signature) => decodePrimitive(indexedSignatures, signature));
   const indices = signed.map(({ index }) => index);
+  const ondices = signed.flatMap(({ ondex }) => ondex ?? []);
   const met =
     unsigned(state.keys, state.threshold, indices).length === 0 &&
-    (!priorNext || unsigned(priorNext.digests, priorNext.threshold, signed.flatMap(ondexOf)).length === 0);
+    (!priorNext || unsigned(priorNext.digests, priorNext.threshold, ondices).length === 0);
 
   return {
     signatures: met ? [] : state.keys.filter((_, index) => !indices.includes(index)),
     receipts: witnessed
       ? []
-      : unsigned(state.witnesses, state.witnessThreshold, message.witnessSignatures.map(indexOf)),
+      : unsigned(state.witnesses, state.witnessThreshold, message.witnessSignatures.map(signatureIndex)),
     anchor: needsAnchor(entry) ? state.delegator : null,
   };
-}
-
-function ondexOf({ ondex }: { ondex?: number }): number[] {
-  return ondex === undefined ? [] : [ondex];
 }
 
 /** The ondex of a rotation's signature names its key's digest among the prior next keys. */
@@ -614,11 +614,11 @@ function verifyOndex(keys: readonly string[], priorNext: readonly string[], sign
   }
 }
 
-function delegatorOf(entries: Entries): KeyEventLog | null {
+function findDelegator(entries: Entries): KeyEventLog | null {
   return entries.findLast((entry) => entry.delegator !== null)?.delegator ?? null;
 }
 
-function lastOf(entries: Entries): Entry {
+function lastEntry(entries: Entries): Entry {
   const entry = entries.at(-1);
   if (!entry) {
     throw new Error("The log is empty");

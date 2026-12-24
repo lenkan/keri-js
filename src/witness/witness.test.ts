@@ -55,7 +55,7 @@ function receiptFrom(event: PendingEvent, key: { privateKey: Uint8Array; publicK
   const any = generateKeyPair({ nonTransferable: true });
   return {
     ...createReceipt(event, any),
-    couples: [{ publicKey: key.publicKey, signature: signRaw(event.raw, key.privateKey) }],
+    nonTransferableSignatures: [{ publicKey: key.publicKey, signature: signRaw(event.raw, key.privateKey) }],
   };
 }
 
@@ -97,7 +97,8 @@ function payload() {
 
 /** Rewrites the AID a signature group claims to belong to, leaving the signature itself alone. */
 function claimPrefix<M extends RoutedMessage>(message: M, prefix: string): M {
-  return { ...message, endorsements: message.endorsements.map((endorsement) => ({ ...endorsement, i: prefix })) };
+  const endorsements = message.endorsements.map((endorsement) => ({ ...endorsement, identifier: prefix }));
+  return { ...message, endorsements };
 }
 
 function roleReply(controller: Controller, witness: Witness, timestamp: Date) {
@@ -157,11 +158,10 @@ describe(basename(import.meta.url), () => {
 
       assert.strictEqual(receipt.body.t, "rct");
       assert.strictEqual(receipt.body.i, msg.body.i);
-      assert.strictEqual(receipt.couples[0].publicKey, witness.identifier);
 
-      const wig = receipt.couples[0].signature;
-
-      assert(verifySignature(msg.raw, witness.identifier, wig).ok);
+      const [{ publicKey, signature }] = receipt.nonTransferableSignatures;
+      assert.strictEqual(publicKey, witness.identifier);
+      assert(verifySignature(msg.raw, witness.identifier, signature).ok);
     });
 
     test("should reject when witness is not a backer for the AID", async () => {
@@ -220,7 +220,8 @@ describe(basename(import.meta.url), () => {
 
       await witness.receipt(ixn);
 
-      assert.deepStrictEqual((await witness.receipt(message)).couples, first.couples);
+      const again = await witness.receipt(message);
+      assert.deepStrictEqual(again.nonTransferableSignatures, first.nonTransferableSignatures);
       assert.strictEqual((await Array.fromAsync(witness.getKeyEvents(message.body.i))).length, 2);
 
       const unsigned = { ...message, signatures: [signRaw(ixn.raw, signer.privateKey, 0)] };
@@ -491,8 +492,9 @@ describe(basename(import.meta.url), () => {
       const before = await Array.fromAsync(witness.getKeyEvents(icp.body.i));
 
       const rct = receiptFrom(pending, valid);
-      const [couple] = rct.couples;
-      await witness.handleMessage({ ...rct, couples: [{ ...couple, publicKey: forged.publicKey }, couple] });
+      const [signature] = rct.nonTransferableSignatures;
+      const nonTransferableSignatures = [{ ...signature, publicKey: forged.publicKey }, signature];
+      await witness.handleMessage({ ...rct, nonTransferableSignatures });
 
       const after = await Array.fromAsync(witness.getKeyEvents(icp.body.i));
       assert.deepStrictEqual(after[0].witnessSignatures, [

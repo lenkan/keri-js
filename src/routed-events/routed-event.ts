@@ -1,12 +1,16 @@
 import {
   type ExchangeEventBody,
+  type ExchangeMessage,
   encodeEvent,
+  exchangeMessage,
   KERI_VERSION_STRINGS,
   type KeriMessage,
   type QueryEventBody,
+  type QueryMessage,
+  queryMessage,
   type ReplyEventBody,
-  type RoutedMessage,
-  routedMessage,
+  type ReplyMessage,
+  replyMessage,
   saidify,
   timestamp,
   verifyKeyOrder,
@@ -40,10 +44,10 @@ export interface Sender {
   readonly version: 1 | 2;
 }
 
-export function createQuery(sender: Sender, args: QueryArgs): RoutedMessage<QueryEventBody> {
+export function createQuery(sender: Sender, args: QueryArgs): QueryMessage {
   verifyKeyOrder(args.query, "query");
 
-  return routedMessage(
+  return queryMessage(
     encodeEvent<QueryEventBody>({
       v: KERI_VERSION_STRINGS[sender.version],
       t: "qry",
@@ -57,10 +61,10 @@ export function createQuery(sender: Sender, args: QueryArgs): RoutedMessage<Quer
   );
 }
 
-export function createReply(sender: Sender, args: ReplyArgs): RoutedMessage<ReplyEventBody> {
+export function createReply(sender: Sender, args: ReplyArgs): ReplyMessage {
   verifyKeyOrder(args.data, "data");
 
-  return routedMessage(
+  return replyMessage(
     encodeEvent<ReplyEventBody>({
       v: KERI_VERSION_STRINGS[sender.version],
       t: "rpy",
@@ -73,7 +77,7 @@ export function createReply(sender: Sender, args: ReplyArgs): RoutedMessage<Repl
   );
 }
 
-export function createExchange(sender: Sender, args: ExchangeArgs): RoutedMessage<ExchangeEventBody> {
+export function createExchange(sender: Sender, args: ExchangeArgs): ExchangeMessage {
   verifyKeyOrder(args.data, "data");
   verifyKeyOrder(args.query, "query");
 
@@ -93,14 +97,14 @@ export function createExchange(sender: Sender, args: ExchangeArgs): RoutedMessag
     }
 
     const v = KERI_VERSION_STRINGS[2];
-    return routedMessage(
+    return exchangeMessage(
       encodeEvent<ExchangeEventBody>({ v, t: "exn", d: "", i: sender.identifier, ri: recipient, x: "", ...fields }),
     );
   }
 
   const v = KERI_VERSION_STRINGS[1];
   const e = args.embeds ? embedded(args.embeds) : {};
-  return routedMessage(
+  return exchangeMessage(
     encodeEvent<ExchangeEventBody>({ v, t: "exn", d: "", i: sender.identifier, rp: recipient, ...fields, e }),
     args.embeds,
   );

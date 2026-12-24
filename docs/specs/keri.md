@@ -146,7 +146,7 @@ Two attachment groups can carry a *hint* about which delegator event holds the a
 | `SealSourceCouples` | `(snu, digest)` | Delegator event's sequence + SAID. Used when delegator is implied. |
 | `SealSourceTriples` | `(prefix, snu, digest)` | Same, plus explicit delegator prefix. Filtered on `prefix == body.di`. |
 
-Both are `sourceSeals` on the message, where a triple has an `i` and a couple does not. A delegated event is pending until the delegator's log anchors it: `event.anchor(log)` looks for any event of the delegator that anchors it, since KERIpy does not always send a hint. `verify` does so itself when the delegator's events are in the input.
+Both are `sourceSeals` on the message, where a triple has an `identifier` and a couple does not. A delegated event is pending until the delegator's log anchors it: `event.anchor(log)` looks for any event of the delegator that anchors it, since KERIpy does not always send a hint. `verify` does so itself when the delegator's events are in the input.
 
 ### Routed messages (`qry` / `rpy` / `exn`)
 
@@ -162,15 +162,15 @@ They are in no log, so a signature has to say whose keys it is made with. That i
 
 ### Attachments
 
-`parse` gives each message the attachments its kind has a use for, and leaves out the rest.
+`parse` gives each message the attachments its kind has a use for, and leaves out the rest. Sequence numbers and ordinals in them are numbers, and a message with one above `Number.MAX_SAFE_INTEGER` is read as `unknown`.
 
 | `kind` | Body | Attachments |
 | --- | --- | --- |
 | `key-event` | `icp`, `rot`, `ixn`, `dip`, `drt` | `signatures`, `witnessSignatures`, `sourceSeals`, maybe `firstSeen` |
-| `receipt` | `rct` | `witnessSignatures`, `couples` |
-| `query` | `qry` | `endorsements`, `couples` |
-| `reply` | `rpy` | `endorsements`, `couples` |
-| `exchange` | `exn`, or `xip` in v2 | `endorsements`, `couples`, `embeds` |
+| `receipt` | `rct` | `witnessSignatures`, `nonTransferableSignatures` |
+| `query` | `qry` | `endorsements`, `nonTransferableSignatures` |
+| `reply` | `rpy` | `endorsements`, `nonTransferableSignatures` |
+| `exchange` | `exn`, or `xip` in v2 | `endorsements`, `nonTransferableSignatures`, `embeds` |
 | `registry` | `vcp`, `iss`, `rev` | `sourceSeals` |
 | `credential` | ACDC | `sourceSeals` |
 | `unknown` | anything else, or malformed | |
@@ -179,12 +179,12 @@ They are in no log, so a signature has to say whose keys it is made with. That i
 | --- | :---: | :---: | --- |
 | `ControllerIdxSigs` | `-A` | `-K` | `signatures` |
 | `WitnessIdxSigs` | `-B` | `-L` | `witnessSignatures` |
-| `NonTransReceiptCouples` | `-C` | `-M` | `couples` |
+| `NonTransReceiptCouples` | `-C` | `-M` | `nonTransferableSignatures` |
 | `FirstSeenReplayCouples` | `-E` | `-O` | `firstSeen` |
 | `TransIdxSigGroups` | `-F` | `-X` | `endorsements`, with `establishment` |
-| `SealSourceCouples` | `-G` | `-S` | `sourceSeals`, without `i` |
+| `SealSourceCouples` | `-G` | `-S` | `sourceSeals`, without `identifier` |
 | `TransLastIdxSigGroups` | `-H` | `-Y` | `endorsements`, without `establishment` |
-| `SealSourceTriples` | `-I` | `-T` | `sourceSeals`, with `i` |
+| `SealSourceTriples` | `-I` | `-T` | `sourceSeals`, with `identifier` |
 | `PathedMaterialCouples` | `-L` | `-P` | the attachments of an embedded message, in `embeds` |
 | `AttachmentGroup` | `-V` | `-C` | holds the others |
 

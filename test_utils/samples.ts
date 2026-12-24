@@ -134,7 +134,7 @@ export function readAll(input: ParseInput): Promise<KeriMessage[]> {
 }
 
 /** The message a stream carrying only `body` reads as */
-export async function messageOf(body: { readonly v: string; readonly [key: string]: unknown }): Promise<KeriMessage> {
+export async function readOne(body: { readonly v: string; readonly [key: string]: unknown }): Promise<KeriMessage> {
   const [message] = await readAll(serialize(body));
   return message;
 }

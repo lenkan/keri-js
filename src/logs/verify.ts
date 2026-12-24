@@ -1,5 +1,4 @@
 import {
-  bodyOf,
   type CredentialMessage,
   type Encodable,
   type KeriMessage,
@@ -9,23 +8,23 @@ import {
   type ReceiptMessage,
   type RegistryMessage,
   type RoutedMessage,
+  signedBody,
   type UnknownMessage,
 } from "../events/main.ts";
 import { isKelEventType } from "../key-events/main.ts";
 import { isTelEventType } from "../registries/main.ts";
 import {
   before,
+  getStanding,
   isLog,
   isPending,
   type KeyEventLog,
   type PendingEvent,
   propose,
   settle,
-  standingOf,
 } from "./key-event-log.ts";
 import { type SignedMessage, verifyMessage } from "./routed-message.ts";
 import {
-  edgesOf,
   type Issuance,
   isIssuance,
   isRegistry,
@@ -33,6 +32,7 @@ import {
   loadRegistry,
   loadRevocation,
   type Registry,
+  readEdges,
 } from "./transaction-log.ts";
 
 export interface Verification {
@@ -222,19 +222,19 @@ class Run {
     try {
       switch (message.kind) {
         case "key-event": {
-          const body = bodyOf(message);
+          const body = signedBody(message);
           this.#refer(body.i, "di" in body ? body.di : undefined);
           add(this.#keyEvents, body.i, message);
           break;
         }
         case "receipt": {
-          const { i } = bodyOf(message);
+          const { i } = signedBody(message);
           this.#refer(i);
           add(this.#receipts, i, message);
           break;
         }
         case "registry": {
-          const body = bodyOf(message);
+          const body = signedBody(message);
           if (body.t === "vcp" && "ii" in body) {
             this.#refer(body.i, body.ii);
             keep(this.#inceptions, body.i, message);
@@ -245,28 +245,28 @@ class Run {
           break;
         }
         case "credential": {
-          const body = bodyOf(message);
-          this.#refer(body.d, body.i, body.ri, ...Object.values(edgesOf(body)));
+          const body = signedBody(message);
+          this.#refer(body.d, body.i, body.ri, ...Object.values(readEdges(body)));
           keep(this.#credentials, body.d, message);
           break;
         }
         case "query":
         case "reply":
         case "exchange":
-          this.#refer(senderOf(message));
+          this.#refer(claimedSender(message));
           this.#routed.push(message);
-          for (const embed of Object.values(message.embeds)) {
+          for (const embed of message.kind === "exchange" ? Object.values(message.embeds) : []) {
             this.#sort(embed);
           }
           break;
         case "unknown":
           if (isMalformed(message)) {
-            this.#report("malformed", saidOf(message), message.problem);
+            this.#report("malformed", claimedSaid(message), message.problem);
           }
           break;
       }
     } catch (error) {
-      this.#report("malformed", saidOf(message), error);
+      this.#report("malformed", claimedSaid(message), error);
     }
   }
 
@@ -287,7 +287,7 @@ class Run {
     const before = this.#known.pending.get(identifier) ?? this.#known.logs.get(identifier) ?? null;
     let current: KeyEventLog | PendingEvent | null = before;
 
-    const events = (this.#keyEvents.get(identifier) ?? []).toSorted((a, b) => sequenceOf(a) - sequenceOf(b));
+    const events = (this.#keyEvents.get(identifier) ?? []).toSorted((a, b) => sequenceNumber(a) - sequenceNumber(b));
     for (const event of events) {
       try {
         current = next(current, event);
@@ -299,7 +299,7 @@ class Run {
     for (const receipt of this.#receipts.get(identifier) ?? []) {
       try {
         if (!current) {
-          throw new Error(`The receipt is for ${bodyOf(receipt).d}, and there is no log`);
+          throw new Error(`The receipt is for ${signedBody(receipt).d}, and there is no log`);
         }
         current = current.receipt(receipt);
       } catch (error) {
@@ -321,7 +321,7 @@ class Run {
       }
     }
 
-    if (current && before && evidenceOf(current) !== evidenceOf(before)) {
+    if (current && before && fingerprint(current) !== fingerprint(before)) {
       this.#logs.delete(identifier);
       this.#pending.delete(identifier);
     }
@@ -345,7 +345,7 @@ class Run {
     }
 
     try {
-      const body = bodyOf(inception);
+      const body = signedBody(inception);
       const issuer = "ii" in body ? this.#logs.get(body.ii) : undefined;
       if (!issuer) {
         throw new Error(`The log of its issuer is not known`);
@@ -358,17 +358,17 @@ class Run {
 
   #loadIssuance(said: string): void {
     const transactions = this.#transactions.get(said) ?? [];
-    const revocation = transactions.find((event) => bodyOf(event).t === "rev");
+    const revocation = transactions.find((event) => signedBody(event).t === "rev");
     let issuance = this.#issuances.get(said);
 
     try {
       if (!issuance) {
         const credential = this.#credentials.get(said);
-        const iss = transactions.find((event) => bodyOf(event).t === "iss");
+        const iss = transactions.find((event) => signedBody(event).t === "iss");
         if (!credential) {
           throw new Error("The credential is not in the input");
         }
-        const { ri } = bodyOf(credential);
+        const { ri } = signedBody(credential);
         if (ri === undefined) {
           throw new Error("It has no registry, so its status cannot be checked");
         }
@@ -402,13 +402,13 @@ class Run {
   }
 
   #verifyMessage(message: RoutedMessage): void {
-    const said = saidOf(message);
+    const said = claimedSaid(message);
     try {
       if (this.#messages.some((signed) => signed.said === said)) {
         return;
       }
 
-      const sender = senderOf(message);
+      const sender = claimedSender(message);
       const log = sender && this.#logs.get(sender);
       if (!log) {
         throw new Error(`The log of its sender ${sender ?? ""} is not known`);
@@ -447,54 +447,54 @@ function isInput(item: unknown): item is VerifyInput {
 
 /** First seen holds a sequence number only against an event that has come less far. */
 function next(current: KeyEventLog | PendingEvent | null, event: KeyEventMessage): KeyEventLog | PendingEvent {
-  const { d } = bodyOf(event);
-  const sequence = sequenceOf(event);
+  const { d } = signedBody(event);
+  const sequence = sequenceNumber(event);
   const existing = current && sequence <= current.state.sequence ? current.messages[sequence] : undefined;
 
   if (!current || !existing) {
     return propose(event, current);
   }
-  if (bodyOf(existing).d === d) {
+  if (signedBody(existing).d === d) {
     return current.merge(event);
   }
 
   const candidate = propose(event, before(current, sequence));
-  if (standingOf(candidate, sequence) > standingOf(current, sequence)) {
+  if (getStanding(candidate, sequence) > getStanding(current, sequence)) {
     return candidate;
   }
-  throw new Error(`Event ${d} disagrees with ${bodyOf(existing).d}, which came first`);
+  throw new Error(`Event ${d} disagrees with ${signedBody(existing).d}, which came first`);
 }
 
 /** Changes with every event, signature, receipt and anchor, and when a pending event is replaced */
-function evidenceOf(log: KeyEventLog | PendingEvent): string {
+function fingerprint(log: KeyEventLog | PendingEvent): string {
   return log.messages
     .map(
       (message) =>
-        `${bodyOf(message).d}:${message.signatures.length}:${message.witnessSignatures.length}:${message.sourceSeals.length}`,
+        `${signedBody(message).d}:${message.signatures.length}:${message.witnessSignatures.length}:${message.sourceSeals.length}`,
     )
     .join(",");
 }
 
 /** Who a routed message says it is from. KERIpy leaves the sender out of a v1 reply, and the signer says it. */
-function senderOf(message: RoutedMessage): string | null {
-  const body = bodyOf(message);
+function claimedSender(message: RoutedMessage): string | null {
+  const body = signedBody(message);
   if ("i" in body && typeof body.i === "string" && body.i !== "") {
     return body.i;
   }
-  return message.endorsements[0]?.i ?? message.couples[0]?.publicKey ?? null;
+  return message.endorsements[0]?.identifier ?? message.nonTransferableSignatures[0]?.publicKey ?? null;
 }
 
 /** Null when the bytes are not a message of its kind, which only one written by hand can be */
-function saidOf(message: KeriMessage): unknown {
+function claimedSaid(message: KeriMessage): unknown {
   try {
-    return bodyOf(message).d;
+    return signedBody(message).d;
   } catch {
     return null;
   }
 }
 
-function sequenceOf(event: KeyEventMessage): number {
-  return Number.parseInt(bodyOf(event).s, 16);
+function sequenceNumber(event: KeyEventMessage): number {
+  return Number.parseInt(signedBody(event).s, 16);
 }
 
 function isMalformed({ body }: UnknownMessage): boolean {

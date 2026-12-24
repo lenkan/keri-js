@@ -152,7 +152,7 @@ function receiptors(entry: Case, backers: readonly string[], available: Readonly
     wire.kind === "key-event" || wire.kind === "receipt"
       ? [
           ...wire.witnessSignatures.map((sig) => backers[indexOf(sig)]),
-          ...("couples" in wire ? wire.couples.map((couple) => couple.publicKey) : []),
+          ...(wire.kind === "receipt" ? wire.nonTransferableSignatures.map(({ publicKey }) => publicKey) : []),
         ]
       : [];
 
@@ -288,7 +288,7 @@ function rebuild(log: Log): Rebuilt[] {
         assert.ok(target, `${entry.name} receipts ${entry.sad.d}, which the log does not carry`);
         const wire = parsed(entry);
         assert.ok(wire.kind === "receipt");
-        if (wire.witnessSignatures.length > 0 || wire.couples.length !== 1) {
+        if (wire.witnessSignatures.length > 0 || wire.nonTransferableSignatures.length !== 1) {
           results.push({ entry, message: wire, unwritable: "the API makes a receipt of one couple" });
         } else {
           const [witness] = receiptors(entry, target.state.witnesses, available);

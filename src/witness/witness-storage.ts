@@ -1,12 +1,5 @@
 import { decodePrimitive, decodeUtf8, indexedSignatures } from "../cesr/main.ts";
-import {
-  encode,
-  type KeriMessage,
-  type KeyEventMessage,
-  parse,
-  type ReplyEventBody,
-  type RoutedMessage,
-} from "../main.ts";
+import { encode, type KeriMessage, type KeyEventMessage, parse, type ReplyMessage } from "../main.ts";
 import type { Store } from "./store.ts";
 import { keriTimestamp } from "./timestamp.ts";
 
@@ -125,7 +118,7 @@ async function reassemble(parts: EventParts): Promise<KeyEventMessage | null> {
     signatures: parts.sigs,
     witnessSignatures: parts.wigs,
     sourceSeals: [],
-    firstSeen: { fn: Number.parseInt(parts.sn, 16).toString(16), dt: keriTimestamp(new Date(parts.dt ?? 0)) },
+    firstSeen: { ordinal: Number.parseInt(parts.sn, 16), timestamp: keriTimestamp(new Date(parts.dt ?? 0)) },
   };
 }
 
@@ -233,12 +226,12 @@ export class WitnessStorage {
    * The key is the (cid, role, eid) identity rather than the SAID, so a
    * re-registration replaces its predecessor instead of accumulating beside it.
    */
-  async putRole(message: RoutedMessage<ReplyEventBody>): Promise<void> {
+  async putRole(message: ReplyMessage): Promise<void> {
     const { cid, role, eid } = message.body.a as { cid: string; role: string; eid: string };
     await this.#store.put(roleKey(cid, role, eid), encodeMessage(message));
   }
 
-  async getRole(cid: string, role: string, eid: string): Promise<RoutedMessage<ReplyEventBody> | null> {
+  async getRole(cid: string, role: string, eid: string): Promise<ReplyMessage | null> {
     const value = await this.#store.get(roleKey(cid, role, eid));
     const message = value === null ? null : await decodeMessage(value);
     return message?.kind === "reply" ? message : null;

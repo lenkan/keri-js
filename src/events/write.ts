@@ -9,14 +9,16 @@ import {
   type GroupContent,
   indexedSignatures,
   keys,
+  type numbers,
+  type paths,
   prefixes,
   signatures,
+  type TablePrimitive,
   VersionString,
   v1,
   v2,
 } from "../cesr/main.ts";
-import { fromHex, path } from "./codec.ts";
-import type { Couple, Endorsement, KeriMessage, SourceSeal } from "./message.ts";
+import type { Endorsement, KeriMessage, KeyEventMessage, NonTransferableSignature, SourceSeal } from "./message.ts";
 
 type V1 = typeof v1;
 type Out = GroupContent<V1>;
@@ -35,6 +37,24 @@ function tableVersion(message: KeriMessage): 1 | 2 {
     throw new Error(`Unsupported version of the code tables: ${major}`);
   }
   return major;
+}
+
+/** Version 1 always has the 16 byte form. Version 2 has the shortest one that KERIpy picks from. */
+function numberPrimitive(value: number, major: 1 | 2): TablePrimitive<typeof numbers> {
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new Error(`Expected a whole number from 0, got ${value}`);
+  }
+  if (major === 1) {
+    return { code: "0A", value: BigInt(value) };
+  }
+  return { code: value < 2 ** 16 ? "M" : value < 2 ** 40 ? "R" : "N", value: BigInt(value) };
+}
+
+const BASE64 = /^[A-Za-z0-9\-_]+$/;
+
+function pathPrimitive(text: string): TablePrimitive<typeof paths> {
+  // The base64 form cannot start with an A, which it would read as padding
+  return { code: BASE64.test(text) && !text.startsWith("A") ? "4A" : "4B", value: text };
 }
 
 function controllerSignatures(signatures: readonly string[]): Group<V1, "ControllerIdxSigs"> {
@@ -59,13 +79,21 @@ function witnessSignatures(signatures: readonly string[]): Out[] {
 }
 
 function sourceSeals(seals: readonly SourceSeal[], major: 1 | 2): Out[] {
-  const triples = seals.flatMap(({ i, s, d }) =>
-    i === undefined
+  const triples = seals.flatMap(({ identifier, sequence, digest }) =>
+    identifier === undefined
       ? []
-      : [{ prefix: decodePrimitive(prefixes, i), snu: fromHex(s, major), digest: decodePrimitive(digests, d) }],
+      : [
+          {
+            prefix: decodePrimitive(prefixes, identifier),
+            snu: numberPrimitive(sequence, major),
+            digest: decodePrimitive(digests, digest),
+          },
+        ],
   );
-  const couples = seals.flatMap(({ i, s, d }) =>
-    i === undefined ? [{ snu: fromHex(s, major), digest: decodePrimitive(digests, d) }] : [],
+  const couples = seals.flatMap(({ identifier, sequence, digest }) =>
+    identifier === undefined
+      ? [{ snu: numberPrimitive(sequence, major), digest: decodePrimitive(digests, digest) }]
+      : [],
   );
 
   return [
@@ -74,7 +102,7 @@ function sourceSeals(seals: readonly SourceSeal[], major: 1 | 2): Out[] {
   ];
 }
 
-function receiptCouples(couples: readonly Couple[]): Out[] {
+function nonTransferableSignatures(couples: readonly NonTransferableSignature[]): Out[] {
   if (couples.length === 0) {
     return [];
   }
@@ -91,20 +119,20 @@ function receiptCouples(couples: readonly Couple[]): Out[] {
 }
 
 function endorsementGroups(endorsements: readonly Endorsement[], major: 1 | 2): Out[] {
-  const pinned = endorsements.flatMap(({ i, establishment, signatures }) =>
+  const pinned = endorsements.flatMap(({ identifier, establishment, signatures }) =>
     establishment
       ? [
           {
-            prefix: decodePrimitive(prefixes, i),
-            snu: fromHex(establishment.s, major),
-            digest: decodePrimitive(digests, establishment.d),
+            prefix: decodePrimitive(prefixes, identifier),
+            snu: numberPrimitive(establishment.sequence, major),
+            digest: decodePrimitive(digests, establishment.digest),
             sigs: controllerSignatures(signatures),
           },
         ]
       : [],
   );
-  const latest = endorsements.flatMap(({ i, establishment, signatures }) =>
-    establishment ? [] : [{ prefix: decodePrimitive(prefixes, i), sigs: controllerSignatures(signatures) }],
+  const latest = endorsements.flatMap(({ identifier, establishment, signatures }) =>
+    establishment ? [] : [{ prefix: decodePrimitive(prefixes, identifier), sigs: controllerSignatures(signatures) }],
   );
 
   return [
@@ -113,19 +141,19 @@ function endorsementGroups(endorsements: readonly Endorsement[], major: 1 | 2): 
   ];
 }
 
-function firstSeen(seen: { fn: string; dt: string } | undefined, major: 1 | 2): Out[] {
+function firstSeen(seen: KeyEventMessage["firstSeen"], major: 1 | 2): Out[] {
   return seen
     ? [
         {
           type: "group",
           name: "FirstSeenReplayCouples",
-          items: [{ fnu: fromHex(seen.fn, major), dt: { code: "1AAG", value: seen.dt } }],
+          items: [{ fnu: numberPrimitive(seen.ordinal, major), dt: { code: "1AAG", value: seen.timestamp } }],
         },
       ]
     : [];
 }
 
-function groupsOf(message: KeriMessage, major: 1 | 2): Out[] {
+function attachmentGroups(message: KeriMessage, major: 1 | 2): Out[] {
   switch (message.kind) {
     case "key-event":
       return [
@@ -135,21 +163,29 @@ function groupsOf(message: KeriMessage, major: 1 | 2): Out[] {
         ...firstSeen(message.firstSeen, major),
       ];
     case "receipt":
-      return [...witnessSignatures(message.witnessSignatures), ...receiptCouples(message.couples)];
+      return [
+        ...witnessSignatures(message.witnessSignatures),
+        ...nonTransferableSignatures(message.nonTransferableSignatures),
+      ];
     case "registry":
     case "credential":
       return sourceSeals(message.sourceSeals, major);
     case "query":
     case "reply":
+      return [
+        ...endorsementGroups(message.endorsements, major),
+        ...nonTransferableSignatures(message.nonTransferableSignatures),
+      ];
     case "exchange":
       return [
         ...endorsementGroups(message.endorsements, major),
-        ...receiptCouples(message.couples),
+        ...nonTransferableSignatures(message.nonTransferableSignatures),
         ...Object.entries(message.embeds).flatMap(([label, embed]): Out[] => {
-          const attachments = wrap(groupsOf(embed, major), major);
+          const attachments = wrap(attachmentGroups(embed, major), major);
+          const path = pathPrimitive(`-e-${label}`);
           return attachments.length === 0
             ? []
-            : [{ type: "group", name: "PathedMaterialCouples", items: [{ path: path(`-e-${label}`), attachments }] }];
+            : [{ type: "group", name: "PathedMaterialCouples", items: [{ path, attachments }] }];
         }),
       ];
     case "unknown":
@@ -171,7 +207,7 @@ function wrap(groups: Out[], major: 1 | 2): Out[] {
 /** For a `CESR-ATTACHMENT` header, or to follow the body in a stream. */
 export function encodeAttachments(message: KeriMessage): string {
   const major = tableVersion(message);
-  const groups = groupsOf(message, major);
+  const groups = attachmentGroups(message, major);
   // KERIpy 1.x does not group the attachments of a receipt or an exchange, and its controller
   // depends on it for a receipt.
   const bare = major === 1 && (message.kind === "receipt" || message.kind === "exchange");

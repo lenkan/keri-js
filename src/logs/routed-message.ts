@@ -1,10 +1,10 @@
 import {
-  bodyOf,
   type Endorsement,
   isRouted,
   type KeriMessage,
   type RoutedMessage,
   saidify,
+  signedBody,
   verifyEventSaid,
 } from "../events/main.ts";
 import type { EventSeal } from "../key-events/main.ts";
@@ -14,11 +14,11 @@ import {
   isTransferable,
   type Signature,
   type Signer,
-  signatureOf,
+  toSignature,
   verifySignature,
 } from "../keys/main.ts";
-import { type KeyEventLog, type PendingEvent, type Speaker, speakerOf } from "./key-event-log.ts";
-import { addIndexed, indexOf, unsigned, verifyIndexed } from "./signatures.ts";
+import { findSpeaker, type KeyEventLog, type PendingEvent, type Speaker } from "./key-event-log.ts";
+import { addIndexed, signatureIndex, unsigned, verifyIndexed } from "./signatures.ts";
 
 export interface PendingMessage {
   readonly raw: Uint8Array<ArrayBuffer>;
@@ -75,9 +75,9 @@ export function verifyMessage(message: RoutedMessage, sender: KeyEventLog | Pend
     throw new Error(`A ${(message as KeriMessage).kind} message is not a query, a reply or an exchange`);
   }
 
-  const named = message.endorsements.find(({ i }) => i === sender.identifier)?.establishment;
-  const speaker = speakerOf(sender, named);
-  const body = bodyOf(message);
+  const named = message.endorsements.find(({ identifier }) => identifier === sender.identifier)?.establishment;
+  const speaker = findSpeaker(sender, named);
+  const body = signedBody(message);
   const said = verifyEventSaid(body);
   if (!said.ok) {
     throw new Error(said.error);
@@ -91,13 +91,13 @@ export function verifyMessage(message: RoutedMessage, sender: KeyEventLog | Pend
   if (Object.keys(signed).length > 0 && saidify(signed, ["d"], { d: digestCode(signed.d) }).d !== signed.d) {
     throw new Error("The SAID of the embedded messages is wrong");
   }
-  for (const [label, embed] of Object.entries(message.embeds)) {
-    if (JSON.stringify(bodyOf(embed)) !== JSON.stringify(signed[label])) {
+  for (const [label, embed] of Object.entries(message.kind === "exchange" ? message.embeds : {})) {
+    if (JSON.stringify(signedBody(embed)) !== JSON.stringify(signed[label])) {
       throw new Error(`The embedded ${label} is not the one that is signed`);
     }
   }
 
-  const pending = new Pending(speaker, { ...message, endorsements: [], couples: [] }).merge(message);
+  const pending = new Pending(speaker, { ...message, endorsements: [], nonTransferableSignatures: [] }).merge(message);
   if (pending.missing.signatures.length > 0) {
     throw new Error(`The message is not signed by enough keys of ${speaker.identifier}`);
   }
@@ -126,15 +126,16 @@ class Pending implements PendingMessage {
     const { identifier, keys, threshold } = this.#speaker;
 
     if (!isTransferable(identifier)) {
-      return { signatures: this.message.couples.some((couple) => couple.publicKey === identifier) ? [] : [identifier] };
+      const signed = this.message.nonTransferableSignatures.some(({ publicKey }) => publicKey === identifier);
+      return { signatures: signed ? [] : [identifier] };
     }
 
-    return { signatures: unsigned(keys, threshold, this.#endorsement().signatures.map(indexOf)) };
+    return { signatures: unsigned(keys, threshold, this.#endorsement().signatures.map(signatureIndex)) };
   }
 
   sign(by: Signer | Signature): PendingMessage {
     const { identifier, keys } = this.#speaker;
-    const signed = signatureOf(this.raw, by);
+    const signed = toSignature(this.raw, by);
 
     if (!keys.includes(signed.publicKey)) {
       throw new Error(`${signed.publicKey} is not a signing key of ${identifier}`);
@@ -146,7 +147,7 @@ class Pending implements PendingMessage {
     }
 
     if (!isTransferable(identifier)) {
-      return this.#withCouple(signed.signature);
+      return this.#withNonTransferable(signed.signature);
     }
 
     return this.#withSignatures(addIndexed(this.#endorsement().signatures, indexSignature(signed, keys)));
@@ -155,23 +156,31 @@ class Pending implements PendingMessage {
   merge(message: RoutedMessage): PendingMessage {
     const { identifier, keys, establishment } = this.#speaker;
 
-    if (bodyOf(message).d !== bodyOf(this.message).d) {
+    if (signedBody(message).d !== signedBody(this.message).d) {
       throw new Error("The copy is of another message");
     }
 
     let merged: Pending = this;
-    for (const couple of message.couples.filter(({ publicKey }) => publicKey === identifier)) {
-      const result = verifySignature(this.raw, couple.publicKey, couple.signature);
+    for (const { publicKey, signature } of message.nonTransferableSignatures) {
+      if (publicKey !== identifier) {
+        continue;
+      }
+      const result = verifySignature(this.raw, publicKey, signature);
       if (!result.ok) {
         throw new Error(`Invalid signature by ${identifier}: ${result.error}`);
       }
-      merged = merged.#withCouple(couple.signature);
+      merged = merged.#withNonTransferable(signature);
     }
 
-    for (const endorsement of message.endorsements.filter(({ i }) => i === identifier)) {
+    for (const endorsement of message.endorsements) {
+      if (endorsement.identifier !== identifier) {
+        continue;
+      }
       const named = endorsement.establishment;
-      if (named && (named.s !== establishment.s || named.d !== establishment.d)) {
-        throw new Error(`Signed with the keys of event ${named.d}, and the latest establishment is ${establishment.d}`);
+      if (named && (named.sequence !== establishment.sequence || named.digest !== establishment.digest)) {
+        throw new Error(
+          `Signed with the keys of event ${named.digest}, and the latest establishment is ${establishment.digest}`,
+        );
       }
 
       for (const signature of endorsement.signatures) {
@@ -189,7 +198,7 @@ class Pending implements PendingMessage {
       throw new Error(`The message needs a signature from one of ${signatures.join(", ")}`);
     }
 
-    const body = bodyOf(this.message) as Record<string, unknown>;
+    const body = signedBody(this.message) as Record<string, unknown>;
     const recipient = body.rp || body.ri;
     const { identifier, establishment, current } = this.#speaker;
 
@@ -197,12 +206,7 @@ class Pending implements PendingMessage {
       said: body.d as string,
       kind: this.message.kind,
       sender: identifier,
-      establishment: {
-        kind: "event",
-        identifier,
-        sequence: Number.parseInt(establishment.s, 16),
-        digest: establishment.d,
-      },
+      establishment: { kind: "event", identifier, ...establishment },
       current,
       recipient: typeof recipient === "string" ? recipient : null,
       prior: typeof body.p === "string" && body.p !== "" ? body.p : null,
@@ -210,7 +214,7 @@ class Pending implements PendingMessage {
       route: body.r as string,
       query: (body.q as Record<string, unknown> | undefined) ?? {},
       data: (body.a as Record<string, unknown> | undefined) ?? {},
-      embeds: this.message.embeds,
+      embeds: this.message.kind === "exchange" ? this.message.embeds : {},
       message: this.message,
       messages: [this.message],
     };
@@ -218,21 +222,22 @@ class Pending implements PendingMessage {
 
   #endorsement(): Endorsement {
     const { identifier, establishment } = this.#speaker;
-    const existing = this.message.endorsements.find(({ i }) => i === identifier);
+    const existing = this.message.endorsements.find((endorsement) => endorsement.identifier === identifier);
     // KERIpy names no event in the signatures of a query.
-    const named = this.message.body.t === "qry" ? {} : { establishment };
-    return existing ?? { i: identifier, ...named, signatures: [] };
+    const named = this.message.kind === "query" ? {} : { establishment };
+    return existing ?? { identifier, ...named, signatures: [] };
   }
 
   #withSignatures(signatures: string[]): Pending {
     const endorsement = { ...this.#endorsement(), signatures };
-    const others = this.message.endorsements.filter(({ i }) => i !== endorsement.i);
+    const others = this.message.endorsements.filter(({ identifier }) => identifier !== endorsement.identifier);
     return new Pending(this.#speaker, { ...this.message, endorsements: [...others, endorsement] });
   }
 
-  #withCouple(signature: string): Pending {
+  #withNonTransferable(signature: string): Pending {
     const { identifier } = this.#speaker;
-    const others = this.message.couples.filter(({ publicKey }) => publicKey !== identifier);
-    return new Pending(this.#speaker, { ...this.message, couples: [...others, { publicKey: identifier, signature }] });
+    const others = this.message.nonTransferableSignatures.filter(({ publicKey }) => publicKey !== identifier);
+    const nonTransferableSignatures = [...others, { publicKey: identifier, signature }];
+    return new Pending(this.#speaker, { ...this.message, nonTransferableSignatures });
   }
 }

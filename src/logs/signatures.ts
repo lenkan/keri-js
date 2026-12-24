@@ -13,16 +13,18 @@ export function unsigned(members: readonly string[], threshold: Threshold, indic
 export function verifyIndexed(raw: Uint8Array, members: readonly string[], signature: string, role: string): void {
   const result = verifyIndexedSignature(raw, members, signature);
   if (!result.ok) {
-    throw new Error(`Invalid signature by ${role} ${members[indexOf(signature)] ?? "unknown"}: ${result.error}`);
+    throw new Error(`Invalid signature by ${role} ${members[signatureIndex(signature)] ?? "unknown"}: ${result.error}`);
   }
 }
 
 /** One signature for each index. A replayed stream would otherwise double them. */
 export function addIndexed(signatures: readonly string[], signature: string): string[] {
-  const index = indexOf(signature);
-  return signatures.some((existing) => indexOf(existing) === index) ? [...signatures] : [...signatures, signature];
+  const index = signatureIndex(signature);
+  return signatures.some((existing) => signatureIndex(existing) === index)
+    ? [...signatures]
+    : [...signatures, signature];
 }
 
-export function indexOf(signature: string): number {
+export function signatureIndex(signature: string): number {
   return decodePrimitive(indexedSignatures, signature).index;
 }

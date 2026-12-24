@@ -64,7 +64,7 @@ function timestamp(vector: Vector): Date {
   return new Date(vector.sad.dt);
 }
 
-async function kindOf({ raw, attachments }: Vector): Promise<string> {
+async function readKind({ raw, attachments }: Vector): Promise<string> {
   const [message] = await Array.fromAsync(parse(raw + attachments));
   return message.kind;
 }
@@ -76,9 +76,9 @@ describe(basename(import.meta.url), () => {
     const log = sender(vectors, 1);
 
     test("reads the messages", async () => {
-      assert.equal(await kindOf(qry), "query");
-      assert.equal(await kindOf(rpy), "reply");
-      assert.equal(await kindOf(exn), "exchange");
+      assert.equal(await readKind(qry), "query");
+      assert.equal(await readKind(rpy), "reply");
+      assert.equal(await readKind(exn), "exchange");
     });
 
     test("writes the inception of the sender", () => {
@@ -122,9 +122,9 @@ describe(basename(import.meta.url), () => {
     const log = sender(vectors, 2);
 
     test("reads the messages", async () => {
-      assert.equal(await kindOf(qry), "query");
-      assert.equal(await kindOf(rpy), "reply");
-      assert.equal(await kindOf(exn), "exchange");
+      assert.equal(await readKind(qry), "query");
+      assert.equal(await readKind(rpy), "reply");
+      assert.equal(await readKind(exn), "exchange");
     });
 
     test("writes the inception of the sender", () => {

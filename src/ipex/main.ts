@@ -55,7 +55,7 @@ export function readAdmit(message: SignedMessage): Admit | null {
   if (message.route !== "/ipex/admit" || message.prior === null) {
     return null;
   }
-  return { sender: message.sender, grantSaid: message.prior, note: noteOf(message) };
+  return { sender: message.sender, grantSaid: message.prior, note: readNote(message) };
 }
 
 function granted(message: SignedMessage): Omit<Grant, "issuance"> | null {
@@ -66,9 +66,9 @@ function granted(message: SignedMessage): Omit<Grant, "issuance"> | null {
     return null;
   }
 
-  return { sender: message.sender, recipient: i, note: noteOf(message), credentialSaid: acdc.body.d };
+  return { sender: message.sender, recipient: i, note: readNote(message), credentialSaid: acdc.body.d };
 }
 
-function noteOf({ data }: SignedMessage): string {
+function readNote({ data }: SignedMessage): string {
   return typeof data.m === "string" ? data.m : "";
 }

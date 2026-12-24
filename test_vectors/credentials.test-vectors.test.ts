@@ -119,7 +119,7 @@ interface Rebuilt {
 }
 
 /** The credential that KERIpy issued, made with the API */
-function issueOf(log: Log, iss: Case, registry: Registry, issuer: KeyEventLog): Issuance {
+function rebuildIssuance(log: Log, iss: Case, registry: Registry, issuer: KeyEventLog): Issuance {
   const acdc = log.events.find((entry) => isCredential(entry) && entry.sad.d === iss.sad.i);
   assert.ok(acdc, `${iss.name} issues ${String(iss.sad.i)}, which the log does not carry`);
 
@@ -191,7 +191,7 @@ function rebuild(log: Log): Rebuilt[] {
           assert.ok(registry, `${entry.name} is in ${String(sad.ri)}, which has no inception yet`);
           const issuer = logs.get(registry.issuer);
           assert.ok(issuer, `${entry.name} is anchored in ${registry.issuer}, which has no KEL yet`);
-          const issuance = issueOf(log, entry, registry, issuer);
+          const issuance = rebuildIssuance(log, entry, registry, issuer);
           issuances.set(issuance.credential.said, issuance);
           return { entry, message: issuance.messages[1] };
         }
@@ -213,7 +213,7 @@ function rebuild(log: Log): Rebuilt[] {
  * which is valid CESR and what keripy's own parser accepts, so for an ACDC the byte claim is over
  * the groups inside the wrapper rather than the wrapper itself.
  */
-function attachmentsOf(entry: Case, message: KeriMessage): string {
+function writeAttachments(entry: Case, message: KeriMessage): string {
   const text = encodeAttachments(message);
   return isCredential(entry) ? text.slice(4) : text;
 }
@@ -223,7 +223,7 @@ function isCredential(entry: Case): boolean {
 }
 
 function serialize(entry: Case, message: KeriMessage): string {
-  return decodeUtf8(message.raw) + attachmentsOf(entry, message);
+  return decodeUtf8(message.raw) + writeAttachments(entry, message);
 }
 
 const fixtures = load();
@@ -263,7 +263,7 @@ describe(path.parse(import.meta.url).base, () => {
               // strings do not. The byte comparison is the real claim — it also pins field order.
               assert.deepStrictEqual(message.body, entry.sad, "event body");
               assert.strictEqual(decodeUtf8(message.raw), entry.raw, "serialized body");
-              assert.strictEqual(attachmentsOf(entry, message), entry.attachments, "attachments");
+              assert.strictEqual(writeAttachments(entry, message), entry.attachments, "attachments");
             });
           }
 

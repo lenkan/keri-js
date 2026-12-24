@@ -272,7 +272,7 @@ describe("programs", () => {
       assert.equal(team.state.delegator, company.identifier);
       assert.deepEqual(
         team.messages.map((message) => message.sourceSeals),
-        [[{ s: "1", d: company.messages[1].body.d }], [{ s: "2", d: company.messages[2].body.d }]],
+        [[{ sequence: 1, digest: company.messages[1].body.d }], [{ sequence: 2, digest: company.messages[2].body.d }]],
       );
     });
 

@@ -7,18 +7,26 @@ import {
   indexedSignatures,
   keys,
   type ParseInput,
+  type Primitive,
   parse as parseFrames,
   prefixes,
   signatures,
 } from "../cesr/main.ts";
 import { type CheckedBody, checkBody, isFieldMap } from "./body.ts";
-import { toHex } from "./codec.ts";
-import type { Couple, Endorsement, KeriMessage, SourceSeal } from "./message.ts";
+import type { Endorsement, KeriMessage, KeyEventMessage, NonTransferableSignature, SourceSeal } from "./message.ts";
 import { serialize } from "./message.ts";
 
 type Content = GroupContent;
 
 const MAX_EMBED_DEPTH = 8;
+
+function readNumber({ value }: Primitive<bigint>): number {
+  const number = Number(value);
+  if (!Number.isSafeInteger(number)) {
+    throw new Error(`Number ${value} in the attachments is too large`);
+  }
+  return number;
+}
 
 function flatten(content: readonly Content[]): Content[] {
   return content.flatMap((group) => {
@@ -37,9 +45,9 @@ interface Attachments {
   signatures: string[];
   witnessSignatures: string[];
   sourceSeals: SourceSeal[];
-  couples: Couple[];
+  nonTransferableSignatures: NonTransferableSignature[];
   endorsements: Endorsement[];
-  firstSeen?: { fn: string; dt: string };
+  firstSeen?: KeyEventMessage["firstSeen"];
   pathed: Map<string, Content[]>;
 }
 
@@ -48,7 +56,7 @@ function readAttachments(content: readonly Content[]): Attachments {
     signatures: [],
     witnessSignatures: [],
     sourceSeals: [],
-    couples: [],
+    nonTransferableSignatures: [],
     endorsements: [],
     pathed: new Map(),
   };
@@ -66,7 +74,7 @@ function readAttachments(content: readonly Content[]): Attachments {
         result.witnessSignatures.push(...group.items.map((item) => encodePrimitive(indexedSignatures, item.sig)));
         break;
       case "NonTransReceiptCouples":
-        result.couples.push(
+        result.nonTransferableSignatures.push(
           ...group.items.map((item) => ({
             publicKey: encodePrimitive(keys, item.prefix),
             signature: encodePrimitive(signatures, item.sig),
@@ -75,23 +83,26 @@ function readAttachments(content: readonly Content[]): Attachments {
         break;
       case "SealSourceCouples":
         result.sourceSeals.push(
-          ...group.items.map((item) => ({ s: toHex(item.snu), d: encodePrimitive(digests, item.digest) })),
+          ...group.items.map((item) => ({
+            sequence: readNumber(item.snu),
+            digest: encodePrimitive(digests, item.digest),
+          })),
         );
         break;
       case "SealSourceTriples":
         result.sourceSeals.push(
           ...group.items.map((item) => ({
-            i: encodePrimitive(prefixes, item.prefix),
-            s: toHex(item.snu),
-            d: encodePrimitive(digests, item.digest),
+            identifier: encodePrimitive(prefixes, item.prefix),
+            sequence: readNumber(item.snu),
+            digest: encodePrimitive(digests, item.digest),
           })),
         );
         break;
       case "TransIdxSigGroups":
         result.endorsements.push(
           ...group.items.map((item) => ({
-            i: encodePrimitive(prefixes, item.prefix),
-            establishment: { s: toHex(item.snu), d: encodePrimitive(digests, item.digest) },
+            identifier: encodePrimitive(prefixes, item.prefix),
+            establishment: { sequence: readNumber(item.snu), digest: encodePrimitive(digests, item.digest) },
             signatures: item.sigs.items.map((sig) => encodePrimitive(indexedSignatures, sig.sig)),
           })),
         );
@@ -99,14 +110,14 @@ function readAttachments(content: readonly Content[]): Attachments {
       case "TransLastIdxSigGroups":
         result.endorsements.push(
           ...group.items.map((item) => ({
-            i: encodePrimitive(prefixes, item.prefix),
+            identifier: encodePrimitive(prefixes, item.prefix),
             signatures: item.sigs.items.map((sig) => encodePrimitive(indexedSignatures, sig.sig)),
           })),
         );
         break;
       case "FirstSeenReplayCouples":
         for (const item of group.items) {
-          result.firstSeen = { fn: toHex(item.fnu), dt: item.dt.value };
+          result.firstSeen = { ordinal: readNumber(item.fnu), timestamp: item.dt.value };
         }
         break;
       case "PathedMaterialCouples":
@@ -154,11 +165,11 @@ function readMessage(bytes: Uint8Array, content: readonly Content[], depth = 0):
     throw new Error("Expected a message body to be an object");
   }
 
-  const attachments = readAttachments(content);
-
   let checked: CheckedBody;
+  let attachments: Attachments;
   try {
     checked = checkBody(body);
+    attachments = readAttachments(content);
   } catch (error) {
     return { kind: "unknown", body, raw, problem: error instanceof Error ? error.message : String(error) };
   }
@@ -178,19 +189,25 @@ function readMessage(bytes: Uint8Array, content: readonly Content[], depth = 0):
         ...checked,
         raw,
         witnessSignatures: attachments.witnessSignatures,
-        couples: attachments.couples,
+        nonTransferableSignatures: attachments.nonTransferableSignatures,
       };
     case "registry":
     case "credential":
       return { ...checked, raw, sourceSeals: attachments.sourceSeals };
     case "query":
     case "reply":
+      return {
+        ...checked,
+        raw,
+        endorsements: attachments.endorsements,
+        nonTransferableSignatures: attachments.nonTransferableSignatures,
+      };
     case "exchange":
       return {
         ...checked,
         raw,
         endorsements: attachments.endorsements,
-        couples: attachments.couples,
+        nonTransferableSignatures: attachments.nonTransferableSignatures,
         embeds: "e" in checked.body ? readEmbeds(checked.body.e, attachments, depth) : {},
       };
   }

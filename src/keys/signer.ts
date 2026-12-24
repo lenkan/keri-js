@@ -17,7 +17,7 @@ export interface Signer {
 }
 
 /** The signature in CESR, made with the signer when it is one */
-export function signatureOf(payload: Uint8Array, by: Signer | Signature): Signature & { signature: string } {
+export function toSignature(payload: Uint8Array, by: Signer | Signature): Signature & { signature: string } {
   const { publicKey, signature } = "sign" in by ? by.sign(payload) : by;
   if (publicKey === undefined || signature === undefined) {
     throw new Error("Not a signature. A signer that is async has to be awaited first.");

@@ -1,7 +1,6 @@
 import {
   createReceipt,
-  type ExchangeEventBody,
-  type ExchangeInceptEventBody,
+  type ExchangeMessage,
   ed25519Signer,
   incept,
   type KeriMessage,
@@ -9,9 +8,9 @@ import {
   type KeyEventMessage,
   type PendingEvent,
   propose,
-  type QueryEventBody,
+  type QueryMessage,
   type ReceiptMessage,
-  type ReplyEventBody,
+  type ReplyMessage,
   type RoutedMessage,
   type SignedMessage,
   type Signer,
@@ -133,7 +132,7 @@ export class Witness {
 
     const aid = kel.identifier;
     const timestamp = options.timestamp ?? new Date();
-    const inception = { ...kel.messages[0], firstSeen: { fn: "0", dt: keriTimestamp(timestamp) } };
+    const inception = { ...kel.messages[0], firstSeen: { ordinal: 0, timestamp: keriTimestamp(timestamp) } };
     const events: WitnessEvent[] = [{ message: inception, timestamp }];
 
     // Trailing slash stripped, because a peer joins this with a path: KERIpy
@@ -306,8 +305,16 @@ export class Witness {
 
     // One signature at a time, so that a forged one does not cost the valid ones next to it.
     const parts = [
-      ...message.couples.map((couple) => ({ ...message, couples: [couple], witnessSignatures: [] })),
-      ...message.witnessSignatures.map((signature) => ({ ...message, couples: [], witnessSignatures: [signature] })),
+      ...message.nonTransferableSignatures.map((signature) => ({
+        ...message,
+        nonTransferableSignatures: [signature],
+        witnessSignatures: [],
+      })),
+      ...message.witnessSignatures.map((signature) => ({
+        ...message,
+        nonTransferableSignatures: [],
+        witnessSignatures: [signature],
+      })),
     ];
 
     let receipted = event;
@@ -339,7 +346,7 @@ export class Witness {
    * it the mailbox is never addressed at all. `kli ends add --role mailbox`
    * POSTs it here.
    */
-  async #storeMailboxRole(message: RoutedMessage<ReplyEventBody>): Promise<void> {
+  async #storeMailboxRole(message: ReplyMessage): Promise<void> {
     // Who it claims to be from, which says whose keys to verify it with
     const cid = message.body.a.cid as string | undefined;
 
@@ -377,7 +384,7 @@ export class Witness {
   }
 
   /** Stores the inner message of an `exn /fwd` under the recipient and topic it names. */
-  async #storeForward(message: RoutedMessage<ExchangeEventBody | ExchangeInceptEventBody>): Promise<void> {
+  async #storeForward(message: ExchangeMessage): Promise<void> {
     const { q } = message.body;
     const pre = q.pre as string | undefined;
     const topic = q.topic as string | undefined;
@@ -417,7 +424,7 @@ export class Witness {
    * it leaves every mailbox on the host readable by anyone willing to rewrite
    * that one field, and these carry IPEX credential delivery.
    */
-  async #queryMailbox(message: RoutedMessage<QueryEventBody>): Promise<MailboxReply[]> {
+  async #queryMailbox(message: QueryMessage): Promise<MailboxReply[]> {
     // Whose mailbox it claims to read, which says whose keys to verify it with
     const i = message.body.q.i as string | undefined;
     if (!i) {
@@ -519,7 +526,7 @@ export class Witness {
    * controller's OOBI: it is how a sender learns to deposit here rather than
    * trying to reach the controller directly.
    */
-  mailboxRole(cid: string): Promise<RoutedMessage<ReplyEventBody> | null> {
+  mailboxRole(cid: string): Promise<ReplyMessage | null> {
     return this.#storage.getRole(cid, "mailbox", this.identifier);
   }
 

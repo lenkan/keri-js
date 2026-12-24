@@ -8,24 +8,24 @@ import {
   bodiesV2,
   indexedSig,
   KEY,
-  messageOf,
   OTHER_SAID,
   readAll,
+  readOne,
   SAID,
   SIGNATURE,
 } from "../../test_utils/samples.ts";
 import { decodeUtf8, encodeBase64Int } from "../cesr/main.ts";
 import { encode, encodeAttachments, type KeriMessage, serialize } from "./main.ts";
 
-const seen = { fn: "a", dt: "2024-01-01T00:00:00.000000+00:00" };
-const triple = { i: AID, s: "a", d: SAID };
-const couple = { s: "1", d: OTHER_SAID };
+const seen = { ordinal: 10, timestamp: "2024-01-01T00:00:00.000000+00:00" };
+const triple = { identifier: AID, sequence: 10, digest: SAID };
+const couple = { sequence: 1, digest: OTHER_SAID };
 
 async function messageWith(
   body: { readonly v: string; readonly [key: string]: unknown },
   attachments: object,
 ): Promise<KeriMessage> {
-  return { ...(await messageOf(body)), ...attachments } as KeriMessage;
+  return { ...(await readOne(body)), ...attachments } as KeriMessage;
 }
 
 /** One message of every kind that has attachments, with every field. Version 2 has no registries, credentials or embeds. */
@@ -56,21 +56,24 @@ async function messages(version: "v1" | "v2") {
     }),
     receipt: await messageWith(all.rct, {
       witnessSignatures: [indexedSig(1)],
-      couples: [{ publicKey: KEY, signature: SIGNATURE }],
+      nonTransferableSignatures: [{ publicKey: KEY, signature: SIGNATURE }],
     }),
     registry: embedded.vcp,
     credential: embedded.acdc,
     reply: await messageWith(all.rpy, {
-      endorsements: [{ i: AID, signatures: [indexedSig(0)] }],
-      couples: [{ publicKey: KEY, signature: SIGNATURE }],
-      embeds: {},
+      endorsements: [{ identifier: AID, signatures: [indexedSig(0)] }],
+      nonTransferableSignatures: [{ publicKey: KEY, signature: SIGNATURE }],
     }),
     exchange: await messageWith(version === "v1" ? { ...v1.exn, e: embeds } : all.exn, {
       endorsements: [
-        { i: AID, establishment: { s: "0", d: SAID }, signatures: [indexedSig(0), indexedSig(2)] },
-        { i: KEY, signatures: [indexedSig(1)] },
+        {
+          identifier: AID,
+          establishment: { sequence: 0, digest: SAID },
+          signatures: [indexedSig(0), indexedSig(2)],
+        },
+        { identifier: KEY, signatures: [indexedSig(1)] },
       ],
-      couples: [],
+      nonTransferableSignatures: [],
       embeds: version === "v1" ? embedded : {},
     }),
   };
@@ -221,7 +224,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should write the body only for a message of unknown kind", async () => {
-      const unknown = await messageOf({ ...bodies().icp, k: 1 });
+      const unknown = await readOne({ ...bodies().icp, k: 1 });
       assert.equal(unknown.kind, "unknown");
       assert.deepEqual(encode([unknown]), unknown.raw);
     });
@@ -230,7 +233,7 @@ describe(basename(import.meta.url), () => {
       const embedded = JSON.parse(decodeUtf8(serialize(bodies().ixn)));
       const exchange = await messageWith(
         { ...bodies().exn, e: { evt: embedded } },
-        { endorsements: [], couples: [], embeds: {} },
+        { endorsements: [], nonTransferableSignatures: [], embeds: {} },
       );
       assert.equal(encodeAttachments(exchange), "");
       const [read] = await readAll(encode([exchange]));
@@ -250,15 +253,53 @@ describe(basename(import.meta.url), () => {
       const { icp } = bodies();
       const nonsense = await messageWith(icp, { signatures: ["nonsense"] });
       const notIndexed = await messageWith(icp, { signatures: [SIGNATURE] });
-      const notHex = await messageWith(icp, { sourceSeals: [{ s: "x", d: SAID }] });
-      const notDigest = await messageWith(icp, { sourceSeals: [{ s: "1", d: AID }] });
-      const notDate = await messageWith(icp, { firstSeen: { fn: "0", dt: "yesterday" } });
+      const negative = await messageWith(icp, { sourceSeals: [{ sequence: -1, digest: SAID }] });
+      const fraction = await messageWith(icp, { sourceSeals: [{ sequence: 1.5, digest: SAID }] });
+      const tooLarge = await messageWith(icp, { sourceSeals: [{ sequence: 2 ** 53, digest: SAID }] });
+      const notDigest = await messageWith(icp, { sourceSeals: [{ sequence: 1, digest: AID }] });
+      const notDate = await messageWith(icp, { firstSeen: { ordinal: 0, timestamp: "yesterday" } });
 
       assert.throws(() => encodeAttachments(nonsense));
       assert.throws(() => encodeAttachments(notIndexed), /Expected 156 characters for code 0B, got 88/);
-      assert.throws(() => encodeAttachments(notHex), /Expected a hex number/);
+      assert.throws(() => encodeAttachments(negative), /Expected a whole number/);
+      assert.throws(() => encodeAttachments(fraction), /Expected a whole number/);
+      assert.throws(() => encodeAttachments(tooLarge), /Expected a whole number/);
       assert.throws(() => encodeAttachments(notDigest), /Expected digest, got D/);
       assert.throws(() => encodeAttachments(notDate), /Expected a date/);
+    });
+
+    test("should write a number in 16 bytes in version 1", async () => {
+      const message = await messageWith(bodies().icp, { sourceSeals: [{ sequence: 10, digest: SAID }] });
+      assert.ok(encodeAttachments(message).endsWith(`-GAB0AAAAAAAAAAAAAAAAAAAAAAK${SAID}`));
+    });
+
+    test("should write the shortest number in version 2", async () => {
+      async function write(sequence: number): Promise<string> {
+        const message = await messageWith(bodiesV2().icp, { sourceSeals: [{ sequence, digest: SAID }] });
+        assert.deepEqual(await readAll(encode([message])), [message]);
+        return encodeAttachments(message).slice(8, -SAID.length);
+      }
+
+      assert.equal(await write(0xffff), "MP__");
+      assert.equal(await write(0x10000), "RAAAAQAA");
+      assert.equal((await write(0x10000000000))[0], "N");
+    });
+
+    test("should write the path of an embed in base64 only when its label is", async () => {
+      const signed = await messageWith(bodies().ixn, { signatures: [indexedSig(0)] });
+      const body = JSON.parse(decodeUtf8(signed.raw));
+
+      async function write(label: string): Promise<string> {
+        const message = await messageWith(
+          { ...bodies().exn, e: { [label]: body } },
+          { endorsements: [], nonTransferableSignatures: [], embeds: { [label]: signed } },
+        );
+        assert.deepEqual(await readAll(encode([message])), [message]);
+        return encodeAttachments(message);
+      }
+
+      assert.ok((await write("acdc")).includes("-e-acdc"));
+      assert.ok(!(await write("a b")).includes("-e-"));
     });
   });
 
@@ -286,7 +327,7 @@ describe(basename(import.meta.url), () => {
       const e = { evt: JSON.parse(decodeUtf8(embedded.raw)) };
       const exchange = await messageWith(
         { ...bodies().exn, e },
-        { endorsements: [], couples: [], embeds: { evt: embedded } },
+        { endorsements: [], nonTransferableSignatures: [], embeds: { evt: embedded } },
       );
       const text = encodeAttachments(exchange);
 
