@@ -338,13 +338,17 @@ class Run {
         if (!credential) {
           throw new Error("The credential is not in the input");
         }
+        const { ri } = bodyOf(credential);
+        if (ri === undefined) {
+          throw new Error("It has no registry, so its status cannot be checked");
+        }
         if (!iss) {
           throw new Error("Its issuance is not in the input");
         }
 
-        const registry = this.#registries.get(bodyOf(credential).ri);
+        const registry = this.#registries.get(ri);
         if (!registry) {
-          throw new Error(`Registry ${bodyOf(credential).ri} is not known`);
+          throw new Error(`Registry ${ri} is not known`);
         }
 
         issuance = loadIssuance(credential, iss, registry, this.#issuer(registry.issuer));

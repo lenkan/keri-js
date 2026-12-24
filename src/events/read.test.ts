@@ -361,8 +361,19 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should read an acdc with a missing or wrong field as unknown", async () => {
-      for (const field of ["d", "i", "ri", "s", "a", "r"]) {
+      for (const field of ["d", "i", "s", "a"]) {
         assert.equal((await messageOf({ ...bodies().acdc, [field]: undefined })).kind, "unknown", `without ${field}`);
+        assert.equal((await messageOf({ ...bodies().acdc, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
+      }
+    });
+
+    test("should read an acdc without a registry or rules, and one with them wrong as unknown", async () => {
+      for (const field of ["ri", "r"]) {
+        assert.equal(
+          (await messageOf({ ...bodies().acdc, [field]: undefined })).kind,
+          "credential",
+          `without ${field}`,
+        );
         assert.equal((await messageOf({ ...bodies().acdc, [field]: 42 })).kind, "unknown", `with a wrong ${field}`);
       }
     });

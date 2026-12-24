@@ -79,7 +79,7 @@ describe(basename(import.meta.url), () => {
 
     test("should have the known differences in ACDC v1", async () => {
       assert.deepEqual(diff(acdcV1, await dump("1.3.6")), [
-        ": v d* u? i ri s a e? r -> v d* u? i ri? s a? A? e? r?",
+        ": v d* u? i ri? s a e? r? -> v d* u? i ri? s a? A? e? r?",
         "ace: - -> v t d* u? i ri? s a? A? e? r?",
       ]);
     });
@@ -105,7 +105,7 @@ describe(basename(import.meta.url), () => {
 
     test("should have the known differences in ACDC v1", async () => {
       assert.deepEqual(diff(acdcV1, await dump("2.1.0.dev3")), [
-        ": v d* u? i ri s a e? r -> v d* u? i ri? s a? A? e? r?",
+        ": v d* u? i ri? s a e? r? -> v d* u? i ri? s a? A? e? r?",
         "ace: - -> v t d* u? i ri? s a? A? e? r?",
       ]);
     });

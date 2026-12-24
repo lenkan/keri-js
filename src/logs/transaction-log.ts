@@ -100,15 +100,15 @@ export function createCredential(args: CredentialArgs): Credential {
     r: args.rules,
   });
 
-  return credentialOf(message);
+  return credentialOf(message, args.registry.identifier);
 }
 
-function credentialOf(message: CredentialMessage): Credential {
+function credentialOf(message: CredentialMessage, registry: string): Credential {
   const body = bodyOf(message);
   const credential: Credential = {
     said: body.d,
     schema: body.s,
-    registry: body.ri,
+    registry,
     issuer: body.i,
     issuee: credentialIssuee(body),
     claims: Object.fromEntries(Credentials.disclosedAttributes(body)),
@@ -183,7 +183,7 @@ export function loadIssuance(
   const iss = anchored(issuance, issuer);
   const anchoring = anchorOf(issuer, event);
   const document = attachSourceSeal({ ...credential, sourceSeals: [] }, iss as RegistryMessage<IssueEventBody>);
-  return new IssuanceLog(credentialOf(document), "issued", anchoring, [document, iss]);
+  return new IssuanceLog(credentialOf(document, registry.identifier), "issued", anchoring, [document, iss]);
 }
 
 /** Throws when it is not the revocation of `issuance`, anchored by the issuer. */

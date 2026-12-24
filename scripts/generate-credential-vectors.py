@@ -272,6 +272,19 @@ def chained():
 
 logs = [chained()]
 
+
+def without_registry():
+    """A credential that names no registry and no rules, which keripy leaves out when it is not given them."""
+    creder = credential(
+        schema=QVI_SCHEMA,
+        issuer=make_signer().verfer.qb64,
+        data={"dt": DT, "LEI": "254900OPPU84GM83MG36"},
+    )
+    return creder.raw.decode("utf-8")
+
+
+bare = without_registry()
+
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("directory", type=Path, help="where the keri-<version> directory is written")
 target = parser.parse_args().directory / f"keri-{keri.__version__}"
@@ -297,3 +310,7 @@ for name, document, stream in payloads:
     for path, content in [(target / f"{name}.json", document), (target / f"{name}.cesr", stream)]:
         path.write_text(content)
         print(path)
+
+# Not a log: no events to rebuild, so the vector test reads this one by name.
+(target / "without-registry.cesr").write_text(bare)
+print(target / "without-registry.cesr")

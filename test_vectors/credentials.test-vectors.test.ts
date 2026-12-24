@@ -310,6 +310,25 @@ describe(path.parse(import.meta.url).base, () => {
           });
         });
       }
+
+      describe("a credential without a registry or rules", () => {
+        const bare = readFileSync(new URL(`keri-${keripy}/without-registry.cesr`, FIXTURES), "utf8");
+
+        test("reads as a credential", async () => {
+          const [credential] = await Array.fromAsync(parse(bare));
+
+          assert.strictEqual(credential.kind, "credential");
+          assert.ok(!("ri" in credential.body));
+          assert.ok(!("r" in credential.body));
+        });
+
+        test("verifies no issuance, and says why", async () => {
+          const result = await verify([bare]);
+
+          assert.strictEqual(result.issuances.size, 0);
+          assert.match(result.problems[0], /has no registry/);
+        });
+      });
     });
   }
 });
