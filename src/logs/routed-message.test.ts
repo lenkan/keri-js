@@ -3,7 +3,7 @@ import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { encode, encodeEvent, parse, type RoutedMessage, routedMessage } from "../events/main.ts";
 import { generateKeyPair } from "../keys/main.ts";
-import { incept, type KeyEventLog, verifyMessage } from "./main.ts";
+import { createReceipt, incept, type KeyEventLog, verifyMessage } from "./main.ts";
 
 const [first, second, third] = [generateKeyPair(), generateKeyPair(), generateKeyPair()];
 const timestamp = new Date("2026-12-20T12:00:00.000Z");
@@ -166,6 +166,32 @@ describe(basename(import.meta.url), () => {
         () => verifyMessage(routedMessage(wrong, { evt: alice.messages[0] }), alice),
         /SAID of the embedded/,
       );
+    });
+
+    test("should throw on a sender whose inception is not signed", () => {
+      const alice = createLog();
+      const unsigned = incept({ keys: [first.publicKey], next: [second.publicKeyDigest] });
+      const pending = alice.reply({ route: "/end/role/add", data: {} });
+      const signed = pending.addSignature(first.sign(pending.raw)).commit();
+
+      assert.equal(unsigned.identifier, alice.identifier);
+      assert.throws(() => verifyMessage(signed.message, unsigned), /not signed/);
+    });
+
+    test("should verify a message from a sender that lacks only its receipts", () => {
+      const witness = generateKeyPair({ nonTransferable: true });
+      const inception = incept({
+        keys: [first.publicKey],
+        next: [second.publicKeyDigest],
+        witnesses: [witness.publicKey],
+      });
+      const unwitnessed = inception.addSignature(first.sign(inception.raw));
+      const alice = unwitnessed.addReceipt(createReceipt(unwitnessed, witness.sign(unwitnessed.raw))).commit();
+      const pending = alice.reply({ route: "/end/role/add", data: {} });
+      const signed = pending.addSignature(first.sign(pending.raw)).commit();
+
+      assert.equal(unwitnessed.complete, false);
+      assert.equal(verifyMessage(signed.message, unwitnessed).sender, alice.identifier);
     });
 
     test("should throw on an exchange from another sender", async () => {

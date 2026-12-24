@@ -179,7 +179,10 @@ export interface Speaker {
   readonly current: boolean;
 }
 
-/** With the keys of the latest establishment event, or of the one that `at` names */
+/**
+ * With the keys of the latest establishment event, or of the one that `at` names. Throws when that event, or
+ * one before it, is not signed. Receipts and an anchor may be missing.
+ */
 export function speakerOf(log: KeyEventLog | PendingEvent, at?: { s: string; d: string }): Speaker {
   const entries = entriesOf(log);
   const { state } = lastOf(entries);
@@ -189,6 +192,11 @@ export function speakerOf(log: KeyEventLog | PendingEvent, at?: { s: string; d: 
 
   if (!entry) {
     throw new Error(`Event ${at?.d} is not an establishment event of ${state.identifier}`);
+  }
+
+  const unsignedEvent = entries.slice(0, entries.indexOf(entry) + 1).find((e) => missingOf(e).signatures.length > 0);
+  if (unsignedEvent) {
+    throw new Error(`Event ${unsignedEvent.body.d} of ${state.identifier} is not signed`);
   }
 
   return {

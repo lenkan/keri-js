@@ -58,7 +58,10 @@ export interface PendingMessage {
   commit(): SignedMessage;
 }
 
-/** The signatures are verified. */
+/**
+ * The signatures are verified, but only when `keri` made it. A copy or an object written by hand is not.
+ * The `embeds` are parsed and not verified: `verify` them to trust them.
+ */
 export interface SignedMessage {
   readonly said: string;
   readonly kind: "query" | "reply" | "exchange";

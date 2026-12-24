@@ -10,7 +10,6 @@ import {
   issue,
   type KeyEventLog,
   type PendingEvent,
-  type Registry,
   type Seal,
   verify,
 } from "./main.ts";
@@ -108,12 +107,6 @@ describe(basename(import.meta.url), () => {
         /"dt" is not a claim/,
       );
     });
-
-    test("should throw on a registry that keri did not make", () => {
-      const registry: Registry = { identifier: SCHEMA, issuer: HOLDER, messages: [] };
-
-      assert.throws(() => createCredential({ registry, schema: SCHEMA, claims: {} }), /Not a registry made by keri/);
-    });
   });
 
   describe("issue", () => {
@@ -176,13 +169,13 @@ describe(basename(import.meta.url), () => {
       assert.throws(() => revoked.revoke(), /is revoked already/);
     });
 
-    test("should throw on a credential that keri did not make", () => {
+    test("should throw on a credential without its message", () => {
       const issuer = createIssuer();
       const creating = createRegistry({ issuer: issuer.identifier });
       const registry = creating.addAnchor(anchor(issuer, creating.seal)).commit();
-      const credential = { ...createCredential({ registry, schema: SCHEMA, claims: {} }) };
+      const credential = { ...createCredential({ registry, schema: SCHEMA, claims: {} }), messages: [] };
 
-      assert.throws(() => issue(credential), /Not a credential made by keri/);
+      assert.throws(() => issue(credential), /has no credential message/);
     });
   });
 });

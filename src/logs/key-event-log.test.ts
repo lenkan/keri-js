@@ -39,10 +39,7 @@ describe(basename(import.meta.url), () => {
   describe("state", () => {
     test("should not let the keys of a log be reordered", () => {
       const inception = incept({ keys: [first.publicKey, second.publicKey], next: [third.publicKeyDigest] });
-      const log = inception
-        .addSignature(first.sign(inception.raw))
-        .addSignature(second.sign(inception.raw))
-        .commit();
+      const log = inception.addSignature(first.sign(inception.raw)).addSignature(second.sign(inception.raw)).commit();
 
       assert.throws(() => (log.state.keys as string[]).reverse(), TypeError);
     });

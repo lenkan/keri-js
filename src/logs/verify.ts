@@ -55,8 +55,6 @@ export interface Verification {
 
 export type VerifyInput = ParseInput | Encodable | Verification;
 
-const results = new WeakSet<Verification>();
-
 /**
  * Where two items disagree, the first one wins, so put what is known before what is received. A pending event
  * gives way to one that has come further: a complete one, or a signed one when it is not signed.
@@ -83,9 +81,6 @@ export async function verify(input: readonly VerifyInput[]): Promise<Verificatio
         unreadable.push(`The rest of a stream cannot be read: ${describe(error)}`);
       }
     } else if ("referenced" in item) {
-      if (!results.has(item)) {
-        throw new TypeError("Not a result of verify");
-      }
       known.addResult(item);
     } else if (isLog(item) || isPending(item) || isRegistry(item) || isIssuance(item)) {
       known.add(item);
@@ -97,9 +92,7 @@ export async function verify(input: readonly VerifyInput[]): Promise<Verificatio
   }
 
   const verified = new Run(known, received).run();
-  const result = { ...verified, problems: [...unreadable, ...verified.problems] };
-  results.add(result);
-  return result;
+  return { ...verified, problems: [...unreadable, ...verified.problems] };
 }
 
 class Known {
@@ -124,8 +117,10 @@ class Known {
       keep(this.pending, item.identifier, item);
     } else if (isRegistry(item)) {
       keep(this.registries, item.identifier, item);
-    } else {
+    } else if (isIssuance(item)) {
       keep(this.issuances, item.credential.said, item);
+    } else {
+      throw new TypeError("Not a log, pending event, registry or issuance made by keri");
     }
   }
 }

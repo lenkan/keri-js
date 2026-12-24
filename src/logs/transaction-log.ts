@@ -64,9 +64,8 @@ export interface CredentialArgs {
   timestamp?: Date;
 }
 
-// Registries and credentials are only made here, so one that is not in these maps was not anchored.
+// Registries are only made here, so one that is not in this set was not anchored.
 const registries = new WeakSet<Registry>();
-const credentials = new WeakMap<Credential, CredentialMessage>();
 
 /** The labels of the attribute section that are not claims */
 const RESERVED = ["d", "i", "dt", "u"];
@@ -83,10 +82,6 @@ export function createRegistry(args: { issuer: string; nonce?: string }): Pendin
 }
 
 export function createCredential(args: CredentialArgs): Credential {
-  if (!registries.has(args.registry)) {
-    throw new Error("Not a registry made by keri");
-  }
-
   const reserved = Object.keys(args.claims).find((name) => RESERVED.includes(name));
   if (reserved) {
     throw new Error(`"${reserved}" is not a claim, it is a field of the attribute section`);
@@ -121,7 +116,6 @@ function credentialOf(message: CredentialMessage): Credential {
     messages: [message],
   };
 
-  credentials.set(credential, message);
   return credential;
 }
 
@@ -240,9 +234,9 @@ function anchored(event: RegistryMessage, issuer: KeyEventLog): RegistryMessage 
 }
 
 export function issue(credential: Credential, args: { timestamp?: Date } = {}): PendingTransaction<Issuance> {
-  const message = credentials.get(credential);
-  if (!message) {
-    throw new Error("Not a credential made by keri");
+  const [message] = credential.messages;
+  if (message?.kind !== "credential") {
+    throw new Error(`${credential.said} has no credential message`);
   }
 
   const event = Registries.issue({ i: credential.said, ri: credential.registry, dt: args.timestamp });

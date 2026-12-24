@@ -14,6 +14,7 @@ import {
   issue,
   type KeyEventLog,
   type PendingEvent,
+  type Registry,
   type Seal,
   type Verification,
   verify,
@@ -427,18 +428,19 @@ describe(basename(import.meta.url), () => {
   });
 
   describe("input", () => {
-    test("should throw on a result that verify did not make", async () => {
+    test("should throw on a result with a registry that keri did not make", async () => {
+      const registry: Registry = { identifier: "Eregistry", issuer: "Eissuer", messages: [] };
       const result: Verification = {
         logs: new Map(),
         pending: new Map(),
-        registries: new Map(),
+        registries: new Map([[registry.identifier, registry]]),
         issuances: new Map(),
         messages: [],
         referenced: [],
         problems: [],
       };
 
-      await assert.rejects(verify([result]), /Not a result of verify/);
+      await assert.rejects(verify([result]), TypeError);
     });
 
     test("should report a key event that is not well formed", async () => {
