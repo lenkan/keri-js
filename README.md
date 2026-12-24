@@ -77,12 +77,25 @@ log = event.merge(reply).commit();
 ### Collect witness receipts
 
 ```ts
-const event = incept({ keys, next, witnesses: [w1, w2, w3], witnessThreshold: 2 }).sign(key);
+import { createReceiptor } from "keri/witness";
+
+const receiptor = createReceiptor({
+  fetch,
+  witnesses: { [w1]: "https://w1.example.com", [w2]: "https://w2.example.com", [w3]: "https://w3.example.com" },
+});
+
+let event = incept({ keys, next, witnesses: [w1, w2, w3], witnessThreshold: 2 }).sign(key);
 // Store `event` before you send it, so that you never sign another one in its place
 
-let log = event.receipt(receipt1).receipt(receipt2).commit();
-log = log.receipt(receipt3); // one that arrives later
+const { receipts, failures } = await receiptor.collect(event);
+for (const receipt of receipts) {
+  event = event.receipt(receipt);
+}
+const log = event.commit();
 ```
+
+`collect` also gives each witness the receipts of the others, and the earlier events to one that lacks them. When
+`failures` leaves you with too few receipts, call it again. `log.receipt` takes one that arrives after the commit.
 
 ### Delegate
 

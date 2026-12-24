@@ -243,23 +243,27 @@ export class Witness {
   }
 
   /**
-   * How a witness that a rotation adds gets the events from before it, which it cannot receipt. Only events with
-   * all their signatures and receipts are stored: what is stored claims its sequence number for good.
+   * How a witness that a rotation adds gets the events from before it, which it cannot receipt, and how any
+   * witness gets the receipts of the others. A new event is only stored with all its signatures and receipts:
+   * what is stored claims its sequence number for good.
    */
   async #handleKeyEvent(message: KeyEventMessage): Promise<void> {
     const { i: aid, s, d } = message.body;
 
+    let log: PendingEvent | null;
     let event: PendingEvent;
     try {
-      event = propose(message, await this.#loadLog(aid));
+      log = await this.#loadLog(aid);
+      event = propose(message, log);
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       this.#log.warn("ignoring key event: KEL append failed", { aid, s, d, error: reason });
       return;
     }
 
+    const stored = log?.events.some(({ digest }) => digest === d) ?? false;
     const missing = event.events.at(-1)?.missing;
-    if (!missing || missing.signatures.length > 0 || missing.receipts.length > 0) {
+    if (!stored && (!missing || missing.signatures.length > 0 || missing.receipts.length > 0)) {
       this.#log.debug("ignoring key event: it lacks signatures or receipts", { aid, s, d });
       return;
     }

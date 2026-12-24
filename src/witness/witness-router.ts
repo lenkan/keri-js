@@ -61,7 +61,7 @@ export function createRouter(witness: Witness, options: RouterOptions = {}): (re
   /** The messages of the body and its detached attachments, which are one CESR stream. */
   async function* readMessages(request: Request): AsyncGenerator<KeriMessage> {
     const atc = request.headers.get("CESR-ATTACHMENT");
-    if (!atc) {
+    if (atc === null) {
       throw new WitnessError("Missing the CESR-ATTACHMENT header");
     }
 
