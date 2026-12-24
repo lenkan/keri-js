@@ -19,5 +19,5 @@ export {
 export { createRequest } from "./request.ts";
 export { readMailbox } from "./sse.ts";
 export type { Entry, ScanOptions, Store } from "./store.ts";
-export { type MailboxReply, Witness, type WitnessEvent, type WitnessOptions } from "./witness.ts";
+export { type MailboxReply, Witness, type WitnessOptions } from "./witness.ts";
 export { WitnessError } from "./witness-error.ts";

@@ -72,6 +72,10 @@ function roleKey(cid: string, role: string, eid: string): string {
   return `end:${cid}:${role}:${eid}`;
 }
 
+function announcementPrefix(aid: string): string {
+  return `url:${aid}:`;
+}
+
 function mailboxPrefix(pre: string, topic: string): string {
   return `mbx:${pre}:${normalizeTopic(topic)}:`;
 }
@@ -235,6 +239,32 @@ export class WitnessStorage {
     const value = await this.#store.get(roleKey(cid, role, eid));
     const message = value === null ? null : await decodeMessage(value);
     return message?.kind === "reply" ? message : null;
+  }
+
+  /**
+   * When the witness first announced the URL it has now. Going back to an earlier URL is a new
+   * announcement, since the newest one is the one that counts. Workers that start at once all get
+   * the time of whoever claims the slot.
+   */
+  async announce(aid: string, url: string | null): Promise<Date> {
+    const prefix = announcementPrefix(aid);
+
+    for (let attempt = 0; attempt < ORDINAL_ATTEMPTS; attempt++) {
+      const tail = await this.#store.last(prefix);
+      const value = tail === null ? null : await this.#store.get(tail);
+      const latest = value === null ? null : (JSON.parse(value) as { url: string | null; timestamp: string });
+      if (latest?.url === url) {
+        return new Date(latest.timestamp);
+      }
+
+      const timestamp = new Date();
+      const next = tail === null ? 0 : readOrdinal(tail, prefix) + 1;
+      if (await this.#store.create(`${prefix}${ordinal(next)}`, JSON.stringify({ url, timestamp }))) {
+        return timestamp;
+      }
+    }
+
+    throw new Error(`Could not store the URL of ${aid} after ${ORDINAL_ATTEMPTS} attempts`);
   }
 
   /**

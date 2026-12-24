@@ -1,7 +1,6 @@
 {
   "nodeModulesDir": "manual",
   "imports": {
-    "keri/cesr": "../../src/cesr/main.ts",
     "keri/witness": "../../src/witness/main.ts"
   },
   "tasks": {

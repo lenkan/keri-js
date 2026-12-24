@@ -29,18 +29,6 @@ export interface WitnessOptions {
   url?: string;
   store: Store;
   logger?: Logger;
-
-  /**
-   * Stamped into the `/loc/scheme` and `/end/role/add` replies. Fixing it at
-   * provisioning time is what keeps the OOBI byte-stable: a fresh `new Date()`
-   * per construction would change their SAIDs on every request.
-   */
-  timestamp?: Date;
-}
-
-export interface WitnessEvent {
-  readonly message: KeriMessage;
-  readonly timestamp: Date;
 }
 
 export interface MailboxReply {
@@ -91,8 +79,6 @@ function verified(message: RoutedMessage, log: PendingEvent): SignedMessage | Er
 }
 
 export class Witness {
-  readonly events: readonly WitnessEvent[];
-
   /**
    * So the witness itself is what a Web-standard runtime expects: `export
    * default witness`, `Deno.serve(witness)`. An own property rather than a
@@ -113,6 +99,7 @@ export class Witness {
   readonly #url: string | null;
   readonly #kel: KeyEventLog;
   readonly #log: Logger;
+  #events: Promise<readonly KeriMessage[]> | null = null;
 
   get identifier(): string {
     return this.#kel.identifier;
@@ -130,29 +117,13 @@ export class Witness {
       .sign(signer)
       .commit();
 
-    const aid = kel.identifier;
-    const timestamp = options.timestamp ?? new Date();
-    const inception = { ...kel.messages[0], firstSeen: { ordinal: 0, timestamp: keriTimestamp(timestamp) } };
-    const events: WitnessEvent[] = [{ message: inception, timestamp }];
-
     // Trailing slash stripped, because a peer joins this with a path: KERIpy
     // would dial `//receipts`, which matches no route here, and the receipts
     // simply never arrive. The URL is signed into controller KELs, so a
     // deployment that gets it wrong cannot correct it afterwards.
     const url = options.url ? options.url.replace(/\/+$/, "") : null;
-
-    if (url) {
-      const scheme = new URL(url).protocol.replace(":", "");
-      const location = kel.reply({ route: "/loc/scheme", data: { eid: aid, scheme, url }, timestamp });
-      const endrole = kel.reply({
-        route: "/end/role/add",
-        data: { cid: aid, role: "controller", eid: aid },
-        timestamp,
-      });
-
-      for (const message of [location, endrole]) {
-        events.push({ message: message.sign(signer).commit().message, timestamp });
-      }
+    if (url && !URL.canParse(url)) {
+      throw new Error(`Invalid URL ${url}`);
     }
 
     this.#storage = new WitnessStorage(options.store);
@@ -160,8 +131,38 @@ export class Witness {
     this.#url = url;
     this.#kel = kel;
     this.#log = logger(options.logger);
-    this.events = events;
     this.fetch = createRouter(this, { logger: options.logger });
+  }
+
+  /** The witness's own inception, and where it is when it has a `url`. Its OOBI serves these. */
+  events(): Promise<readonly KeriMessage[]> {
+    this.#events ??= this.#createEvents().catch((error) => {
+      // So that the next request tries again
+      this.#events = null;
+      throw error;
+    });
+    return this.#events;
+  }
+
+  async #createEvents(): Promise<readonly KeriMessage[]> {
+    const aid = this.identifier;
+    const url = this.#url;
+    const timestamp = await this.#storage.announce(aid, url);
+    const inception = { ...this.#kel.messages[0], firstSeen: { ordinal: 0, timestamp: keriTimestamp(timestamp) } };
+
+    if (!url) {
+      return [inception];
+    }
+
+    const scheme = new URL(url).protocol.replace(":", "");
+    const location = this.#kel.reply({ route: "/loc/scheme", data: { eid: aid, scheme, url }, timestamp });
+    const role = this.#kel.reply({
+      route: "/end/role/add",
+      data: { cid: aid, role: "controller", eid: aid },
+      timestamp,
+    });
+
+    return [inception, ...[location, role].map((reply) => reply.sign(this.#signer).commit().message)];
   }
 
   async receipt(message: KeyEventMessage): Promise<ReceiptMessage> {
@@ -531,7 +532,8 @@ export class Witness {
   }
 
   /** This witness's own `/loc/scheme`, which a peer needs to dial the mailbox it just learned about. */
-  get location(): KeriMessage[] {
-    return this.events.map((event) => event.message).filter((message) => isRoute(message, "reply", "/loc/scheme"));
+  async location(): Promise<ReplyMessage | null> {
+    const events = await this.events();
+    return events.find((message) => isRoute(message, "reply", "/loc/scheme")) ?? null;
   }
 }

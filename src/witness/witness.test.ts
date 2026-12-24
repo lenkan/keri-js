@@ -128,9 +128,8 @@ describe(basename(import.meta.url), () => {
       store: new MemoryStore(),
     });
 
-    const [location] = witness.location;
-    assert.ok(location.kind === "reply");
-    assert.strictEqual((location.body.a as { url: string }).url, "https://witness.example.com");
+    const location = await witness.location();
+    assert.strictEqual(location?.body.a.url, "https://witness.example.com");
     assert.strictEqual(witness.oobi, `https://witness.example.com/oobi/${witness.identifier}`);
   });
 
@@ -138,15 +137,48 @@ describe(basename(import.meta.url), () => {
     assert.strictEqual(makeWitness().oobi, null);
   });
 
-  test("should serve the same OOBI from every instance with the same timestamp", async () => {
-    const options = { ...generateKeyPair(), url: "https://witness.example.com", timestamp: new Date("2026-01-01") };
-    const [one, two] = [1, 2].map(() => new Witness({ ...options, store: new MemoryStore() }));
+  test("should throw on a url that is not valid", () => {
+    const options = { ...generateKeyPair(), store: new MemoryStore() };
+    assert.throws(() => new Witness({ ...options, url: "witness.example.com" }), /Invalid URL/);
+  });
+
+  test("should serve the same OOBI from every instance on the same store", async () => {
+    const options = { ...generateKeyPair(), url: "https://witness.example.com", store: new MemoryStore() };
+    const [one, two] = [new Witness(options), new Witness(options)];
 
     const [first, second] = await Promise.all(
       [one, two].map(async ({ fetch, oobi }) => (await fetch(new Request(oobi ?? ""))).text()),
     );
 
     assert.strictEqual(first, second);
+  });
+
+  test("should keep the timestamp of its location until the url changes", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-01-01") });
+    const options = { ...generateKeyPair(), store: new MemoryStore() };
+
+    async function announce(url: string): Promise<string | undefined> {
+      const location = await new Witness({ ...options, url }).location();
+      t.mock.timers.tick(1000);
+      return location?.body.dt;
+    }
+
+    assert.strictEqual(await announce("https://one.example.com"), "2026-01-01T00:00:00.000000+00:00");
+    assert.strictEqual(await announce("https://one.example.com"), "2026-01-01T00:00:00.000000+00:00");
+    assert.strictEqual(await announce("https://two.example.com"), "2026-01-01T00:00:02.000000+00:00");
+    // The newest announcement counts, so going back needs a new one
+    assert.strictEqual(await announce("https://one.example.com"), "2026-01-01T00:00:03.000000+00:00");
+  });
+
+  test("should read its events again after the store has failed", async () => {
+    const store = new MemoryStore();
+    const last = store.last.bind(store);
+    store.last = () => Promise.reject(new Error("The store is down"));
+    const witness = makeWitness(store);
+
+    await assert.rejects(witness.events(), /The store is down/);
+    store.last = last;
+    assert.strictEqual((await witness.events()).length, 1);
   });
 
   describe("receipt()", () => {

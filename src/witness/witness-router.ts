@@ -76,8 +76,9 @@ export function createRouter(witness: Witness, options: RouterOptions = {}): (re
     const aid = url.pathname.split("/")[2];
 
     if (aid === undefined || aid === witness.identifier) {
-      log.debug("GET /oobi: serving self", { count: witness.events.length });
-      return withSubject(createResponse(witness.events.map(({ message }) => message)), witness.identifier);
+      const own = await witness.events();
+      log.debug("GET /oobi: serving self", { count: own.length });
+      return withSubject(createResponse(own), witness.identifier);
     }
 
     const events = await Array.fromAsync(witness.getKeyEvents(aid));
@@ -90,7 +91,8 @@ export function createRouter(witness: Witness, options: RouterOptions = {}): (re
     // KERIpy's emit order: the KEL, then this witness's location, then the
     // role that points at it. The location is pointless without the role.
     const role = await witness.mailboxRole(aid);
-    const trailing = role ? [...witness.location, role] : [];
+    const location = role && (await witness.location());
+    const trailing = [location, role].filter((message) => message !== null);
     log.debug("GET /oobi: serving events", { aid, count: events.length, mailbox: role !== null });
     return withSubject(createResponse([...events, ...trailing]), aid);
   }

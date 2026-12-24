@@ -1,4 +1,3 @@
-import { decodeBase64Url } from "keri/cesr";
 import { type Entry, type ScanOptions, type Store, Witness } from "keri/witness";
 
 /** The key one past the prefix, so a prefix scan is a `[start, end)` range. */
@@ -73,11 +72,9 @@ function required(name: string): string {
 const witnessUrl = required("WITNESS_URL");
 
 const witness = new Witness({
-  privateKey: decodeBase64Url(required("WITNESS_SEED")),
+  privateKey: Uint8Array.fromBase64(required("WITNESS_SEED"), { alphabet: "base64url" }),
   url: witnessUrl,
   store: new KvStore(await Deno.openKv()),
-  // Every isolate signs its own location, so without this they would each serve a different one.
-  timestamp: new Date(required("WITNESS_TIMESTAMP")),
   logger: console,
 });
 
