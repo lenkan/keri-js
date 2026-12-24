@@ -9,7 +9,6 @@ import {
   type KeyEventMessage,
   type RegistryEventBody,
   type RegistryMessage,
-  verifyKeyOrder,
 } from "../events/main.ts";
 import { attachSourceSeal, type EventSeal } from "../key-events/main.ts";
 import * as Registries from "../registries/main.ts";
@@ -65,11 +64,18 @@ export interface CredentialArgs {
   timestamp?: Date;
 }
 
-// Registries are only made here, so one that is not in this set was not anchored.
-const registries = new WeakSet<Registry>();
+// Registries and issuances are only made here, so one that is not of these classes was not anchored.
+class RegistryLog implements Registry {
+  readonly identifier: string;
+  readonly issuer: string;
+  readonly messages: readonly KeriMessage[];
 
-/** The labels of the attribute section that are not claims */
-const RESERVED = ["d", "i", "dt", "u"];
+  constructor(identifier: string, issuer: string, messages: readonly KeriMessage[]) {
+    this.identifier = identifier;
+    this.issuer = issuer;
+    this.messages = messages;
+  }
+}
 
 /**
  * Throws on an issuer in version 2, whose registries, credentials and grants are not supported yet. The nonce
@@ -81,44 +87,18 @@ export function createRegistry(args: { issuer: KeyEventLog; nonce?: string }): P
     throw new Error(`${issuer} is in version ${state.version}, and registries are only supported in version 1`);
   }
 
-  const event = Registries.incept({ ii: issuer, n: args.nonce });
-
-  return new Pending(issuer, event, [], (anchored) => {
-    const registry: Registry = { identifier: bodyOf(event).i, issuer, messages: [anchored] };
-    registries.add(registry);
-    return registry;
-  });
+  const event = Registries.incept({ issuer, nonce: args.nonce });
+  return new Pending(issuer, event, [], (anchored) => new RegistryLog(bodyOf(event).i, issuer, [anchored]));
 }
 
 export function createCredential(args: CredentialArgs): Credential {
-  const reserved = Object.keys(args.claims).find((name) => RESERVED.includes(name));
-  if (reserved) {
-    throw new Error(`"${reserved}" is not a claim, it is a field of the attribute section`);
-  }
-
-  verifyKeyOrder(args.claims, "claims");
-  verifyKeyOrder(args.edges, "edges");
-  verifyKeyOrder(args.rules, "rules");
-
-  const message = Credentials.createCredential({
-    i: args.registry.issuer,
-    ri: args.registry.identifier,
-    s: args.schema,
-    a: {
-      ...(args.issuee && { i: args.issuee }),
-      dt: args.timestamp ?? new Date(),
-      ...args.claims,
-    },
-    e: args.edges,
-    r: args.rules,
-  });
-
-  return credentialOf(message, args.registry.identifier);
+  const { identifier: registry, issuer } = args.registry;
+  return credentialOf(Credentials.createCredential({ ...args, issuer, registry }), registry);
 }
 
 function credentialOf(message: CredentialMessage, registry: string): Credential {
   const body = bodyOf(message);
-  const credential: Credential = {
+  return {
     said: body.d,
     schema: body.s,
     registry,
@@ -128,8 +108,6 @@ function credentialOf(message: CredentialMessage, registry: string): Credential 
     edges: edgesOf(body),
     messages: [message],
   };
-
-  return credential;
 }
 
 export function edgesOf(body: CredentialBody): Record<string, string> {
@@ -159,9 +137,7 @@ export function loadRegistry(event: RegistryMessage, issuer: KeyEventLog): Regis
     throw new Error(`The issuer is ${body.ii}, not ${issuer.identifier}`);
   }
 
-  const registry: Registry = { identifier: body.i, issuer: body.ii, messages: [anchored(event, issuer)] };
-  registries.add(registry);
-  return registry;
+  return new RegistryLog(body.i, body.ii, [anchored(event, issuer)]);
 }
 
 /** The issuance of a credential, from its events and the log of the issuer. Throws when it is not anchored. */
@@ -171,7 +147,7 @@ export function loadIssuance(
   registry: Registry,
   issuer: KeyEventLog,
 ): Issuance {
-  if (!registries.has(registry)) {
+  if (!isRegistry(registry)) {
     throw new Error("Not a registry made by keri");
   }
 
@@ -220,7 +196,7 @@ export function loadRevocation(issuance: Issuance, revocation: RegistryMessage, 
 }
 
 export function isRegistry(value: object): value is Registry {
-  return registries.has(value as Registry);
+  return value instanceof RegistryLog;
 }
 
 export function isIssuance(value: object): value is Issuance {
@@ -252,7 +228,8 @@ export function issue(credential: Credential, args: { timestamp?: Date } = {}): 
     throw new Error(`${credential.said} has no credential message`);
   }
 
-  const event = Registries.issue({ i: credential.said, ri: credential.registry, dt: args.timestamp });
+  const { said, registry } = credential;
+  const event = Registries.issue({ credential: said, registry, timestamp: args.timestamp });
 
   return new Pending(credential.issuer, event, [message], (anchored, anchoring) => {
     return new IssuanceLog(credential, "issued", anchoring, [
@@ -287,10 +264,10 @@ class IssuanceLog implements Issuance {
 
     const [, issuance] = this.messages as [CredentialMessage, RegistryMessage];
     const event = Registries.revoke({
-      i: this.credential.said,
-      ri: this.credential.registry,
-      p: bodyOf(issuance).d,
-      dt: args.timestamp,
+      credential: this.credential.said,
+      registry: this.credential.registry,
+      issuance: bodyOf(issuance).d,
+      timestamp: args.timestamp,
     });
 
     return new Pending(this.credential.issuer, event, this.messages, (anchored) => {

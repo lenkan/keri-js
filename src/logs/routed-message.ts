@@ -6,7 +6,6 @@ import {
   type RoutedMessage,
   saidify,
   verifyEventSaid,
-  verifyKeyOrder,
 } from "../events/main.ts";
 import type { EventSeal } from "../key-events/main.ts";
 import {
@@ -18,32 +17,8 @@ import {
   signatureOf,
   verifySignature,
 } from "../keys/main.ts";
-import { exchange, exchangeV2, query, queryV2, reply, replyV2 } from "../routed-events/main.ts";
 import { type KeyEventLog, type PendingEvent, type Speaker, speakerOf } from "./key-event-log.ts";
 import { addIndexed, indexOf, unsigned, verifyIndexed } from "./signatures.ts";
-
-export interface ExchangeArgs {
-  route: string;
-  recipient?: string;
-  /** The exchange that this answers */
-  prior?: string;
-  data?: Record<string, unknown>;
-  query?: Record<string, unknown>;
-  embeds?: Record<string, KeriMessage>;
-  timestamp?: Date;
-}
-
-export interface ReplyArgs {
-  route: string;
-  data: Record<string, unknown>;
-  timestamp?: Date;
-}
-
-export interface QueryArgs {
-  route: string;
-  query: Record<string, unknown>;
-  timestamp?: Date;
-}
 
 export interface PendingMessage {
   readonly raw: Uint8Array<ArrayBuffer>;
@@ -86,38 +61,9 @@ export interface SignedMessage {
   readonly messages: readonly KeriMessage[];
 }
 
-export function createExchange(speaker: Speaker, args: ExchangeArgs): PendingMessage {
-  verifyKeyOrder(args.data, "data");
-  verifyKeyOrder(args.query, "query");
-
-  const common = {
-    sender: speaker.identifier,
-    recipient: args.recipient,
-    p: args.prior,
-    timestamp: args.timestamp,
-    route: args.route,
-    query: args.query,
-    anchor: args.data,
-  };
-
-  if (speaker.version === 2 && args.embeds) {
-    throw new Error("Embedded messages in version 2 are not supported yet");
-  }
-
-  const message = speaker.version === 1 ? exchange({ ...common, embeds: args.embeds }) : exchangeV2(common);
+/** `message` from `speaker`, until it is signed */
+export function pendingMessage(speaker: Speaker, message: RoutedMessage): PendingMessage {
   return new Pending(speaker, message);
-}
-
-export function createReply(speaker: Speaker, args: ReplyArgs): PendingMessage {
-  verifyKeyOrder(args.data, "data");
-  const fields = { dt: args.timestamp, r: args.route, a: args.data };
-  return new Pending(speaker, speaker.version === 1 ? reply(fields) : replyV2(speaker.identifier, fields));
-}
-
-export function createQuery(speaker: Speaker, args: QueryArgs): PendingMessage {
-  verifyKeyOrder(args.query, "query");
-  const fields = { dt: args.timestamp, r: args.route, q: args.query };
-  return new Pending(speaker, speaker.version === 1 ? query(fields) : queryV2(speaker.identifier, fields));
 }
 
 /**

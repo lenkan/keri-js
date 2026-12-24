@@ -9,130 +9,107 @@ import {
   routedMessage,
   saidify,
   timestamp,
+  verifyKeyOrder,
 } from "../events/main.ts";
 
-export interface QueryEventArgs {
-  dt?: Date | string;
-  r?: string;
-  rr?: string;
-  q: Record<string, unknown>;
-}
-
-export interface ReplyEventArgs {
-  dt?: Date | string;
-  r: string;
-  a: Record<string, unknown>;
-}
-
-export function query(args: QueryEventArgs): RoutedMessage<QueryEventBody> {
-  const body = encodeEvent<QueryEventBody>({
-    v: KERI_VERSION_STRINGS[1],
-    t: "qry",
-    d: "",
-    dt: timestamp(args.dt),
-    r: args.r ?? "",
-    rr: args.rr ?? "",
-    q: args.q,
-  });
-
-  return routedMessage(body);
-}
-
-export function queryV2(sender: string, args: QueryEventArgs): RoutedMessage<QueryEventBody> {
-  const body = encodeEvent<QueryEventBody>({
-    v: KERI_VERSION_STRINGS[2],
-    t: "qry",
-    d: "",
-    i: sender,
-    dt: timestamp(args.dt),
-    r: args.r ?? "",
-    rr: args.rr ?? "",
-    q: args.q,
-  });
-
-  return routedMessage(body);
-}
-
-export function reply(args: ReplyEventArgs): RoutedMessage<ReplyEventBody> {
-  const body = encodeEvent<ReplyEventBody>({
-    v: KERI_VERSION_STRINGS[1],
-    t: "rpy",
-    d: "",
-    dt: timestamp(args.dt),
-    r: args.r,
-    a: args.a,
-  });
-
-  return routedMessage(body);
-}
-
-export function replyV2(sender: string, args: ReplyEventArgs): RoutedMessage<ReplyEventBody> {
-  const body = encodeEvent<ReplyEventBody>({
-    v: KERI_VERSION_STRINGS[2],
-    t: "rpy",
-    d: "",
-    i: sender,
-    dt: timestamp(args.dt),
-    r: args.r,
-    a: args.a,
-  });
-
-  return routedMessage(body);
-}
-
-export interface ExchangeEventArgs {
-  sender: string;
-  recipient?: string;
-  p?: string;
-  timestamp?: Date | string;
+export interface ExchangeArgs {
   route: string;
+  recipient?: string;
+  /** The exchange that this answers */
+  prior?: string;
+  data?: Record<string, unknown>;
   query?: Record<string, unknown>;
-  anchor?: Record<string, unknown>;
   embeds?: Record<string, KeriMessage>;
+  timestamp?: Date;
 }
 
-/** Version 2 has no field for embedded messages. It nests them in the attachments instead. */
-export interface ExchangeV2EventArgs extends Omit<ExchangeEventArgs, "embeds"> {
-  /** SAID of the `xip` that started the exchange */
-  exchange?: string;
+export interface ReplyArgs {
+  route: string;
+  data: Record<string, unknown>;
+  timestamp?: Date;
 }
 
-export function exchange(args: ExchangeEventArgs): RoutedMessage<ExchangeEventBody> {
-  const embeds = args.embeds ?? {};
+export interface QueryArgs {
+  route: string;
+  query: Record<string, unknown>;
+  timestamp?: Date;
+}
+
+export interface Sender {
+  readonly identifier: string;
+  readonly version: 1 | 2;
+}
+
+export function createQuery(sender: Sender, args: QueryArgs): RoutedMessage<QueryEventBody> {
+  verifyKeyOrder(args.query, "query");
+
+  return routedMessage(
+    encodeEvent<QueryEventBody>({
+      v: KERI_VERSION_STRINGS[sender.version],
+      t: "qry",
+      d: "",
+      ...(sender.version === 2 && { i: sender.identifier }),
+      dt: timestamp(args.timestamp),
+      r: args.route,
+      rr: "",
+      q: args.query,
+    }),
+  );
+}
+
+export function createReply(sender: Sender, args: ReplyArgs): RoutedMessage<ReplyEventBody> {
+  verifyKeyOrder(args.data, "data");
+
+  return routedMessage(
+    encodeEvent<ReplyEventBody>({
+      v: KERI_VERSION_STRINGS[sender.version],
+      t: "rpy",
+      d: "",
+      ...(sender.version === 2 && { i: sender.identifier }),
+      dt: timestamp(args.timestamp),
+      r: args.route,
+      a: args.data,
+    }),
+  );
+}
+
+export function createExchange(sender: Sender, args: ExchangeArgs): RoutedMessage<ExchangeEventBody> {
+  verifyKeyOrder(args.data, "data");
+  verifyKeyOrder(args.query, "query");
+
+  const recipient = args.recipient ?? "";
+  const fields = {
+    p: args.prior ?? "",
+    dt: timestamp(args.timestamp),
+    r: args.route,
+    q: args.query ?? {},
+    a: args.data ?? {},
+  };
+
+  if (sender.version === 2) {
+    // Version 2 has no field for embedded messages. It nests them in the attachments instead.
+    if (args.embeds) {
+      throw new Error("Embedded messages in version 2 are not supported yet");
+    }
+
+    const v = KERI_VERSION_STRINGS[2];
+    return routedMessage(
+      encodeEvent<ExchangeEventBody>({ v, t: "exn", d: "", i: sender.identifier, ri: recipient, x: "", ...fields }),
+    );
+  }
+
+  const v = KERI_VERSION_STRINGS[1];
+  const e = args.embeds ? embedded(args.embeds) : {};
+  return routedMessage(
+    encodeEvent<ExchangeEventBody>({ v, t: "exn", d: "", i: sender.identifier, rp: recipient, ...fields, e }),
+    args.embeds,
+  );
+}
+
+function embedded(embeds: Record<string, KeriMessage>) {
+  const bodies: Record<string, Record<string, unknown>> = Object.fromEntries(
+    Object.entries(embeds).map(([label, { body }]) => [label, { ...body }]),
+  );
   // KERIpy writes the labels first, and the SAID after them.
-  const block = { ...Object.fromEntries(Object.entries(embeds).map(([label, { body }]) => [label, body])), d: "" };
-
-  const body = encodeEvent<ExchangeEventBody>({
-    v: KERI_VERSION_STRINGS[1],
-    t: "exn",
-    d: "",
-    i: args.sender,
-    rp: args.recipient ?? "",
-    p: args.p ?? "",
-    dt: timestamp(args.timestamp),
-    r: args.route,
-    q: args.query ?? {},
-    a: args.anchor ?? {},
-    e: args.embeds ? saidify(block, ["d"]) : {},
-  });
-
-  return routedMessage(body, embeds);
-}
-
-export function exchangeV2(args: ExchangeV2EventArgs): RoutedMessage<ExchangeEventBody> {
-  const body = encodeEvent<ExchangeEventBody>({
-    v: KERI_VERSION_STRINGS[2],
-    t: "exn",
-    d: "",
-    i: args.sender,
-    ri: args.recipient ?? "",
-    x: args.exchange ?? "",
-    p: args.p ?? "",
-    dt: timestamp(args.timestamp),
-    r: args.route,
-    q: args.query ?? {},
-    a: args.anchor ?? {},
-  });
-
-  return routedMessage(body);
+  return saidify({ ...bodies, d: "" }, ["d"]);
 }

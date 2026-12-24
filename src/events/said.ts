@@ -1,11 +1,9 @@
 import { digests } from "../cesr/main.ts";
 import { type DigestCode, digestWith } from "../keys/main.ts";
 
-/** Placeholder occupying a SAID field while the digest over the event is computed. */
-export const DUMMY_SAID = "#".repeat(44);
-
+/** Occupies a SAID field while the digest over the event is computed. */
 export function placeholder(code: DigestCode): string {
-  return "#".repeat(digests.codes[code].size ?? DUMMY_SAID.length);
+  return "#".repeat(digests.codes[code].size ?? 44);
 }
 
 /**

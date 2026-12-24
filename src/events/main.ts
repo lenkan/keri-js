@@ -30,9 +30,7 @@ export type {
 } from "./body.ts";
 export {
   ACDC_VERSION_STRING,
-  DUMMY_SAID,
   encodeEvent,
-  formatDate,
   KERI_VERSION_STRINGS,
   type KeriVersion,
   randomNonce,

@@ -62,7 +62,6 @@ export { digest, ed25519Signer, encodePublicKey, generateKeyPair } from "./keys/
 export type {
   Credential,
   CredentialArgs,
-  ExchangeArgs,
   Issuance,
   KeyEventLog,
   KeyState,
@@ -71,9 +70,7 @@ export type {
   PendingMessage,
   PendingTransaction,
   Problem,
-  QueryArgs,
   Registry,
-  ReplyArgs,
   SignedMessage,
   Verification,
   VerifyInput,
@@ -88,3 +85,4 @@ export {
   verify,
   verifyMessage,
 } from "./logs/main.ts";
+export type { ExchangeArgs, QueryArgs, ReplyArgs } from "./routed-events/main.ts";

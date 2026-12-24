@@ -7,7 +7,7 @@ import { incept } from "./registry-event.ts";
 describe(basename(import.meta.url), () => {
   test("should create registry incept event", () => {
     const event = incept({
-      ii: "EGpWO66krJQ5KqdGbB35e_V_vF0BfHR8APf__IkZEkI3",
+      issuer: "EGpWO66krJQ5KqdGbB35e_V_vF0BfHR8APf__IkZEkI3",
     });
 
     assert.partialDeepStrictEqual(event.body, {
@@ -23,7 +23,7 @@ describe(basename(import.meta.url), () => {
 
   test("should set NB (no backer) configuration", () => {
     const event = incept({
-      ii: "EGpWO66krJQ5KqdGbB35e_V_vF0BfHR8APf__IkZEkI3",
+      issuer: "EGpWO66krJQ5KqdGbB35e_V_vF0BfHR8APf__IkZEkI3",
     });
 
     assert.deepEqual(event.body.c, ["NB"]);
@@ -31,7 +31,7 @@ describe(basename(import.meta.url), () => {
 
   test("should generate salt for registry event", () => {
     const event = incept({
-      ii: "EGpWO66krJQ5KqdGbB35e_V_vF0BfHR8APf__IkZEkI3",
+      issuer: "EGpWO66krJQ5KqdGbB35e_V_vF0BfHR8APf__IkZEkI3",
     });
 
     const salt = decodePrimitive(salts, event.body.n);

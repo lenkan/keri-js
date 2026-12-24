@@ -6,30 +6,24 @@ import {
   type CredentialRules,
   type CredentialSubject,
   credentialMessage,
-  DUMMY_SAID,
   encodeEvent,
-  formatDate,
   saidify,
+  timestamp,
   verifyEventSaid,
+  verifyKeyOrder,
 } from "../events/main.ts";
-
 import { digestCode, type VerifyResult } from "../keys/main.ts";
 
-export interface CredentialArgs {
-  /**
-   * Salty nonce
-   */
-  u?: string;
-  i: string;
-  ri: string;
-  s: string;
-  a: {
-    i?: string;
-    dt?: Date | string;
-    [key: string]: unknown;
-  };
-  r?: Record<string, unknown>;
-  e?: Record<string, unknown>;
+export interface CredentialMessageArgs {
+  issuer: string;
+  /** The identifier of the registry */
+  registry: string;
+  schema: string;
+  issuee?: string;
+  claims: Record<string, unknown>;
+  edges?: Record<string, unknown>;
+  rules?: Record<string, unknown>;
+  timestamp?: Date;
 }
 
 export interface CredentialSaidResult {
@@ -110,22 +104,34 @@ function verifySectionSaids(body: CredentialBody): VerifyResult | null {
   return disclosed ? { ok: true } : null;
 }
 
-export function createCredential(data: CredentialArgs): CredentialMessage {
-  // `dt` stays where the caller put it: the SAID is over the text, and key order is part of it.
-  const claims = Object.fromEntries(
-    Object.entries(data.a).map(([name, value]) => [name, value instanceof Date ? formatDate(value) : value]),
-  );
+export function createCredential(args: CredentialMessageArgs): CredentialMessage {
+  const metadata = Object.keys(args.claims).find((name) => ATTRIBUTE_METADATA.includes(name));
+  if (metadata) {
+    throw new Error(`"${metadata}" is not a claim, it is a field of the attribute section`);
+  }
+
+  verifyKeyOrder(args.claims, "claims");
+  verifyKeyOrder(args.edges, "edges");
+  verifyKeyOrder(args.rules, "rules");
+
+  const claims = Object.entries(args.claims).map(([name, value]) => [
+    name,
+    value instanceof Date ? timestamp(value) : value,
+  ]);
 
   const body = encodeEvent<CredentialBody>({
     v: ACDC_VERSION_STRING,
     d: "",
-    ...(data.u && { u: data.u }),
-    i: data.i,
-    ri: data.ri,
-    s: data.s,
-    a: section<CredentialSubject>(claims),
-    ...(data.e && { e: section<CredentialEdges>(data.e) }),
-    r: section<CredentialRules>(data.r ?? {}),
+    i: args.issuer,
+    ri: args.registry,
+    s: args.schema,
+    a: section<CredentialSubject>({
+      ...(args.issuee && { i: args.issuee }),
+      dt: timestamp(args.timestamp),
+      ...Object.fromEntries(claims),
+    }),
+    ...(args.edges && { e: section<CredentialEdges>(args.edges) }),
+    r: section<CredentialRules>(args.rules ?? {}),
   });
 
   return credentialMessage(body);
@@ -134,5 +140,5 @@ export function createCredential(data: CredentialArgs): CredentialMessage {
 /** A SAID given in `fields` is replaced, since it is computed over the placeholder */
 function section<T extends { d: string }>(fields: Record<string, unknown>): T {
   const { d: _, ...rest } = fields;
-  return saidify({ d: DUMMY_SAID, ...rest }, ["d"]) as T;
+  return saidify({ d: "", ...rest }, ["d"]) as T;
 }

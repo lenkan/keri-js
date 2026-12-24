@@ -10,23 +10,18 @@ import {
 } from "../events/main.ts";
 import type { VerifyResult } from "../keys/main.ts";
 
-export interface RegistryInceptEventArgs {
-  ii: string;
-  n?: string;
-}
-
-export function incept(args: RegistryInceptEventArgs): RegistryMessage<RegistryInceptEventBody> {
+export function incept(args: { issuer: string; nonce?: string }): RegistryMessage<RegistryInceptEventBody> {
   const body = encodeEvent<RegistryInceptEventBody>({
     v: KERI_VERSION_STRINGS[1],
     t: "vcp",
     d: "",
     i: "",
-    ii: args.ii,
+    ii: args.issuer,
     s: "0",
     c: ["NB"],
     bt: "0",
     b: [],
-    n: args.n ?? randomNonce(),
+    n: args.nonce ?? randomNonce(),
   });
 
   return registryMessage(body);

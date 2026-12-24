@@ -29,16 +29,16 @@ import {
   type Threshold,
   verifySignature,
 } from "../keys/main.ts";
-import { applyEvent, type KeyState } from "./key-state.ts";
 import {
   createExchange,
   createQuery,
   createReply,
   type ExchangeArgs,
-  type PendingMessage,
   type QueryArgs,
   type ReplyArgs,
-} from "./routed-message.ts";
+} from "../routed-events/main.ts";
+import { applyEvent, type KeyState } from "./key-state.ts";
+import { type PendingMessage, pendingMessage } from "./routed-message.ts";
 import { addIndexed, indexOf, unsigned, verifyIndexed } from "./signatures.ts";
 
 /** One event of a log, for showing its history */
@@ -300,15 +300,15 @@ class Log implements KeyEventLog {
   }
 
   exchange(args: ExchangeArgs): PendingMessage {
-    return createExchange(speakerOf(this), args);
+    return pendingMessage(speakerOf(this), createExchange(this.state, args));
   }
 
   reply(args: ReplyArgs): PendingMessage {
-    return createReply(speakerOf(this), args);
+    return pendingMessage(speakerOf(this), createReply(this.state, args));
   }
 
   query(args: QueryArgs): PendingMessage {
-    return createQuery(speakerOf(this), args);
+    return pendingMessage(speakerOf(this), createQuery(this.state, args));
   }
 
   receipt(receipt: ReceiptMessage): KeyEventLog {

@@ -8,63 +8,43 @@ import {
   timestamp,
 } from "../events/main.ts";
 
-export type { IssueEventBody, RevokeEventBody };
-
-export interface IssueEventArgs {
-  /**
-   * Credential SAID
-   */
-  i: string;
-
-  /**
-   * Registry SAID
-   */
-  ri: string;
-  dt?: Date | string;
+export interface IssueArgs {
+  /** The SAID of the credential */
+  credential: string;
+  /** The identifier of the registry */
+  registry: string;
+  timestamp?: Date;
 }
 
-export interface RevokeEventArgs {
-  /**
-   * Credential SAID
-   */
-  i: string;
-
-  /**
-   * Registry SAID
-   */
-  ri: string;
-
-  /**
-   * Issuance event SAID
-   */
-  p: string;
-  dt?: Date | string;
+export interface RevokeArgs extends IssueArgs {
+  /** The SAID of the issuance event */
+  issuance: string;
 }
 
-export function issue(args: IssueEventArgs): RegistryMessage<IssueEventBody> {
+export function issue(args: IssueArgs): RegistryMessage<IssueEventBody> {
   const body = encodeEvent<IssueEventBody>({
     v: KERI_VERSION_STRINGS[1],
     t: "iss",
     d: "",
-    i: args.i,
+    i: args.credential,
     s: "0",
-    ri: args.ri,
-    dt: timestamp(args.dt),
+    ri: args.registry,
+    dt: timestamp(args.timestamp),
   });
 
   return registryMessage(body);
 }
 
-export function revoke(args: RevokeEventArgs): RegistryMessage<RevokeEventBody> {
+export function revoke(args: RevokeArgs): RegistryMessage<RevokeEventBody> {
   const body = encodeEvent<RevokeEventBody>({
     v: KERI_VERSION_STRINGS[1],
     t: "rev",
     d: "",
-    i: args.i,
+    i: args.credential,
     s: "1",
-    ri: args.ri,
-    p: args.p,
-    dt: timestamp(args.dt),
+    ri: args.registry,
+    p: args.issuance,
+    dt: timestamp(args.timestamp),
   });
 
   return registryMessage(body);

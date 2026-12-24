@@ -1,11 +1,9 @@
 import { decodeUtf8, encodePrimitive, salts, VersionString } from "../cesr/main.ts";
 import { type DigestCode, digestCode, type VerifyResult } from "../keys/main.ts";
 import { serialize } from "./message.ts";
-import { DUMMY_SAID, placeholder, saidify } from "./said.ts";
+import { placeholder, saidify } from "./said.ts";
 import type { MessageDefinition } from "./versions/field.ts";
 import { checkFields, definitionOf, saidLabels } from "./versions/resolve.ts";
-
-export { DUMMY_SAID };
 
 export type KeriVersion = 1 | 2;
 
@@ -17,17 +15,9 @@ export const KERI_VERSION_STRINGS: Readonly<Record<KeriVersion, string>> = {
 
 export const ACDC_VERSION_STRING: string = VersionString.ACDC_LEGACY;
 
-export function formatDate(date: Date): string {
+/** KERI writes microseconds, and a `Date` holds milliseconds. */
+export function timestamp(date: Date = new Date()): string {
   return date.toISOString().replace("Z", "000+00:00");
-}
-
-/**
- * A `Date` holds milliseconds, KERI writes microseconds, and the SAID is computed over the text.
- * So a timestamp that came off the wire travels as the string it arrived as: round-tripping it
- * through `Date` would round `…019676` to `…019000` and change the event's digest.
- */
-export function timestamp(dt: Date | string | undefined): string {
-  return typeof dt === "string" ? dt : formatDate(dt ?? new Date());
 }
 
 export function randomNonce(): string {
