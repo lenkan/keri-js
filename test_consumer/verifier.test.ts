@@ -83,7 +83,7 @@ class Verifier {
 /** The issuer, a registry and a credential issued to the holder */
 function issued(holder: KeyEventLog) {
   let issuer = createLog(issuerKey);
-  const creating = createRegistry({ issuer: issuer.identifier });
+  const creating = createRegistry({ issuer });
   issuer = sign(issuer.interact({ anchors: [creating.seal] }), issuerKey);
   const registry = creating.addAnchor(issuer).commit();
 

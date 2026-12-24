@@ -30,7 +30,7 @@ test("issues, grants, stores, loads and revokes a credential", async () => {
   let issuer = sign(incept({ keys: [key.publicKey], next: [next.publicKeyDigest] }), key);
 
   // A registry is a log of its own. The issuer only anchors its seal.
-  const creating = createRegistry({ issuer: issuer.identifier });
+  const creating = createRegistry({ issuer });
   issuer = sign(issuer.interact({ anchors: [creating.seal] }), key);
   const registry = creating.addAnchor(issuer).commit();
 

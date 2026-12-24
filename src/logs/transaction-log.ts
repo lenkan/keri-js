@@ -71,12 +71,20 @@ const registries = new WeakSet<Registry>();
 /** The labels of the attribute section that are not claims */
 const RESERVED = ["d", "i", "dt", "u"];
 
-/** The nonce makes the identifier of the registry. Random when left out. */
-export function createRegistry(args: { issuer: string; nonce?: string }): PendingTransaction<Registry> {
-  const event = Registries.incept({ ii: args.issuer, n: args.nonce });
+/**
+ * Throws on an issuer in version 2, whose registries, credentials and grants are not supported yet. The nonce
+ * makes the identifier of the registry. Random when left out.
+ */
+export function createRegistry(args: { issuer: KeyEventLog; nonce?: string }): PendingTransaction<Registry> {
+  const { identifier: issuer, state } = args.issuer;
+  if (state.version !== 1) {
+    throw new Error(`${issuer} is in version ${state.version}, and registries are only supported in version 1`);
+  }
 
-  return new Pending(args.issuer, event, [], (anchored) => {
-    const registry: Registry = { identifier: bodyOf(event).i, issuer: args.issuer, messages: [anchored] };
+  const event = Registries.incept({ ii: issuer, n: args.nonce });
+
+  return new Pending(issuer, event, [], (anchored) => {
+    const registry: Registry = { identifier: bodyOf(event).i, issuer, messages: [anchored] };
     registries.add(registry);
     return registry;
   });

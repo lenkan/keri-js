@@ -189,7 +189,7 @@ because the issuer anchors their seal in its key event log, which is.
 import { createCredential, createRegistry, encode, issue } from "keri";
 import { grant } from "keri/ipex";
 
-const creating = createRegistry({ issuer: issuer.identifier });
+const creating = createRegistry({ issuer });
 issuer = sign(issuer.interact({ anchors: [creating.seal] }), key);
 const registry = creating.addAnchor(issuer).commit();
 
@@ -293,8 +293,8 @@ A `Frame` is a message body, a group or a genus code. `parse` reads a stream of 
 
 `incept` makes a log in KERI v1, or in v2 with `version: 2`. The events, replies, exchanges and queries
 of a log follow its version, and a receipt follows the event it receipts. A log that KERIpy moved from
-v1 to v2 with a rotation is read and continued in v2. Registries, issuances and credentials are made in
-v1, also when the issuer's log is in v2. Messages of v2 are read, verified and written back with the
+v1 to v2 with a rotation is read and continued in v2. Registries, issuances and credentials are only
+in v1, so `createRegistry` throws on an issuer in v2. Those that others have made with one are verified. Messages of v2 are read, verified and written back with the
 groups of their own version, as long as their body is JSON. SAIDs are computed with the version string
 the body declares.
 

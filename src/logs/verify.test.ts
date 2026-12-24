@@ -59,7 +59,7 @@ function forged(message: KeyEventMessage): KeyEventMessage {
 
 function issued() {
   let issuer = createLog();
-  const creating = createRegistry({ issuer: issuer.identifier });
+  const creating = createRegistry({ issuer });
   issuer = anchor(issuer, creating.seal);
   const registry = creating.addAnchor(issuer).commit();
 

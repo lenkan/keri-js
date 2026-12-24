@@ -179,7 +179,7 @@ function rebuild(log: Log): Rebuilt[] {
         case "vcp": {
           const issuer = logs.get(sad.ii as string);
           assert.ok(issuer, `${entry.name} is anchored in ${String(sad.ii)}, which has no KEL yet`);
-          const registry = createRegistry({ issuer: issuer.identifier, nonce: sad.n as string })
+          const registry = createRegistry({ issuer, nonce: sad.n as string })
             .addAnchor(issuer)
             .commit();
           registries.set(registry.identifier, registry);

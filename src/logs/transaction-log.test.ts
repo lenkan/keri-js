@@ -3,6 +3,7 @@ import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { encode } from "../events/main.ts";
 import { generateKeyPair } from "../keys/main.ts";
+import * as Registries from "../registries/main.ts";
 import {
   createCredential,
   createRegistry,
@@ -34,7 +35,7 @@ function anchor(issuer: KeyEventLog, seal: Seal): KeyEventLog {
 describe(basename(import.meta.url), () => {
   describe("createRegistry", () => {
     test("should be committed when the issuer has anchored it", () => {
-      const creating = createRegistry({ issuer: createIssuer().identifier });
+      const creating = createRegistry({ issuer: createIssuer() });
       const issuer = anchor(createIssuer(), creating.seal);
 
       const registry = creating.addAnchor(issuer).commit();
@@ -44,28 +45,33 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should throw on a commit before it is anchored", () => {
-      const creating = createRegistry({ issuer: createIssuer().identifier });
+      const creating = createRegistry({ issuer: createIssuer() });
 
       assert.throws(() => creating.commit(), /needs an anchor from/);
     });
 
     test("should throw on a log that has not anchored it", () => {
-      const creating = createRegistry({ issuer: createIssuer().identifier });
+      const creating = createRegistry({ issuer: createIssuer() });
 
       assert.throws(() => creating.addAnchor(createIssuer()), /has not anchored/);
     });
 
     test("should throw on the log of someone else than the issuer", () => {
-      const creating = createRegistry({ issuer: HOLDER });
+      const other = sign(incept({ keys: [key.publicKey], next: [generateKeyPair().publicKeyDigest] }));
+      const creating = createRegistry({ issuer: other });
 
       assert.throws(() => creating.addAnchor(anchor(createIssuer(), creating.seal)), /The issuer is/);
+    });
+
+    test("should throw on an issuer in version 2", () => {
+      assert.throws(() => createRegistry({ issuer: createIssuer(2) }), /version 2/);
     });
   });
 
   describe("createCredential", () => {
     test("should throw on a claim that is a whole number, which JS would move first", () => {
       const issuer = createIssuer();
-      const creating = createRegistry({ issuer: issuer.identifier });
+      const creating = createRegistry({ issuer });
       const registry = creating.addAnchor(anchor(issuer, creating.seal)).commit();
       const create = () => createCredential({ registry, schema: SCHEMA, claims: { revenue: { "2024": 1 } } });
 
@@ -74,7 +80,7 @@ describe(basename(import.meta.url), () => {
 
     test("should throw on a whole number as a key in a list of rules", () => {
       const issuer = createIssuer();
-      const creating = createRegistry({ issuer: issuer.identifier });
+      const creating = createRegistry({ issuer });
       const registry = creating.addAnchor(anchor(issuer, creating.seal)).commit();
       const create = () => createCredential({ registry, schema: SCHEMA, claims: {}, rules: { terms: [{ "1": "" }] } });
 
@@ -83,7 +89,7 @@ describe(basename(import.meta.url), () => {
 
     test("should throw on an edge that is named a whole number", () => {
       const issuer = createIssuer();
-      const creating = createRegistry({ issuer: issuer.identifier });
+      const creating = createRegistry({ issuer });
       const registry = creating.addAnchor(anchor(issuer, creating.seal)).commit();
       const create = () => createCredential({ registry, schema: SCHEMA, claims: {}, edges: { "0": {} } });
 
@@ -92,7 +98,7 @@ describe(basename(import.meta.url), () => {
 
     test("should read back the claims, without the fields of the attribute section", () => {
       const issuer = createIssuer();
-      const creating = createRegistry({ issuer: issuer.identifier });
+      const creating = createRegistry({ issuer });
       const registry = creating.addAnchor(anchor(issuer, creating.seal)).commit();
 
       const credential = createCredential({ registry, schema: SCHEMA, issuee: HOLDER, claims: { LEI: "1" } });
@@ -105,7 +111,7 @@ describe(basename(import.meta.url), () => {
 
     test("should make the same rules and edges whatever SAID they are given with", () => {
       const issuer = createIssuer();
-      const creating = createRegistry({ issuer: issuer.identifier });
+      const creating = createRegistry({ issuer });
       const registry = creating.addAnchor(anchor(issuer, creating.seal)).commit();
       const timestamp = new Date("2026-01-01T00:00:00.000Z");
       const rules = { usageDisclaimer: { l: "None" } };
@@ -126,7 +132,7 @@ describe(basename(import.meta.url), () => {
 
     test("should throw on a claim with the name of a field of the attribute section", () => {
       const issuer = createIssuer();
-      const creating = createRegistry({ issuer: issuer.identifier });
+      const creating = createRegistry({ issuer });
       const registry = creating.addAnchor(anchor(issuer, creating.seal)).commit();
 
       assert.throws(
@@ -139,7 +145,7 @@ describe(basename(import.meta.url), () => {
   describe("issue", () => {
     test("should issue and revoke, in messages that verify", async () => {
       let issuer = createIssuer();
-      const creating = createRegistry({ issuer: issuer.identifier });
+      const creating = createRegistry({ issuer });
       issuer = anchor(issuer, creating.seal);
       const registry = creating.addAnchor(issuer).commit();
 
@@ -165,11 +171,12 @@ describe(basename(import.meta.url), () => {
       assert.equal(report.issuances.get(credential.said)?.status, "revoked");
     });
 
-    test("should be anchored by an issuer in version 2", async () => {
-      let issuer = createIssuer(2);
-      const creating = createRegistry({ issuer: issuer.identifier });
-      issuer = anchor(issuer, creating.seal);
-      const registry = creating.addAnchor(issuer).commit();
+    test("should be anchored by an issuer in version 2, in a registry that was received", async () => {
+      const inception = Registries.incept({ ii: createIssuer(2).identifier });
+      const { i, d } = inception.body;
+      let issuer = anchor(createIssuer(2), { identifier: i, sequence: 0, digest: d });
+      const registry = (await verify([encode([issuer, inception])])).registries.get(i);
+      assert.ok(registry);
 
       const credential = createCredential({ registry, schema: SCHEMA, claims: { LEI: "1" } });
       const issuing = issue(credential);
@@ -183,7 +190,7 @@ describe(basename(import.meta.url), () => {
 
     test("should throw on a revocation of a credential that is revoked", () => {
       let issuer = createIssuer();
-      const creating = createRegistry({ issuer: issuer.identifier });
+      const creating = createRegistry({ issuer });
       issuer = anchor(issuer, creating.seal);
       const registry = creating.addAnchor(issuer).commit();
       const issuing = issue(createCredential({ registry, schema: SCHEMA, claims: {} }));
@@ -198,7 +205,7 @@ describe(basename(import.meta.url), () => {
 
     test("should throw on a credential without its message", () => {
       const issuer = createIssuer();
-      const creating = createRegistry({ issuer: issuer.identifier });
+      const creating = createRegistry({ issuer });
       const registry = creating.addAnchor(anchor(issuer, creating.seal)).commit();
       const credential = { ...createCredential({ registry, schema: SCHEMA, claims: {} }), messages: [] };
 
