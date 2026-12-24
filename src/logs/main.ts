@@ -8,6 +8,7 @@ export type {
   InceptArgs,
   KeyEventLog,
   KeyState,
+  LogEvent,
   PendingEvent,
   RotateArgs,
   Seal,

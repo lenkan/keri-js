@@ -346,6 +346,47 @@ describe(basename(import.meta.url), () => {
     });
   });
 
+  describe("events", () => {
+    test("should tell what happened in a log", () => {
+      const inception = signedInception();
+      const anchors: Seal[] = [{ kind: "digest", digest: first.publicKeyDigest }];
+      const interaction = inception.commit().interact({ anchors }).sign(first);
+      const rotation = interaction
+        .commit()
+        .rotate({ keys: [second.publicKey], next: [] })
+        .sign(second);
+
+      const { events } = rotation.commit();
+
+      assert.deepEqual(
+        events.map(({ type, sequence, digest }) => ({ type, sequence, digest })),
+        [
+          { type: "inception", sequence: 0, digest: inception.seal.digest },
+          { type: "interaction", sequence: 1, digest: interaction.seal.digest },
+          { type: "rotation", sequence: 2, digest: rotation.seal.digest },
+        ],
+      );
+      assert.deepEqual(events[1].anchors, anchors);
+      assert.deepEqual(events[1].state.keys, [first.publicKey]);
+      assert.deepEqual(events[2].state.keys, [second.publicKey]);
+      assert.deepEqual(events[2].signatures, [second.publicKey]);
+    });
+
+    test("should tell what each event is missing, and not only the first", () => {
+      const inception = witnessedInception();
+      const unreceipted = inception.receipt(createReceipt(inception, w2));
+      const receipted = unreceipted.receipt(createReceipt(inception, w1)).commit();
+      const interaction = receipted.interact({ anchors: [] });
+
+      const { events } = propose(interaction.message, unreceipted);
+
+      assert.deepEqual(events[0].receipts, [w2.publicKey]);
+      assert.deepEqual(events[0].missing, { signatures: [], receipts: [w1.publicKey], anchor: null });
+      assert.deepEqual(events[1].signatures, []);
+      assert.deepEqual(events[1].missing.signatures, [first.publicKey]);
+    });
+  });
+
   describe("propose", () => {
     test("should keep the signatures that the message has", () => {
       const inception = signedInception();
@@ -443,6 +484,14 @@ describe(basename(import.meta.url), () => {
       const interaction = alice.interact({ anchors: [] });
 
       assert.throws(() => propose(interaction.message), /needs the log that it follows/);
+    });
+
+    test("should throw on a rotation without its log, also when it adds a witness", () => {
+      const rotation = signedInception()
+        .commit()
+        .rotate({ keys: [second.publicKey], next: [], witnesses: [w1.publicKey, w2.publicKey] });
+
+      assert.throws(() => propose(rotation.message), /needs the log that it follows/);
     });
 
     test("should accept an event that the log has already, with the signatures of both", () => {

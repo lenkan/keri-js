@@ -114,6 +114,22 @@ export interface KeyState {
   doNotDelegate: boolean;
 }
 
+/** One event of a log, for showing its history */
+export interface LogEvent {
+  readonly type: "inception" | "rotation" | "interaction";
+  readonly sequence: number;
+  readonly digest: string;
+  /** The key state after it */
+  readonly state: KeyState;
+  readonly anchors: readonly Seal[];
+  /** The keys that have signed it */
+  readonly signatures: readonly string[];
+  /** The witnesses that have receipted it */
+  readonly receipts: readonly string[];
+  /** What this event lacks, whatever the ones before it lack */
+  readonly missing: Omit<PendingEvent["missing"], "event">;
+}
+
 /** Every event in it has the signatures, receipts and delegator's anchor that it needs. */
 export interface KeyEventLog {
   readonly identifier: string;
@@ -121,6 +137,7 @@ export interface KeyEventLog {
   /** The log that its events are anchored in, when it is delegated */
   readonly delegator: KeyEventLog | null;
   readonly messages: readonly KeyEventMessage[];
+  readonly events: readonly LogEvent[];
 
   rotate(args: RotateArgs): PendingEvent;
   interact(args: { anchors: Seal[] }): PendingEvent;
@@ -144,6 +161,8 @@ export interface PendingEvent {
   readonly message: KeyEventMessage;
   /** The log, up to and including this event */
   readonly messages: readonly KeyEventMessage[];
+  /** The same, with this event last */
+  readonly events: readonly LogEvent[];
   /** The key state as it will be when this is committed */
   readonly state: KeyState;
   /** What this event anchors. `anchor` is the other direction: the delegator anchors this event. */
@@ -356,6 +375,10 @@ class Log implements KeyEventLog {
     return entriesOf(this).map((entry) => entry.message);
   }
 
+  get events(): readonly LogEvent[] {
+    return entriesOf(this).map(logEvent);
+  }
+
   rotate(args: RotateArgs): PendingEvent {
     const entries = entriesOf(this);
     const { state } = lastOf(entries);
@@ -438,6 +461,10 @@ class Pending implements PendingEvent {
     return entriesOf(this).map((entry) => entry.message);
   }
 
+  get events(): readonly LogEvent[] {
+    return entriesOf(this).map(logEvent);
+  }
+
   get state(): KeyState {
     return this.#entry.state;
   }
@@ -504,6 +531,27 @@ class Pending implements PendingEvent {
   }
 }
 
+function logEvent(entry: Entry): LogEvent {
+  const { body, message, state } = entry;
+  const type = body.t === "ixn" ? "interaction" : body.t === "rot" || body.t === "drt" ? "rotation" : "inception";
+
+  return {
+    type,
+    sequence: state.sequence,
+    digest: state.digest,
+    state,
+    anchors: body.a.map(sealOf),
+    signatures: membersOf(state.keys, message.signatures),
+    receipts: membersOf(state.witnesses, message.witnessSignatures),
+    missing: missingOf(entry),
+  };
+}
+
+function membersOf(members: readonly string[], signatures: readonly string[]): string[] {
+  const indices = signatures.map(indexOf);
+  return members.filter((_, index) => indices.includes(index));
+}
+
 function withSignature(entries: Entries, by: Signer | Signature): Entries {
   const entry = lastOf(entries);
   const { keys } = entry.state;
@@ -533,19 +581,19 @@ function follow(entries: Entries, message: KeyEventMessage): Entries {
   const prior = entries.at(-1);
   let state: KeyState;
 
-  if (body.t !== "ixn") {
-    verifyEstablishment(body, prior?.state.witnesses ?? []);
-  }
-
   if (body.t === "icp" || body.t === "dip") {
     if (prior) {
       throw new Error(`${prior.state.identifier} is incepted already`);
     }
+    verifyEstablishment(body, []);
     verifyInception(body);
     state = inceptionState(body);
   } else {
     if (!prior) {
       throw new Error(`A ${body.t} needs the log that it follows`);
+    }
+    if (body.t !== "ixn") {
+      verifyEstablishment(body, prior.state.witnesses);
     }
     verifyContinuation(body, prior);
     state = continuationState(body, prior.state);

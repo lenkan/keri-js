@@ -67,6 +67,7 @@ export type {
   Issuance,
   KeyEventLog,
   KeyState,
+  LogEvent,
   PendingEvent,
   PendingMessage,
   PendingTransaction,
