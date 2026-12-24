@@ -130,7 +130,7 @@ export interface KeyEventLog {
   query(args: QueryArgs): PendingMessage;
 
   /** Receipts that arrive after the commit. A receipt names its event. */
-  addReceipt(...receipts: ReceiptMessage[]): KeyEventLog;
+  addReceipt(receipt: ReceiptMessage): KeyEventLog;
   /** Signatures that arrive after the commit, on a copy of an event that is in the log */
   merge(event: KeyEventMessage): KeyEventLog;
 }
@@ -163,9 +163,9 @@ export interface PendingEvent {
   };
 
   // Each of them throws when what is added is not valid, or does not belong here.
-  /** With signers, or with signatures of `raw` made somewhere else */
-  sign(...by: (Signer | Signature)[]): PendingEvent;
-  addReceipt(...receipts: ReceiptMessage[]): PendingEvent;
+  /** With a signer, or with a signature of `raw` made somewhere else */
+  sign(by: Signer | Signature): PendingEvent;
+  addReceipt(receipt: ReceiptMessage): PendingEvent;
   /** The log of the delegator, where the anchor is looked up */
   addAnchor(delegator: KeyEventLog): PendingEvent;
   /** A copy of this event, with signatures and receipts that someone else has collected */
@@ -398,8 +398,8 @@ class Log implements KeyEventLog {
     return createQuery(speakerOf(this), args);
   }
 
-  addReceipt(...receipts: ReceiptMessage[]): KeyEventLog {
-    return new Log(receipts.reduce(withReceipt, entriesOf(this)));
+  addReceipt(receipt: ReceiptMessage): KeyEventLog {
+    return new Log(withReceipt(entriesOf(this), receipt));
   }
 
   merge(event: KeyEventMessage): KeyEventLog {
@@ -455,12 +455,12 @@ class Pending implements PendingEvent {
     return { event: entry.body.d, ...missingOf(entry) };
   }
 
-  sign(...by: (Signer | Signature)[]): PendingEvent {
-    return new Pending(by.reduce(withSignature, entriesOf(this)));
+  sign(by: Signer | Signature): PendingEvent {
+    return new Pending(withSignature(entriesOf(this), by));
   }
 
-  addReceipt(...receipts: ReceiptMessage[]): PendingEvent {
-    return new Pending(receipts.reduce(withReceipt, entriesOf(this)));
+  addReceipt(receipt: ReceiptMessage): PendingEvent {
+    return new Pending(withReceipt(entriesOf(this), receipt));
   }
 
   addAnchor(delegator: KeyEventLog): PendingEvent {

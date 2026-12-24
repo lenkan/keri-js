@@ -47,7 +47,7 @@ function witnessed(): PendingEvent {
 }
 
 function receipted(event: PendingEvent): PendingEvent {
-  return event.addReceipt(createReceipt(event, w1), createReceipt(event, w2));
+  return event.addReceipt(createReceipt(event, w1)).addReceipt(createReceipt(event, w2));
 }
 
 function forged(message: KeyEventMessage): KeyEventMessage {

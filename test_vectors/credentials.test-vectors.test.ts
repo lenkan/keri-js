@@ -149,7 +149,10 @@ function rebuild(log: Log): Rebuilt[] {
   return log.events.map((entry) => {
     const sad = entry.sad;
     const sign = (event: PendingEvent) => {
-      const signed = event.sign(...signers(entry, event.state.keys, available));
+      const signed = signers(entry, event.state.keys, available).reduce(
+        (pending, signer) => pending.sign(signer),
+        event,
+      );
       const committed = signed.commit();
       logs.set(committed.identifier, committed);
       return signed.message;

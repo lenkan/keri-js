@@ -118,7 +118,11 @@ describe("programs", () => {
       assert.ok(loaded);
       assert.deepEqual(loaded.missing.receipts, [w2.publicKey, w3.publicKey, w4.publicKey]);
 
-      alice = loaded.addReceipt(...[w2, w3, w4].map((witness) => createReceipt(loaded, witness))).commit();
+      alice = loaded
+        .addReceipt(createReceipt(loaded, w2))
+        .addReceipt(createReceipt(loaded, w3))
+        .addReceipt(createReceipt(loaded, w4))
+        .commit();
       assert.deepEqual(alice.state.witnesses, [w2.publicKey, w3.publicKey, w4.publicKey]);
     });
 
@@ -151,7 +155,11 @@ describe("programs", () => {
       const { pending } = await verify([encode([rotation])]);
       const loaded = pending.get(rotation.identifier);
       assert.ok(loaded);
-      alice = loaded.addReceipt(...[w2, w3, w4].map((witness) => createReceipt(loaded, witness))).commit();
+      alice = loaded
+        .addReceipt(createReceipt(loaded, w2))
+        .addReceipt(createReceipt(loaded, w3))
+        .addReceipt(createReceipt(loaded, w4))
+        .commit();
       assert.equal(alice.state.version, 2);
       assert.deepEqual(alice.state.witnesses, [w2.publicKey, w3.publicKey, w4.publicKey]);
     });

@@ -39,7 +39,7 @@ describe(basename(import.meta.url), () => {
   describe("state", () => {
     test("should not let the keys of a log be reordered", () => {
       const inception = incept({ keys: [first.publicKey, second.publicKey], next: [third.publicKeyDigest] });
-      const log = inception.sign(first, second).commit();
+      const log = inception.sign(first).sign(second).commit();
 
       assert.throws(() => (log.state.keys as string[]).reverse(), TypeError);
     });
@@ -210,9 +210,10 @@ describe(basename(import.meta.url), () => {
   });
 
   describe("sign", () => {
-    test("should sign with several signers at once", () => {
+    test("should sign with one signer after another", () => {
       const alice = incept({ keys: [first.publicKey, second.publicKey], next: [] })
-        .sign(first, second)
+        .sign(first)
+        .sign(second)
         .commit();
 
       assert.equal(alice.messages[0].signatures.length, 2);
@@ -330,11 +331,13 @@ describe(basename(import.meta.url), () => {
 
     test("should throw while an event before this one is missing something", () => {
       const inception = witnessedInception();
-      const receipts = [w1, w2].map((witness) => createReceipt(inception, witness));
-      const alice = inception.addReceipt(...receipts).commit();
+      const alice = inception
+        .addReceipt(createReceipt(inception, w1))
+        .addReceipt(createReceipt(inception, w2))
+        .commit();
       const interaction = alice.interact({ anchors: [] });
       const signed = interaction.sign(first);
-      const witnessed = signed.addReceipt(...[w1, w2].map((witness) => createReceipt(signed, witness)));
+      const witnessed = signed.addReceipt(createReceipt(signed, w1)).addReceipt(createReceipt(signed, w2));
 
       const unreceipted = propose({ ...inception.message, witnessSignatures: [] });
       const loaded = propose(witnessed.message, unreceipted);
@@ -421,7 +424,10 @@ describe(basename(import.meta.url), () => {
 
     test("should throw on a rotation that adds a witness it has already", () => {
       const inception = witnessedInception();
-      const alice = inception.addReceipt(createReceipt(inception, w1), createReceipt(inception, w2)).commit();
+      const alice = inception
+        .addReceipt(createReceipt(inception, w1))
+        .addReceipt(createReceipt(inception, w2))
+        .commit();
       const prior = {
         identifier: alice.identifier,
         sequence: 0,
@@ -448,7 +454,7 @@ describe(basename(import.meta.url), () => {
     test("should accept an event that the log has already, with the signatures of both", () => {
       const keys = [first, second, third];
       const inception = incept({ keys: keys.map((key) => key.publicKey), threshold: 2, next: [] });
-      const group = inception.sign(first, second).commit();
+      const group = inception.sign(first).sign(second).commit();
       const copy = inception.sign(third);
 
       assert.equal(propose(copy.message, group).message.signatures.length, 3);
@@ -482,7 +488,10 @@ describe(basename(import.meta.url), () => {
 
     test("should take receipts from the witnesses that it makes, and not from the ones it removes", () => {
       const inception = witnessedInception();
-      const alice = inception.addReceipt(createReceipt(inception, w1), createReceipt(inception, w2)).commit();
+      const alice = inception
+        .addReceipt(createReceipt(inception, w1))
+        .addReceipt(createReceipt(inception, w2))
+        .commit();
       const rotation = alice.rotate({
         keys: [second.publicKey],
         next: [third.publicKeyDigest],
@@ -545,7 +554,7 @@ describe(basename(import.meta.url), () => {
       const alice = inception.sign(first).commit();
       const rotation = alice.rotate({ keys: [b.publicKey, a.publicKey], next: [] });
 
-      const rotated = rotation.sign(b, a).commit();
+      const rotated = rotation.sign(b).sign(a).commit();
       const [byB, byA] = rotated.messages[1].signatures.map((signature) =>
         decodePrimitive(indexedSignatures, signature),
       );

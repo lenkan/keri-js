@@ -301,7 +301,9 @@ function rebuild(log: Log): Rebuilt[] {
       let unwritable: string | undefined;
       try {
         pending = build(entry, current);
-        pending = pending.sign(...signers(entry, pending.state.keys, available));
+        for (const signer of signers(entry, pending.state.keys, available)) {
+          pending = pending.sign(signer);
+        }
         for (const witness of receiptors(entry, pending.state.witnesses, available)) {
           pending = pending.addReceipt(createReceipt(pending, witness));
         }

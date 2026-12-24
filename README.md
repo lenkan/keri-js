@@ -80,7 +80,7 @@ log = event.merge(reply).commit();
 const event = incept({ keys, next, witnesses: [w1, w2, w3], witnessThreshold: 2 }).sign(key);
 // Store `event` before you send it, so that you never sign another one in its place
 
-let log = event.addReceipt(receipt1, receipt2).commit();
+let log = event.addReceipt(receipt1).addReceipt(receipt2).commit();
 log = log.addReceipt(receipt3); // one that arrives later
 ```
 

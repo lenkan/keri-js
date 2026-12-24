@@ -60,10 +60,10 @@ export interface PendingMessage {
   /** Keys that can still sign. Empty when the threshold is met. */
   readonly missing: { signatures: string[] };
   /**
-   * With signers, or with signatures of `raw` made somewhere else. Throws when one is not valid, or not by one of
+   * With a signer, or with a signature of `raw` made somewhere else. Throws when it is not valid, or not by one of
    * the keys.
    */
-  sign(...by: (Signer | Signature)[]): PendingMessage;
+  sign(by: Signer | Signature): PendingMessage;
   /** A copy of this message, with signatures that someone else has collected */
   merge(message: RoutedMessage): PendingMessage;
   /** Throws if a signature is missing. */
@@ -194,11 +194,7 @@ class Pending implements PendingMessage {
     return { signatures: unsigned(keys, threshold, this.#endorsement().signatures.map(indexOf)) };
   }
 
-  sign(...by: (Signer | Signature)[]): PendingMessage {
-    return by.reduce<Pending>((pending, one) => pending.#signedBy(one), this);
-  }
-
-  #signedBy(by: Signer | Signature): Pending {
+  sign(by: Signer | Signature): PendingMessage {
     const { identifier, keys } = this.#speaker;
     const signed = signatureOf(this.raw, by);
 

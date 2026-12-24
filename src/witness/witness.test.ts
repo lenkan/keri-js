@@ -426,9 +426,12 @@ describe(basename(import.meta.url), () => {
       const removed = generateKeyPair({ nonTransferable: true });
       const late = generateKeyPair({ nonTransferable: true });
       const { message: icp, pending, next } = makeController([removed.publicKey, witness.identifier, late.publicKey]);
-      const receipts = [await witness.receipt(icp), receiptFrom(pending, late), receiptFrom(pending, removed)];
+      const lateReceipt = receiptFrom(pending, late);
+      const removedReceipt = receiptFrom(pending, removed);
       const rotation = pending
-        .addReceipt(...receipts)
+        .addReceipt(await witness.receipt(icp))
+        .addReceipt(lateReceipt)
+        .addReceipt(removedReceipt)
         .commit()
         .rotate({
           keys: [next.publicKey],
@@ -437,8 +440,8 @@ describe(basename(import.meta.url), () => {
         });
       await witness.receipt(rotation.sign(next).message);
 
-      await witness.handleMessage(receipts[1]);
-      await witness.handleMessage(receipts[2]);
+      await witness.handleMessage(lateReceipt);
+      await witness.handleMessage(removedReceipt);
 
       const [stored] = await Array.fromAsync(witness.getKeyEvents(icp.body.i));
       assert.deepStrictEqual(stored.witnessSignatures, [

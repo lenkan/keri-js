@@ -94,8 +94,8 @@ All of it is done, with these decisions:
 - A problem is `{ kind, subject, detail }`.
 - `Threshold` can hold groups of weights, and they throw until they are implemented.
 - Claims can be any JSON. Sequence numbers stay `number`.
-- `sign(...)` replaces `addSignature`, and takes signers or signatures, so that a chain needs no variable. `commit` is
-  not async. An async signer is awaited in the argument, and `signAsync` can be added later.
+- `sign(by)` replaces `addSignature`, and takes a signer or a signature, so that a chain needs no variable. It takes one,
+  as `addReceipt` does, and is called again for the next. `commit` is not async. An async signer is awaited in the argument, and `signAsync` can be added later.
 
 Each of these is a breaking change. I recommend the first five.
 
