@@ -4,7 +4,7 @@
 
 **Upstream:** https://github.com/trustoverip/kswg-keri-specification ([spec body](https://github.com/trustoverip/kswg-keri-specification/blob/main/spec/spec-body.md))
 
-The public API makes **KERI v1** messages, and reads and verifies v1 and v2 messages with a JSON body. v2 messages can be made through the `internal.ts` files. Witness-agreement specifics live in [`../kawa.md`](../kawa.md).
+The public API makes, reads and verifies **KERI v1** and v2 messages with a JSON body. `incept` with `version: 2` makes a v2 log, and what follows in a log is of its version. Witness-agreement specifics live in [`../kawa.md`](../kawa.md).
 
 ## 1. Where things live
 
@@ -92,6 +92,10 @@ Compact field labels:
 
 A log can go from v1 to v2, since KERIpy 2 continues older logs in v2. The `c` of a v2 rotation is written empty and not applied to the key state, as in KERIpy.
 
+Registries, issuances and credentials are only made in v1, so `createRegistry` throws on an issuer in v2. Those that others have made with one are verified. ACDC v2 is `unknown`.
+
+Two defaults to know when comparing with KERIpy: `incept` and `rotate` require every key to sign, where KERIpy requires a majority, and `witnessThreshold` is the fault-tolerant one of KAWA, so three witnesses require all three.
+
 ### Inception (`icp`)
 
 Field order: `[v, t, d, i, s, kt, k, nt, n, bt, b, c, a]` (`s = "0"`).
@@ -157,6 +161,17 @@ They are in no log, so a signature has to say whose keys it is made with. That i
 ### Attachments
 
 `parse` gives each message the attachments its kind has a use for, and leaves out the rest.
+
+| `kind` | Body | Attachments |
+| --- | --- | --- |
+| `key-event` | `icp`, `rot`, `ixn`, `dip`, `drt` | `signatures`, `witnessSignatures`, `sourceSeals`, maybe `firstSeen` |
+| `receipt` | `rct` | `witnessSignatures`, `couples` |
+| `query` | `qry` | `endorsements`, `couples` |
+| `reply` | `rpy` | `endorsements`, `couples` |
+| `exchange` | `exn`, or `xip` in v2 | `endorsements`, `couples`, `embeds` |
+| `registry` | `vcp`, `iss`, `rev` | `sourceSeals` |
+| `credential` | ACDC | `sourceSeals` |
+| `unknown` | anything else, or malformed | |
 
 | Group | v1 | v2 | Field of the message |
 | --- | :---: | :---: | --- |

@@ -88,7 +88,7 @@ All of it is done, with these decisions:
 
 - A seal is of kind `"event"`, `"digest"` or `"unknown"`, and an unknown one is given back with its fields.
 - `readGrant` does not check the issuee, since the issuer grants a new credential and is not its issuee. The README says
-  what to compare in each case.
+  what to compare in each case. To find a grant, look for the message with its route, and then read it.
 - `encodePublicKey` takes only `"Ed25519"` as `algorithm`. P-256 keys can not be verified yet either.
 - `verify` keeps its one list, and the doc now says that known items always win. The result has `changed`.
 - A problem is `{ kind, subject, detail }`.

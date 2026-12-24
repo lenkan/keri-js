@@ -70,11 +70,13 @@ export interface InceptArgs {
   /** 1 when left out */
   version?: 1 | 2;
   keys: readonly string[];
+  /** Every key when left out, where KERIpy takes a majority. So does `nextThreshold`. */
   threshold?: Threshold;
-  /** Digests of the next keys */
+  /** Digests of the next keys: `publicKeyDigest` of a key pair, or `digest(publicKey)` */
   next: readonly string[];
   nextThreshold?: Threshold;
   witnesses?: readonly string[];
+  /** The fault-tolerant one when left out: all three of three, and three of four */
   witnessThreshold?: number;
   delegator?: string;
   /** No interaction events, only rotations */
