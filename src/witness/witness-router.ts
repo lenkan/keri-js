@@ -2,32 +2,15 @@ import { decodeUtf8 } from "../cesr/main.ts";
 import { encode, type KeriMessage, parse } from "../main.ts";
 import { type Logger, logger } from "./logger.ts";
 import { createMailboxResponse } from "./sse.ts";
-import { keriTimestamp } from "./timestamp.ts";
-import type { MailboxReply, Witness, WitnessEvent } from "./witness.ts";
+import type { MailboxReply, Witness } from "./witness.ts";
 import { WitnessError } from "./witness-error.ts";
 
 export interface RouterOptions {
   logger?: Logger;
 }
 
-function withFirstSeen(message: KeriMessage, timestamp: Date): KeriMessage {
-  if (message.kind !== "key-event") {
-    return message;
-  }
-
-  return {
-    ...message,
-    firstSeen: { fn: message.body.s, dt: keriTimestamp(timestamp) },
-  };
-}
-
-/** Only key events are stamped as first seen. `trailing` messages are written as they are. */
-function createResponse(events: readonly WitnessEvent[], trailing: readonly KeriMessage[] = []): Response {
-  const body = decodeUtf8(
-    encode([...events.map(({ message, timestamp }) => withFirstSeen(message, timestamp)), ...trailing]),
-  );
-
-  return new Response(body, {
+function createResponse(messages: readonly KeriMessage[]): Response {
+  return new Response(decodeUtf8(encode(messages)), {
     status: 200,
     headers: { "Content-Type": "application/json+cesr" },
   });
@@ -74,14 +57,14 @@ export function createRouter(witness: Witness, options: RouterOptions = {}): (re
   }
 
   async function handleReceiptRequest(request: Request): Promise<Response> {
-    const receipts: WitnessEvent[] = [];
+    const receipts: KeriMessage[] = [];
 
     for await (const message of readMessages(request)) {
       if (message.kind !== "key-event") {
         throw new WitnessError(`Expected a key event, got a ${message.kind} message`);
       }
 
-      receipts.push({ message: await witness.receipt(message), timestamp: new Date() });
+      receipts.push(await witness.receipt(message));
     }
 
     log.debug("POST /receipts: issued receipts", { count: receipts.length });
@@ -94,13 +77,10 @@ export function createRouter(witness: Witness, options: RouterOptions = {}): (re
 
     if (aid === undefined || aid === witness.identifier) {
       log.debug("GET /oobi: serving self", { count: witness.events.length });
-      return withSubject(createResponse(witness.events), witness.identifier);
+      return withSubject(createResponse(witness.events.map(({ message }) => message)), witness.identifier);
     }
 
-    const events = (await Array.fromAsync(witness.getKeyEvents(aid))).map((event) => ({
-      message: event,
-      timestamp: new Date(event.firstSeen?.dt ?? 0),
-    }));
+    const events = await Array.fromAsync(witness.getKeyEvents(aid));
 
     if (events.length === 0) {
       log.debug("GET /oobi: not found", { aid });
@@ -112,7 +92,7 @@ export function createRouter(witness: Witness, options: RouterOptions = {}): (re
     const role = await witness.mailboxRole(aid);
     const trailing = role ? [...witness.location, role] : [];
     log.debug("GET /oobi: serving events", { aid, count: events.length, mailbox: role !== null });
-    return withSubject(createResponse(events, trailing), aid);
+    return withSubject(createResponse([...events, ...trailing]), aid);
   }
 
   async function handleMessageRequest(request: Request): Promise<Response> {

@@ -193,59 +193,23 @@ export class WitnessStorage {
     return sigs.map((sig) => this.#store.put(`${prefix}:${index(decodePrimitive(indexedSignatures, sig).index)}`, sig));
   }
 
-  /**
-   * The accepted chain, one event per sequence number.
-   *
-   * Two digests at the same sn means duplicity. Both are kept — that pair is the
-   * evidence — but only the one seen first is replayed, which is what KERI says
-   * an accepted KEL is. Scan order groups them together, so the choice is made
-   * as the sn boundary goes by rather than by holding the log in memory.
-   */
+  /** In order, one for each sequence number, since `claimSequenceNumber` lets only one digest have it. */
   async *getKeyEvents(aid: string): AsyncGenerator<KeyEventMessage> {
-    let earliest: EventParts | null = null;
-
     for await (const parts of this.#scanEvents(aid)) {
-      if (earliest !== null && parts.sn !== earliest.sn) {
-        const message = await reassemble(earliest);
-        if (message) {
-          yield message;
-        }
-        earliest = null;
-      }
-
-      // Scan order is digest-ascending within an sn, so a strict comparison
-      // leaves the first-stamped one standing and breaks ties by digest.
-      if (earliest === null || (parts.dt ?? "") < (earliest.dt ?? "")) {
-        earliest = parts;
-      }
-    }
-
-    if (earliest !== null) {
-      const message = await reassemble(earliest);
+      const message = await reassemble(parts);
       if (message) {
         yield message;
       }
     }
   }
 
-  /** Every stored digest at a sequence number. More than one is duplicity. */
-  async digestsAt(aid: string, sn: string): Promise<string[]> {
-    const digests: string[] = [];
-    for await (const parts of this.#scanEvents(aid, sn)) {
-      if (parts.body !== undefined) {
-        digests.push(parts.digest);
-      }
-    }
-    return digests;
-  }
-
   /** Groups a scan into one `EventParts` per (sn, digest), in key order. */
-  async *#scanEvents(aid: string, sn?: string): AsyncGenerator<EventParts> {
-    const prefix = sn === undefined ? kelPrefix(aid) : `${kelPrefix(aid)}${ordinal(parseInt(sn, 16))}:`;
+  async *#scanEvents(aid: string): AsyncGenerator<EventParts> {
+    const prefix = kelPrefix(aid);
     let current: EventParts | null = null;
 
     for await (const entry of this.#store.scan(prefix)) {
-      const [sn, digest, part] = entry.key.slice(kelPrefix(aid).length).split(":");
+      const [sn, digest, part] = entry.key.slice(prefix.length).split(":");
       if (sn === undefined || digest === undefined || part === undefined) {
         continue;
       }

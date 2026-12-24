@@ -252,7 +252,11 @@ describe(basename(import.meta.url), () => {
       assert.strictEqual(receipts.length, 1);
       assert.strictEqual(failures.length, 1);
       assert.ok(failures[0] instanceof WitnessError);
-      assert.deepStrictEqual(await new WitnessStorage(store).digestsAt(aid, "1"), [receipts[0].body.d]);
+      const stored = await Array.fromAsync(new WitnessStorage(store).getKeyEvents(aid));
+      assert.deepStrictEqual(
+        stored.map(({ body }) => body.d),
+        [log.state.digest, receipts[0].body.d],
+      );
     });
 
     test("should receipt the same event for two workers that get it at once", async () => {

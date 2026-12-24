@@ -19,6 +19,7 @@ import {
 } from "../main.ts";
 import { type Logger, logger } from "./logger.ts";
 import type { Store } from "./store.ts";
+import { keriTimestamp } from "./timestamp.ts";
 import { WitnessError } from "./witness-error.ts";
 import { createRouter } from "./witness-router.ts";
 import { normalizeTopic, WitnessStorage } from "./witness-storage.ts";
@@ -132,7 +133,8 @@ export class Witness {
 
     const aid = kel.identifier;
     const timestamp = options.timestamp ?? new Date();
-    const events: WitnessEvent[] = [{ message: kel.messages[0], timestamp }];
+    const inception = { ...kel.messages[0], firstSeen: { fn: "0", dt: keriTimestamp(timestamp) } };
+    const events: WitnessEvent[] = [{ message: inception, timestamp }];
 
     // Trailing slash stripped, because a peer joins this with a path: KERIpy
     // would dial `//receipts`, which matches no route here, and the receipts
