@@ -123,7 +123,25 @@ describe(basename(import.meta.url), () => {
       const inception = incept({ keys: [first.publicKey], next: [second.publicKeyDigest] });
 
       assert.equal(inception.complete, false);
-      assert.deepEqual(inception.missing, { signatures: [first.publicKey], receipts: [], anchor: null });
+      assert.deepEqual(inception.missing, {
+        event: inception.seal.digest,
+        signatures: [first.publicKey],
+        receipts: [],
+        anchor: null,
+      });
+    });
+
+    test("should describe the first event that is incomplete, and name it", () => {
+      const alice = signedInception().commit();
+      const interaction = alice.interact({ anchors: [] });
+      const signed = interaction.addSignature(first.sign(interaction.raw));
+      const unsigned = incept({ keys: [first.publicKey], next: [second.publicKeyDigest] });
+
+      const pending = propose(signed.message, unsigned);
+
+      assert.equal(pending.missing.event, unsigned.seal.digest);
+      assert.deepEqual(pending.missing.signatures, [first.publicKey]);
+      assert.throws(() => pending.commit(), /needs a signature/);
     });
 
     test("should throw on a threshold greater than the number of keys", () => {
@@ -301,7 +319,8 @@ describe(basename(import.meta.url), () => {
       const unreceipted = propose({ ...inception.message, witnessSignatures: [] });
       const loaded = propose(witnessed.message, unreceipted);
 
-      assert.deepEqual(loaded.missing.receipts, []);
+      assert.equal(loaded.missing.event, inception.seal.digest);
+      assert.deepEqual(loaded.missing.receipts, [w1.publicKey, w2.publicKey]);
       assert.equal(loaded.complete, false);
       assert.throws(() => loaded.commit(), /needs a receipt/);
     });

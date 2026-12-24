@@ -129,7 +129,10 @@ export interface PendingEvent {
 
   /** This event and the ones before it */
   readonly complete: boolean;
+  /** What the first incomplete event lacks, or this event when they are all complete */
   readonly missing: {
+    /** The SAID of that event */
+    event: string;
     /** Keys that can still sign. Empty when the threshold is met. */
     signatures: string[];
     /** Witnesses that can still sign. Empty when the threshold is met. */
@@ -425,7 +428,9 @@ class Pending implements PendingEvent {
   }
 
   get missing(): PendingEvent["missing"] {
-    return missingOf(this.#entry);
+    const entries = entriesOf(this);
+    const entry = entries.find((candidate) => !isComplete(candidate)) ?? lastOf(entries);
+    return { event: entry.body.d, ...missingOf(entry) };
   }
 
   addSignature(signature: Signature): PendingEvent {
@@ -794,7 +799,7 @@ function isComplete(entry: Entry): boolean {
   return signatures.length === 0 && receipts.length === 0 && anchor === null;
 }
 
-function missingOf(entry: Entry): PendingEvent["missing"] {
+function missingOf(entry: Entry): Omit<PendingEvent["missing"], "event"> {
   const { state, message, priorNext } = entry;
   const witnessed = state.witnesses.length === 0;
   const signed = message.signatures.map((signature) => decodePrimitive(indexedSignatures, signature));
