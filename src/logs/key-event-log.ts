@@ -19,8 +19,8 @@ import {
 } from "../key-events/main.ts";
 import {
   encodeSignature,
+  indexOfCommitment,
   indexSignatures,
-  nextKeyDigest,
   parseThreshold,
   type Signature,
   verifySignature,
@@ -582,13 +582,13 @@ function verifyContinuation(body: KeyEventBody, prior: Entry): void {
     }
 
     // Reserve rotations, and rotations to keys that were not committed to, are not supported.
-    for (const key of body.k) {
-      if (!state.next.includes(nextKeyDigest(key))) {
+    const revealed = body.k.map((key) => indexOfCommitment(state.next, key));
+    for (const [index, key] of body.k.entries()) {
+      if (revealed[index] === -1) {
         throw new Error(`Rotation key ${key} was not committed to by the prior establishment event`);
       }
     }
 
-    const revealed = body.k.map((key) => state.next.indexOf(nextKeyDigest(key)));
     if (unsigned(state.next, state.nextThreshold, revealed).length > 0) {
       throw new Error(`The keys of ${body.d} cannot meet the prior next threshold`);
     }
@@ -824,7 +824,7 @@ function ondexOf({ ondex }: { ondex?: number }): number[] {
 /** The ondex of a rotation's signature names its key's digest among the prior next keys. */
 function verifyOndex(keys: readonly string[], priorNext: readonly string[], signature: string): void {
   const { index, ondex } = decodePrimitive(indexedSignatures, signature);
-  if (ondex !== undefined && priorNext[ondex] !== nextKeyDigest(keys[index])) {
+  if (ondex !== undefined && indexOfCommitment(priorNext.slice(ondex, ondex + 1), keys[index]) === -1) {
     throw new Error(`The signature of ${keys[index]} names prior next key ${ondex}, which is not its digest`);
   }
 }

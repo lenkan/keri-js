@@ -57,9 +57,9 @@ def make_signer(transferable=True):
     return Signer(raw=random.randbytes(32), code=MtrDex.Ed25519_Seed, transferable=transferable)
 
 
-def commitment(signer):
+def commitment(signer, code=MtrDex.Blake3_256):
     # Digest of the qb64 public key, not its raw bytes.
-    return Diger(ser=signer.verfer.qb64b, code=MtrDex.Blake3_256).qb64
+    return Diger(ser=signer.verfer.qb64b, code=code).qb64
 
 
 def key(signer):
@@ -436,6 +436,26 @@ def reordered():
     return log
 
 
+def digests(name, code):
+    """An inception and next keys with another digest than Blake3, which the events after it check."""
+    current, next_, after = make_signer(), make_signer(), make_signer()
+    log = Log(name, [current, next_, after])
+
+    inception = incept(keys=[current.verfer.qb64], ndigs=[commitment(next_, code)], code=code)
+    log.append("icp", inception, [current])
+
+    rotation = rotate(
+        pre=inception.pre,
+        keys=[next_.verfer.qb64],
+        dig=inception.said,
+        sn=1,
+        ndigs=[commitment(after, code)],
+    )
+    log.append("rot", rotation, [next_])
+
+    return log
+
+
 logs = [
     single(),
     multisig("multisig", "2"),
@@ -447,6 +467,8 @@ logs = [
     receipts(),
     *([upgraded()] if KERIPY_2 else []),
     reordered(),
+    digests("sha3-256", MtrDex.SHA3_256),
+    digests("blake2b-512", MtrDex.Blake2b_512),
 ]
 
 parser = argparse.ArgumentParser(description=__doc__)

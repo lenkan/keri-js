@@ -1,7 +1,8 @@
 import assert from "node:assert";
 import { basename } from "node:path";
 import test, { describe } from "node:test";
-import { createCredential } from "./credential.ts";
+import { saidify } from "../events/main.ts";
+import { createCredential, verifyCredentialSaid } from "./credential.ts";
 
 describe(basename(import.meta.url), () => {
   test("should create credential event", () => {
@@ -59,5 +60,13 @@ describe(basename(import.meta.url), () => {
     const fromText = createCredential({ ...args, a: { dt: "2025-04-17T21:53:17.019000+00:00", name: "John Doe" } });
 
     assert.deepEqual(fromDate.body, fromText.body);
+  });
+
+  test("should check the SAID of a section with the algorithm it was made with", () => {
+    const said = "EBfdlu8R27Fbx-ehrqwImnK-8Cm79sqbAQ4MmvEAYqao";
+    const { body } = createCredential({ i: said, ri: said, s: said, a: {} });
+    const a = saidify({ d: "", name: "John Doe" }, ["d"], { d: "H" });
+
+    assert.deepEqual(verifyCredentialSaid({ ...body, a }).sections, { ok: true });
   });
 });

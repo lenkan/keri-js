@@ -13,7 +13,7 @@ import {
   verifyEventSaid,
 } from "../events/main.ts";
 
-import type { VerifyResult } from "../keys/main.ts";
+import { digestCode, type VerifyResult } from "../keys/main.ts";
 
 export interface CredentialArgs {
   /**
@@ -101,7 +101,7 @@ function verifySectionSaids(body: CredentialBody): VerifyResult | null {
     }
 
     // Spread first so `d` keeps its original key position; JSON.stringify is order sensitive.
-    const recomputed = saidify({ ...block, d: DUMMY_SAID }, ["d"]);
+    const recomputed = saidify(block, ["d"], { d: digestCode(block.d) });
     if (recomputed.d !== block.d) {
       return { ok: false, error: `Section '${label}' SAID mismatch: expected ${String(recomputed.d)}, got ${block.d}` };
     }

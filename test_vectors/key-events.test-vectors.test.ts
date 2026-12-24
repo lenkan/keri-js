@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test, { describe } from "node:test";
 import { decodePrimitive, decodeUtf8, indexedSignatures } from "../src/cesr/main.ts";
+import { digestCode } from "../src/keys/main.ts";
 import {
   createReceipt,
   type EventSeal,
@@ -180,7 +181,7 @@ class Unwritable extends Error {}
 
 /** The event, made with the API, before it is signed */
 function build(entry: Case, current: KeyEventLog | null): PendingEvent {
-  const sad = entry.sad as unknown as Establishment & { a?: Record<string, unknown>[] };
+  const sad = entry.sad as unknown as Establishment & { i: string; a?: Record<string, unknown>[] };
   const version = entry.raw.startsWith('{"v":"KERI10') ? 1 : 2;
 
   const traits = sad.c ?? [];
@@ -189,6 +190,9 @@ function build(entry: Case, current: KeyEventLog | null): PendingEvent {
   }
   if (traits.length > 0 && entry.sad.t !== "icp" && entry.sad.t !== "dip") {
     throw new Unwritable("the API takes traits only at inception");
+  }
+  if (!current && digestCode(sad.i) !== "E") {
+    throw new Unwritable("the API makes SAIDs with Blake3 only");
   }
   if (current && current.state.version !== version) {
     throw new Unwritable("the API does not change the version of a log");

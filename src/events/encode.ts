@@ -1,7 +1,7 @@
 import { decodeUtf8, encodePrimitive, salts, VersionString } from "../cesr/main.ts";
-import type { VerifyResult } from "../keys/main.ts";
+import { type DigestCode, digestCode, type VerifyResult } from "../keys/main.ts";
 import { serialize } from "./message.ts";
-import { DUMMY_SAID, saidify } from "./said.ts";
+import { DUMMY_SAID, placeholder, saidify } from "./said.ts";
 import type { MessageDefinition } from "./versions/field.ts";
 import { checkFields, definitionOf, saidLabels } from "./versions/resolve.ts";
 
@@ -40,13 +40,17 @@ interface Versioned {
   readonly [label: string]: unknown;
 }
 
-function computeSaids(body: Versioned, definition: MessageDefinition): Record<string, unknown> {
+function computeSaids(
+  body: Versioned,
+  definition: MessageDefinition,
+  codes: Record<string, DigestCode> = {},
+): Record<string, unknown> {
   const labels = saidLabels(body, definition);
   const placeholders = Object.fromEntries(
-    labels.filter((label) => body[label] !== undefined).map((label) => [label, DUMMY_SAID]),
+    labels.filter((label) => body[label] !== undefined).map((label) => [label, placeholder(codes[label] ?? "E")]),
   );
   const sized = JSON.parse(decodeUtf8(serialize({ ...body, ...placeholders })));
-  return saidify(sized, labels);
+  return saidify(sized, labels, codes);
 }
 
 /**
@@ -73,9 +77,11 @@ export function verifyEventSaid(body: Versioned): VerifyResult {
     return { ok: false, error: error instanceof Error ? error.message : String(error) };
   }
 
-  const recomputed = computeSaids(body, definition);
+  const labels = saidLabels(body, definition);
+  const codes = Object.fromEntries(labels.map((label) => [label, digestCode(body[label])]));
+  const recomputed = computeSaids(body, definition, codes);
   const subject = typeof body.t === "string" ? ` for ${body.t}` : "";
-  const label = saidLabels(body, definition).find((label) => recomputed[label] !== body[label]);
+  const label = labels.find((label) => recomputed[label] !== body[label]);
 
   return label === undefined
     ? { ok: true }

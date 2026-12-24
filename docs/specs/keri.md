@@ -179,7 +179,7 @@ A SAID is a digest of the very block it lives in. Computation:
 
 1. Replace SAID-bearing fields (`d`, and `i` when self-addressing) with **dummy values of the correct CESR-encoded length** so the serialised size is stable.
 2. Canonically serialise (JSON / CBOR / MGPK as declared by `v`).
-3. Hash (default Blake3-256).
+3. Hash (default Blake3-256). `keri` makes Blake3-256, and checks a SAID or a next key digest with the algorithm of that digest, each field on its own: KERIpy can write a SHA3 `i` next to a Blake3 `d`.
 4. CESR-encode the digest.
 5. Substitute back.
 

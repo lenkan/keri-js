@@ -1,6 +1,6 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { decodePrimitive, encodePrimitive, indexedSignatures, keys, signatures } from "../cesr/main.ts";
-import { nextKeyDigest } from "./digest.ts";
+import { indexOfCommitment } from "./digest.ts";
 
 /**
  * Produces signatures for one key.
@@ -99,7 +99,7 @@ export function indexSignatures(
       throw new Error(`Key ${publicKey} is not one of the signing keys: ${keys.join(", ")}`);
     }
 
-    const ondex = priorNext ? priorNext.indexOf(nextKeyDigest(publicKey)) : idx;
+    const ondex = priorNext ? indexOfCommitment(priorNext, publicKey) : idx;
     return indexSignature(signature, idx, ondex === -1 ? null : ondex);
   });
 }

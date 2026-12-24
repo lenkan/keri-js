@@ -7,7 +7,14 @@ import {
   saidify,
   verifyEventSaid,
 } from "../events/main.ts";
-import { encodeSignature, indexSignatures, isTransferable, type Signature, verifySignature } from "../keys/main.ts";
+import {
+  digestCode,
+  encodeSignature,
+  indexSignatures,
+  isTransferable,
+  type Signature,
+  verifySignature,
+} from "../keys/main.ts";
 import { exchange, exchangeV2, query, queryV2, reply, replyV2 } from "../routed-events/main.ts";
 import {
   addIndexed,
@@ -131,7 +138,7 @@ export function verifyMessage(message: RoutedMessage, sender: KeyEventLog | Pend
   }
 
   const signed = ("e" in body ? body.e : {}) as Record<string, unknown>;
-  if (Object.keys(signed).length > 0 && saidify(signed, ["d"]).d !== signed.d) {
+  if (Object.keys(signed).length > 0 && saidify(signed, ["d"], { d: digestCode(signed.d) }).d !== signed.d) {
     throw new Error("The SAID of the embedded messages is wrong");
   }
   for (const [label, embed] of Object.entries(message.embeds)) {
