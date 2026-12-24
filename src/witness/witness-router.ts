@@ -58,39 +58,30 @@ function withCors(response: Response): Response {
 export function createRouter(witness: Witness, options: RouterOptions = {}): (request: Request) => Promise<Response> {
   const log = logger(options.logger);
 
-  /** The body and its detached attachments as one CESR stream, or null with the 400 already logged. */
-  async function readStream(request: Request, route: string): Promise<string | null> {
+  /** The messages of the body and its detached attachments, which are one CESR stream. */
+  async function* readMessages(request: Request): AsyncGenerator<KeriMessage> {
     const atc = request.headers.get("CESR-ATTACHMENT");
     if (!atc) {
-      log.warn(`rejecting ${route}: missing CESR-ATTACHMENT`);
-      return null;
+      throw new WitnessError("Missing the CESR-ATTACHMENT header");
     }
-    return (await request.text()) + atc;
+
+    const stream = (await request.text()) + atc;
+    try {
+      yield* parse(stream);
+    } catch (error) {
+      throw new WitnessError(`Malformed message: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   async function handleReceiptRequest(request: Request): Promise<Response> {
-    const stream = await readStream(request, "POST /receipts");
-    if (stream === null) {
-      return Response.json({ error: "Bad Request" }, { status: 400 });
-    }
-
     const receipts: WitnessEvent[] = [];
 
-    for await (const witnessEvent of parse(stream)) {
-      try {
-        if (witnessEvent.kind !== "key-event") {
-          throw new WitnessError(`Expected a key event, got a ${witnessEvent.kind} message`);
-        }
-
-        const receipt = await witness.receipt(witnessEvent);
-        receipts.push({ message: receipt, timestamp: new Date() });
-      } catch (err) {
-        if (err instanceof WitnessError) {
-          log.warn("rejecting POST /receipts", { error: err.message });
-          return Response.json({ error: "Bad Request" }, { status: 400 });
-        }
-        throw err;
+    for await (const message of readMessages(request)) {
+      if (message.kind !== "key-event") {
+        throw new WitnessError(`Expected a key event, got a ${message.kind} message`);
       }
+
+      receipts.push({ message: await witness.receipt(message), timestamp: new Date() });
     }
 
     log.debug("POST /receipts: issued receipts", { count: receipts.length });
@@ -125,16 +116,11 @@ export function createRouter(witness: Witness, options: RouterOptions = {}): (re
   }
 
   async function handleMessageRequest(request: Request): Promise<Response> {
-    const stream = await readStream(request, "POST /");
-    if (stream === null) {
-      return Response.json({ error: "Bad Request" }, { status: 400 });
-    }
-
     const replies: MailboxReply[] = [];
     let count = 0;
     let queried = false;
 
-    for await (const event of parse(stream)) {
+    for await (const event of readMessages(request)) {
       queried ||= event.kind === "query" && event.body.r === "mbx";
       replies.push(...(await witness.handleMessage(event)));
       count++;
@@ -187,7 +173,23 @@ export function createRouter(witness: Witness, options: RouterOptions = {}): (re
     return new Response("Not Found", { status: 404 });
   }
 
+  async function answer(request: Request): Promise<Response> {
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204 });
+    }
+
+    try {
+      return await route(request);
+    } catch (error) {
+      if (error instanceof WitnessError) {
+        log.warn(`rejecting ${request.method} ${new URL(request.url).pathname}`, { error: error.message });
+        return Response.json({ error: error.message }, { status: 400 });
+      }
+      throw error;
+    }
+  }
+
   return async function handler(request: Request): Promise<Response> {
-    return withCors(request.method === "OPTIONS" ? new Response(null, { status: 204 }) : await route(request));
+    return withCors(await answer(request));
   };
 }

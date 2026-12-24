@@ -133,6 +133,39 @@ describe(basename(import.meta.url), () => {
     });
   });
 
+  describe("rejection", () => {
+    test("should say that the attachments are missing", async () => {
+      const response = await makeWitness().fetch(request("/receipts", { method: "POST" }));
+
+      assert.strictEqual(response.status, 400);
+      assert.deepEqual(await response.json(), { error: "Missing the CESR-ATTACHMENT header" });
+    });
+
+    test("should say why there is no receipt", async () => {
+      const context = new TestContext();
+      const response = await makeWitness().fetch(
+        request("/receipts", {
+          method: "POST",
+          body: decodeUtf8(context.icp.raw),
+          headers: { "CESR-ATTACHMENT": encodeAttachments({ ...context.icp, signatures: context.sigs }) },
+        }),
+      );
+
+      assert.strictEqual(response.status, 400);
+      assert.deepEqual(await response.json(), { error: "Witness is not a backer for this AID" });
+    });
+
+    test("should say that the body cannot be read", async () => {
+      const response = await makeWitness().fetch(
+        request("/receipts", { method: "POST", body: "hello", headers: { "CESR-ATTACHMENT": "-AAB" } }),
+      );
+
+      assert.strictEqual(response.status, 400);
+      const { error } = (await response.json()) as { error: string };
+      assert.match(error, /^Malformed message: /);
+    });
+  });
+
   describe("message request", () => {
     test("should return 400 when CESR-ATTACHMENT header is missing", async () => {
       const context = new TestContext();

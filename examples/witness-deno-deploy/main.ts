@@ -76,6 +76,7 @@ const witness = new Witness({
   privateKey: decodeBase64Url(required("WITNESS_SEED")),
   url: witnessUrl,
   store: new KvStore(await Deno.openKv()),
+  logger: console,
 });
 
 console.log(`witness ${witness.identifier}`);
