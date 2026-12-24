@@ -254,7 +254,12 @@ class Pending implements PendingMessage {
       said: body.d as string,
       kind: this.message.kind,
       sender: identifier,
-      establishment: { identifier, sequence: Number.parseInt(establishment.s, 16), digest: establishment.d },
+      establishment: {
+        kind: "event",
+        identifier,
+        sequence: Number.parseInt(establishment.s, 16),
+        digest: establishment.d,
+      },
       current,
       recipient: typeof recipient === "string" ? recipient : null,
       timestamp: new Date(body.dt as string),

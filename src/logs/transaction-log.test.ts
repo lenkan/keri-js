@@ -174,7 +174,7 @@ describe(basename(import.meta.url), () => {
     test("should be anchored by an issuer in version 2, in a registry that was received", async () => {
       const inception = Registries.incept({ ii: createIssuer(2).identifier });
       const { i, d } = inception.body;
-      let issuer = anchor(createIssuer(2), { identifier: i, sequence: 0, digest: d });
+      let issuer = anchor(createIssuer(2), { kind: "event", identifier: i, sequence: 0, digest: d });
       const registry = (await verify([encode([issuer, inception])])).registries.get(i);
       assert.ok(registry);
 

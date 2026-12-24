@@ -7,7 +7,6 @@ import { decodePrimitive, decodeUtf8, indexedSignatures } from "../src/cesr/main
 import { digestCode } from "../src/keys/main.ts";
 import {
   createReceipt,
-  type EventSeal,
   ed25519Signer,
   encodeAttachments,
   incept,
@@ -18,6 +17,7 @@ import {
   type PendingEvent,
   parse,
   propose,
+  type Seal,
   type Signer,
   type Threshold,
   verify,
@@ -168,12 +168,12 @@ function threshold(value: string | string[]): Threshold {
   return typeof value === "string" ? Number.parseInt(value, 16) : value;
 }
 
-function seal(anchor: Record<string, unknown>): EventSeal {
+function seal(anchor: Record<string, unknown>): Seal {
   const { i, s, d, ...rest } = anchor;
   if (typeof i !== "string" || typeof s !== "string" || typeof d !== "string" || Object.keys(rest).length > 0) {
-    throw new Unwritable("it anchors data that is not a seal");
+    return { kind: "unknown", data: anchor };
   }
-  return { identifier: i, sequence: Number.parseInt(s, 16), digest: d };
+  return { kind: "event", identifier: i, sequence: Number.parseInt(s, 16), digest: d };
 }
 
 /** What the API makes on purpose not to: KERIpy's own message continues the log, and is not compared. */

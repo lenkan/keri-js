@@ -121,7 +121,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should put the events of a log in order", async () => {
-      const log = anchor(createLog(), { digest: SCHEMA });
+      const log = anchor(createLog(), { kind: "digest", digest: SCHEMA });
 
       const result = await verify([encode(log.messages.toReversed())]);
 
@@ -139,7 +139,7 @@ describe(basename(import.meta.url), () => {
     test("should continue a log from an earlier result", async () => {
       const log = createLog();
       const earlier = await verify([encode([log])]);
-      const next = anchor(log, { digest: SCHEMA });
+      const next = anchor(log, { kind: "digest", digest: SCHEMA });
 
       const result = await verify([earlier, encode([next.messages[1]])]);
 
@@ -149,8 +149,8 @@ describe(basename(import.meta.url), () => {
 
     test("should keep the first of two events with the same sequence number", async () => {
       const log = createLog();
-      const one = anchor(log, { digest: SCHEMA });
-      const other = anchor(log, { digest: one.messages[1].body.d });
+      const one = anchor(log, { kind: "digest", digest: SCHEMA });
+      const other = anchor(log, { kind: "digest", digest: one.messages[1].body.d });
 
       const result = await verify([one, encode([other.messages[1]])]);
 
@@ -160,8 +160,8 @@ describe(basename(import.meta.url), () => {
 
     test("should replace a pending event that is not signed with one that is", async () => {
       const log = createLog();
-      const unsigned = log.interact({ anchors: [{ digest: SCHEMA }] });
-      const signed = anchor(log, { digest: log.state.digest });
+      const unsigned = log.interact({ anchors: [{ kind: "digest", digest: SCHEMA }] });
+      const signed = anchor(log, { kind: "digest", digest: log.state.digest });
       const earlier = await verify([log, encode([unsigned.message])]);
 
       const result = await verify([earlier, encode([signed.messages[1]])]);
@@ -173,8 +173,8 @@ describe(basename(import.meta.url), () => {
 
     test("should replace an unsigned event that comes first in the same stream", async () => {
       const log = createLog();
-      const unsigned = log.interact({ anchors: [{ digest: SCHEMA }] });
-      const signed = anchor(log, { digest: log.state.digest });
+      const unsigned = log.interact({ anchors: [{ kind: "digest", digest: SCHEMA }] });
+      const signed = anchor(log, { kind: "digest", digest: log.state.digest });
 
       const result = await verify([log, encode([unsigned.message, signed.messages[1]])]);
 
@@ -184,7 +184,7 @@ describe(basename(import.meta.url), () => {
 
     test("should replace a pending event that lacks receipts with one that is complete", async () => {
       const log = receipted(witnessed()).commit();
-      const one = log.interact({ anchors: [{ digest: SCHEMA }] });
+      const one = log.interact({ anchors: [{ kind: "digest", digest: SCHEMA }] });
       const other = log.interact({ anchors: [] });
       const earlier = await verify([log, encode([one.addSignature(first.sign(one.raw))])]);
 
@@ -196,7 +196,7 @@ describe(basename(import.meta.url), () => {
 
     test("should keep a pending event that is signed against one that is not", async () => {
       const log = receipted(witnessed()).commit();
-      const one = log.interact({ anchors: [{ digest: SCHEMA }] });
+      const one = log.interact({ anchors: [{ kind: "digest", digest: SCHEMA }] });
       const other = log.interact({ anchors: [] });
 
       const result = await verify([log, encode([one.addSignature(first.sign(one.raw)), other.message])]);

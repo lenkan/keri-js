@@ -67,7 +67,7 @@ async function backedBy(witness: Witness): Promise<Controller & { log: KeyEventL
 }
 
 function interaction(log: KeyEventLog, signer: KeyPair, data = ""): KeyEventMessage {
-  const pending = log.interact({ anchors: data ? [{ digest: digest(data) }] : [] });
+  const pending = log.interact({ anchors: data ? [{ kind: "digest", digest: digest(data) }] : [] });
   return pending.addSignature(signer.sign(pending.raw)).message;
 }
 

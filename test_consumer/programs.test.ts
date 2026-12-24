@@ -39,7 +39,7 @@ describe("programs", () => {
       const inception = incept({ keys: [first.publicKey], next: [second.publicKeyDigest] });
       let alice = inception.addSignature(first.sign(inception.raw)).commit();
 
-      const interaction = alice.interact({ anchors: [{ digest: digest(contract) }] });
+      const interaction = alice.interact({ anchors: [{ kind: "digest", digest: digest(contract) }] });
       alice = interaction.addSignature(first.sign(interaction.raw)).commit();
 
       const rotation = alice.rotate({ keys: [second.publicKey], next: [third.publicKeyDigest] });
@@ -72,7 +72,7 @@ describe("programs", () => {
       const inception = incept({ version: 2, keys: [first.publicKey], next: [second.publicKeyDigest] });
       let alice = inception.addSignature(first.sign(inception.raw)).commit();
 
-      const interaction = alice.interact({ anchors: [{ digest: digest(contract) }] });
+      const interaction = alice.interact({ anchors: [{ kind: "digest", digest: digest(contract) }] });
       alice = interaction.addSignature(first.sign(interaction.raw)).commit();
 
       const rotation = alice.rotate({ keys: [second.publicKey], next: [third.publicKeyDigest] });
@@ -84,7 +84,7 @@ describe("programs", () => {
       assert.deepEqual(loaded.state, alice.state);
       assert.equal(alice.state.version, 2);
       assert.equal(alice.state.sequence, 2);
-      assert.deepEqual(interaction.anchors, [{ digest: digest(contract) }]);
+      assert.deepEqual(interaction.anchors, [{ kind: "digest", digest: digest(contract) }]);
     });
   });
 
@@ -193,7 +193,7 @@ describe("programs", () => {
       const [fromServer] = await keyEvents(await approve(encode([inception.message]), null));
       let group = inception.merge(fromServer).commit();
 
-      const interaction = group.interact({ anchors: [{ digest: digest(contract) }] });
+      const interaction = group.interact({ anchors: [{ kind: "digest", digest: digest(contract) }] });
       const signed = interaction.addSignature(laptop.sign(interaction.raw));
       const [approved] = await keyEvents(await approve(encode([signed.message]), group));
       group = signed.merge(approved).commit();
@@ -220,7 +220,7 @@ describe("programs", () => {
       const [fromServer] = await keyEvents(await approve(encode([inception.message]), null));
       let group = inception.merge(fromServer).commit();
 
-      const interaction = group.interact({ anchors: [{ digest: digest(contract) }] });
+      const interaction = group.interact({ anchors: [{ kind: "digest", digest: digest(contract) }] });
       const signed = interaction.addSignature(laptop.sign(interaction.raw));
       const [approved] = await keyEvents(await approve(encode([signed.message]), group));
       group = signed.merge(approved).commit();

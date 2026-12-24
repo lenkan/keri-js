@@ -3,6 +3,7 @@
  * which is how received messages become either.
  */
 export type {
+  DigestSeal,
   EventSeal,
   InceptArgs,
   KeyEventLog,
@@ -11,6 +12,7 @@ export type {
   RotateArgs,
   Seal,
   Threshold,
+  UnknownSeal,
 } from "./key-event-log.ts";
 export { createReceipt, incept, propose } from "./key-event-log.ts";
 export type { ExchangeArgs, PendingMessage, QueryArgs, ReplyArgs, SignedMessage } from "./routed-message.ts";

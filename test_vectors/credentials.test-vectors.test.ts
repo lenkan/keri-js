@@ -103,6 +103,7 @@ function signers(entry: Case, keys: readonly string[], available: ReadonlyMap<st
 
 function seal(anchor: Record<string, unknown>): EventSeal {
   return {
+    kind: "event",
     identifier: anchor.i as string,
     sequence: Number.parseInt(anchor.s as string, 16),
     digest: anchor.d as string,

@@ -5,7 +5,7 @@ import { decodePrimitive, encodePrimitive, indexedSignatures, signatures } from 
 import { keyEventMessage } from "../events/main.ts";
 import { createInteraction, createRotation } from "../key-events/main.ts";
 import { generateKeyPair, indexSignatures } from "../keys/main.ts";
-import { createReceipt, incept, type KeyEventLog, type PendingEvent, propose } from "./main.ts";
+import { createReceipt, incept, type KeyEventLog, type PendingEvent, propose, type Seal } from "./main.ts";
 
 const [first, second, third] = [generateKeyPair(), generateKeyPair(), generateKeyPair()];
 const [w1, w2] = [generateKeyPair({ nonTransferable: true }), generateKeyPair({ nonTransferable: true })];
@@ -546,6 +546,42 @@ describe(basename(import.meta.url), () => {
   });
 
   describe("interact", () => {
+    test("should give back each kind of seal", () => {
+      const alice = signedInception().commit();
+      const anchors: Seal[] = [
+        alice.interact({ anchors: [] }).seal,
+        { kind: "digest", digest: alice.identifier },
+        { kind: "unknown", data: { rd: alice.identifier } },
+        { kind: "unknown", data: { d: alice.identifier, msg: "hello" } },
+      ];
+
+      assert.deepEqual(alice.interact({ anchors }).anchors, anchors);
+    });
+
+    test("should not change when an unknown seal that it gave is changed", () => {
+      const interaction = signedInception()
+        .commit()
+        .interact({ anchors: [{ kind: "unknown", data: { msg: "hello" } }] });
+
+      const [seal] = interaction.anchors;
+      assert.ok(seal.kind === "unknown");
+      seal.data.msg = "changed";
+
+      assert.deepEqual(interaction.anchors, [{ kind: "unknown", data: { msg: "hello" } }]);
+    });
+
+    test("should throw on something that is not a seal", () => {
+      const seal = { digest: "E" } as unknown as Seal;
+
+      assert.throws(
+        () =>
+          signedInception()
+            .commit()
+            .interact({ anchors: [seal] }),
+        TypeError,
+      );
+    });
+
     test("should throw on a log that is establishment only", () => {
       assert.throws(() => establishmentOnly().interact({ anchors: [] }), /establishment only/);
     });

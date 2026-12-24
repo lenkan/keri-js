@@ -132,7 +132,12 @@ describe(basename(import.meta.url), () => {
       const verified = verifyMessage(await read(encode(signed.messages)), alice);
 
       assert.equal(verified.current, false);
-      assert.deepEqual(verified.establishment, { identifier: alice.identifier, sequence: 0, digest: alice.identifier });
+      assert.deepEqual(verified.establishment, {
+        kind: "event",
+        identifier: alice.identifier,
+        sequence: 0,
+        digest: alice.identifier,
+      });
     });
 
     test("should say that the keys of a message are current when they are the latest", async () => {

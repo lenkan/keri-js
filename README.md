@@ -76,9 +76,13 @@ const following = generateKeyPair();
 const rotation = log.rotate({ keys: [next.publicKey], next: [following.publicKeyDigest] });
 log = rotation.addSignature(next.sign(rotation.raw)).commit();
 
-const interaction = log.interact({ anchors: [{ digest: digest(document) }] });
+const interaction = log.interact({ anchors: [{ kind: "digest", digest: digest(document) }] });
 log = interaction.addSignature(next.sign(interaction.raw)).commit();
 ```
+
+A seal is of kind `"event"`, such as the `seal` of anything pending, or `"digest"`. `pending.anchors` gives
+the seals of an event back, and one it does not know is of kind `"unknown"`, with its fields in `data`. Look at
+them before you sign an event that someone else made.
 
 A rotation is signed by the keys it introduces, and an interaction by the current ones. The log knows
 which, so it asks for them in `missing.signatures`. A rotation must meet both its own threshold and

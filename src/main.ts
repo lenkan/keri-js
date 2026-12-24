@@ -60,6 +60,7 @@ export { digest, ed25519Signer, encodePublicKey, generateKeyPair } from "./keys/
 export type {
   Credential,
   CredentialArgs,
+  DigestSeal,
   EventSeal,
   ExchangeArgs,
   InceptArgs,
@@ -76,6 +77,7 @@ export type {
   Seal,
   SignedMessage,
   Threshold,
+  UnknownSeal,
   Verification,
   VerifyInput,
 } from "./logs/main.ts";

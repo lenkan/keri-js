@@ -26,6 +26,7 @@ import {
   verifySignature,
   verifySignatures,
 } from "../keys/main.ts";
+import { verifyKeyOrder } from "./key-order.ts";
 import {
   createExchange,
   createQuery,
@@ -40,13 +41,26 @@ import {
 export type Threshold = number | readonly string[];
 
 export interface EventSeal {
+  kind: "event";
   identifier: string;
   sequence: number;
   digest: string;
 }
 
-/** What a key event anchors: an event in some other log, or the digest of anything */
-export type Seal = EventSeal | { digest: string };
+/** The digest of anything */
+export interface DigestSeal {
+  kind: "digest";
+  digest: string;
+}
+
+/** Anything else, as it is in the event */
+export interface UnknownSeal {
+  kind: "unknown";
+  data: Record<string, unknown>;
+}
+
+/** What a key event anchors. More kinds may come, and those are `unknown` until then. */
+export type Seal = EventSeal | DigestSeal | UnknownSeal;
 
 export interface InceptArgs {
   /** 1 when left out */
@@ -404,7 +418,7 @@ class Pending implements PendingEvent {
 
   get seal(): EventSeal {
     const { state, body } = this.#entry;
-    return { identifier: state.identifier, sequence: state.sequence, digest: body.d };
+    return { kind: "event", identifier: state.identifier, sequence: state.sequence, digest: body.d };
   }
 
   get message(): KeyEventMessage {
@@ -420,7 +434,7 @@ class Pending implements PendingEvent {
   }
 
   get anchors(): readonly Seal[] {
-    return this.#entry.body.a.flatMap(sealOf);
+    return this.#entry.body.a.map(sealOf);
   }
 
   get complete(): boolean {
@@ -889,21 +903,35 @@ function bodyThreshold(value: Threshold | undefined): string | string[] | undefi
   return value === undefined ? undefined : toBody(value);
 }
 
-function bodySeal(seal: Seal): Record<string, string> {
-  return "identifier" in seal
-    ? { i: seal.identifier, s: seal.sequence.toString(16), d: seal.digest }
-    : { d: seal.digest };
+function bodySeal(seal: Seal): Record<string, unknown> {
+  switch (seal.kind) {
+    case "event":
+      return { i: seal.identifier, s: seal.sequence.toString(16), d: seal.digest };
+    case "digest":
+      return { d: seal.digest };
+    case "unknown":
+      verifyKeyOrder(seal.data, "data");
+      return seal.data;
+    default:
+      throw new TypeError(`Not a seal: ${JSON.stringify(seal)}`);
+  }
 }
 
-function sealOf(seal: Record<string, unknown>): Seal[] {
+function sealOf(seal: Record<string, unknown>): Seal {
   const { i, s, d } = seal;
-  if (typeof d !== "string") {
-    return [];
+  const labels = Object.keys(seal).sort().join();
+
+  if (labels === "d,i,s" && typeof i === "string" && typeof s === "string" && typeof d === "string") {
+    const sequence = Number.parseInt(s, 16);
+    if (sequence.toString(16) === s) {
+      return { kind: "event", identifier: i, sequence, digest: d };
+    }
   }
-  if (typeof i === "string" && typeof s === "string") {
-    return [{ identifier: i, sequence: Number.parseInt(s, 16), digest: d }];
+  if (labels === "d" && typeof d === "string") {
+    return { kind: "digest", digest: d };
   }
-  return Object.keys(seal).length === 1 ? [{ digest: d }] : [];
+  // A copy, since anchors are looked up in the body of the log.
+  return { kind: "unknown", data: structuredClone(seal) };
 }
 
 function priorOf(entries: Entries): Prior {

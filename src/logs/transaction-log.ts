@@ -322,7 +322,7 @@ class Pending<Log> implements PendingTransaction<Log> {
 
   get seal(): EventSeal {
     const { i, s, d } = bodyOf(this.#event);
-    return { identifier: i, sequence: Number.parseInt(s, 16), digest: d };
+    return { kind: "event", identifier: i, sequence: Number.parseInt(s, 16), digest: d };
   }
 
   get messages(): readonly KeriMessage[] {
