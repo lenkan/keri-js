@@ -14,7 +14,11 @@ function createWitness(): Witness {
 function signedInception(witness: Witness): PendingEvent {
   const current = generateKeyPair();
   const next = generateKeyPair();
-  const inception = incept({ keys: [current.publicKey], next: [next.publicKeyDigest], witnesses: [witness.aid] });
+  const inception = incept({
+    keys: [current.publicKey],
+    next: [next.publicKeyDigest],
+    witnesses: [witness.identifier],
+  });
   return inception.addSignature(current.sign(inception.raw));
 }
 
@@ -32,7 +36,7 @@ describe("keri/witness", () => {
   test("receipts a key event over its own fetch handler, so that it can be committed", async () => {
     const witness = createWitness();
     const inception = signedInception(witness);
-    assert.deepEqual(inception.missing.receipts, [witness.aid]);
+    assert.deepEqual(inception.missing.receipts, [witness.identifier]);
 
     const response = await requestReceipt(witness, inception);
     assert.strictEqual(response.status, 200);
@@ -41,7 +45,7 @@ describe("keri/witness", () => {
     assert.ok(receipt.kind === "receipt");
 
     const log = inception.addReceipt(receipt).commit();
-    assert.deepEqual(log.state.witnesses, [witness.aid]);
+    assert.deepEqual(log.state.witnesses, [witness.identifier]);
   });
 
   test("serves the receipted identifier back as an OOBI", async () => {

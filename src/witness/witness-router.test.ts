@@ -36,7 +36,7 @@ class TestContext {
   sigs: string[];
 
   constructor() {
-    this.inception = incept({ keys: [pubKey0], next: [nextDigest], witnesses: [this.witness.aid] });
+    this.inception = incept({ keys: [pubKey0], next: [nextDigest], witnesses: [this.witness.identifier] });
     this.icp = this.inception.message;
     this.sigs = [signRaw(this.icp.raw, privateKey0, 0)];
   }
@@ -75,7 +75,7 @@ describe(basename(import.meta.url), () => {
       assert(messages.length > 0);
       assert.ok(messages[0].kind === "key-event");
       assert.strictEqual(messages[0].body.t, "icp");
-      assert.strictEqual(messages[0].body.i, context.witness.aid);
+      assert.strictEqual(messages[0].body.i, context.witness.identifier);
     });
 
     test("should reply with location record", async () => {
@@ -141,7 +141,7 @@ describe(basename(import.meta.url), () => {
       const icpWithWitnesses = incept({
         keys: [pubKey0],
         next: [nextDigest],
-        witnesses: [context1.witness.aid, context2.witness.aid],
+        witnesses: [context1.witness.identifier, context2.witness.identifier],
         witnessThreshold: 1,
       }).message;
       const icpSigs = [signRaw(icpWithWitnesses.raw, privateKey0, 0)];

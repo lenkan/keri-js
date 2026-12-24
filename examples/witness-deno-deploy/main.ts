@@ -78,7 +78,7 @@ const witness = new Witness({
   store: new KvStore(await Deno.openKv()),
 });
 
-console.log(`witness ${witness.aid}`);
+console.log(`witness ${witness.identifier}`);
 
 // The port comes from the URL rather than its own variable, so the two cannot
 // disagree — controllers dial whatever `/loc/scheme` says, and a witness

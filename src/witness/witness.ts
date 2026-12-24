@@ -35,7 +35,7 @@ export interface WitnessOptions {
    * provisioning time is what keeps the OOBI byte-stable: a fresh `new Date()`
    * per construction would change their SAIDs on every request.
    */
-  dt?: Date;
+  timestamp?: Date;
 }
 
 export interface WitnessEvent {
@@ -113,7 +113,7 @@ export class Witness {
   readonly #kel: KeyEventLog;
   readonly #log: Logger;
 
-  get aid() {
+  get identifier(): string {
     return this.#kel.identifier;
   }
 
@@ -124,8 +124,8 @@ export class Witness {
     const kel = inception.addSignature(signer.sign(inception.raw)).commit();
 
     const aid = kel.identifier;
-    const dt = options.dt ?? new Date();
-    const events: WitnessEvent[] = [{ message: kel.messages[0], timestamp: dt }];
+    const timestamp = options.timestamp ?? new Date();
+    const events: WitnessEvent[] = [{ message: kel.messages[0], timestamp }];
 
     if (options.url) {
       // Trailing slash stripped, because a peer joins this with a path: KERIpy
@@ -134,15 +134,15 @@ export class Witness {
       // deployment that gets it wrong cannot correct it afterwards.
       const url = options.url.replace(/\/+$/, "");
       const scheme = new URL(url).protocol.replace(":", "");
-      const location = kel.reply({ route: "/loc/scheme", data: { eid: aid, scheme, url }, timestamp: dt });
+      const location = kel.reply({ route: "/loc/scheme", data: { eid: aid, scheme, url }, timestamp });
       const endrole = kel.reply({
         route: "/end/role/add",
         data: { cid: aid, role: "controller", eid: aid },
-        timestamp: dt,
+        timestamp,
       });
 
       for (const message of [location, endrole]) {
-        events.push({ message: message.addSignature(signer.sign(message.raw)).commit().message, timestamp: dt });
+        events.push({ message: message.addSignature(signer.sign(message.raw)).commit().message, timestamp });
       }
     }
 
@@ -177,7 +177,7 @@ export class Witness {
       throw new WitnessError("Failed to append message to KEL: Threshold not met");
     }
 
-    if (!event.state.witnesses.includes(this.aid)) {
+    if (!event.state.witnesses.includes(this.identifier)) {
       this.#log.warn("rejecting receipt: not a backer for this AID", { aid: body.i, s: body.s, d: body.d });
       throw new WitnessError("Witness is not a backer for this AID");
     }
@@ -247,7 +247,7 @@ export class Witness {
 
     // Up to the receipted event, since a later rotation can change the witnesses.
     const event = propose(stored, log);
-    if (!event.state.witnesses.includes(this.aid)) {
+    if (!event.state.witnesses.includes(this.identifier)) {
       this.#log.debug("ignoring receipt: not a backer", { aid: body.i, d: body.d });
       return;
     }
@@ -297,7 +297,7 @@ export class Witness {
     }
 
     const log = await this.#authority(cid);
-    if (!log?.state.witnesses.includes(this.aid)) {
+    if (!log?.state.witnesses.includes(this.identifier)) {
       this.#log.warn("ignoring end role: not a backer for the controller", { cid });
       return;
     }
@@ -309,12 +309,12 @@ export class Witness {
     }
 
     const { eid, role } = signed.data;
-    if (eid !== this.aid || role !== "mailbox") {
+    if (eid !== this.identifier || role !== "mailbox") {
       this.#log.debug("ignoring end role: not a mailbox role for this witness", { role, eid });
       return;
     }
 
-    const existing = await this.#storage.getRole(cid, "mailbox", this.aid);
+    const existing = await this.#storage.getRole(cid, "mailbox", this.identifier);
     if (existing !== null && existing.body.dt >= message.body.dt) {
       this.#log.debug("ignoring end role: not newer than the stored one", { cid });
       return;
@@ -338,7 +338,7 @@ export class Witness {
     // Open to the controllers this witness already witnesses and to nobody else:
     // otherwise `POST /` is an unauthenticated write into shared storage, which
     // is a spam relay and a storage DoS.
-    if (!(await this.#authority(pre))?.state.witnesses.includes(this.aid)) {
+    if (!(await this.#authority(pre))?.state.witnesses.includes(this.identifier)) {
       this.#log.warn("ignoring forward: not a backer for the recipient", { pre, topic });
       return;
     }
@@ -374,7 +374,7 @@ export class Witness {
     }
 
     const log = await this.#authority(i);
-    if (!log?.state.witnesses.includes(this.aid)) {
+    if (!log?.state.witnesses.includes(this.identifier)) {
       this.#log.warn("ignoring query: not a backer for the mailbox owner", { aid: i });
       return [];
     }
@@ -468,7 +468,7 @@ export class Witness {
    * trying to reach the controller directly.
    */
   mailboxRole(cid: string): Promise<RoutedMessage<ReplyEventBody> | null> {
-    return this.#storage.getRole(cid, "mailbox", this.aid);
+    return this.#storage.getRole(cid, "mailbox", this.identifier);
   }
 
   /** This witness's own `/loc/scheme`, which a peer needs to dial the mailbox it just learned about. */
