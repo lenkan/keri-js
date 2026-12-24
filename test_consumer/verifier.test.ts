@@ -19,9 +19,10 @@ import {
   type Verification,
   verify,
 } from "keri";
-import { admit, grant, readGrant } from "keri/ipex";
+import { admit, grant, readAdmit, readGrant } from "keri/ipex";
 
 const SCHEMA = "EBfdlu8R27Fbx-ehrqwImnK-8Cm79sqbAQ4MmvEAYqao";
+const HOLDER = "EK6sRsUxUa4baTVYf_e2ketpucvddhhKHStYA7ho4foC";
 const [issuerKey, holderKey, verifierKey, next] = Array.from({ length: 4 }, () => generateKeyPair());
 
 function sign(event: PendingEvent, key: KeyPair): KeyEventLog {
@@ -46,10 +47,10 @@ class Verifier {
     // With what it knows, since the sender can leave out a revocation
     const result = await verify([this.#known, stream]);
 
-    const message = result.messages.find((signed) => readGrant(signed)?.recipient === this.identifier);
-    const presented = message && readGrant(message);
-    const issuance = presented && result.issuances.get(presented.credential);
-    if (!issuance) {
+    const message = result.messages.find((signed) => readGrant(signed, result)?.recipient === this.identifier);
+    const presented = message && readGrant(message, result);
+    const issuance = presented?.issuance;
+    if (!message || !issuance) {
       return result.problems.join("\n");
     }
 
@@ -171,6 +172,17 @@ describe("verifier", () => {
     assert.equal(answer, "The presentation is signed with keys that the holder has rotated away");
   });
 
+  test("should give no issuance for a grant whose credential is not verified", async () => {
+    const holder = createLog(holderKey);
+    const { issuance } = issued(holder);
+
+    const result = await verify([encode(present(holder, issuance, HOLDER))]);
+
+    const presented = readGrant(result.messages[0], result);
+    assert.equal(presented?.issuance, null);
+    assert.equal(presented?.credentialSaid, issuance.credential.said);
+  });
+
   test("should admit a grant, as KERIpy does", async () => {
     const holder = createLog(holderKey);
     const { issuer, issuance } = issued(holder);
@@ -181,5 +193,19 @@ describe("verifier", () => {
 
     const { r, p, rp, a } = admitting.message.body as Record<string, unknown>;
     assert.deepEqual({ r, p, rp, a }, { r: "/ipex/admit", p: signed.said, rp: "", a: { m: "" } });
+  });
+
+  test("should tell the issuer which grant was admitted", async () => {
+    const holder = createLog(holderKey);
+    const { issuer, issuance } = issued(holder);
+    const granting = issuer.exchange(grant({ issuance, recipient: holder.identifier, note: "Your LEI" }));
+    const granted = granting.addSignature(issuerKey.sign(granting.raw)).commit();
+    const admitting = holder.exchange(admit({ grant: granted, note: "Thanks" }));
+    const admitted = admitting.addSignature(holderKey.sign(admitting.raw)).commit();
+
+    const { messages } = await verify([encode([holder, admitted])]);
+
+    assert.deepEqual(readAdmit(messages[0]), { sender: holder.identifier, grantSaid: granted.said, note: "Thanks" });
+    assert.equal(readAdmit(granted), null);
   });
 });

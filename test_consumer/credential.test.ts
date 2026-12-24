@@ -51,8 +51,7 @@ test("issues, grants, stores, loads and revokes a credential", async () => {
   const received = await verify([encode([issuer, registry, signed])]);
 
   assert.deepEqual(received.problems, []);
-  assert.equal(received.issuances.get(credential.said)?.credential.issuee, HOLDER);
-  assert.equal(readGrant(received.messages[0])?.credential, credential.said);
+  assert.equal(readGrant(received.messages[0], received)?.issuance?.credential.issuee, HOLDER);
 
   // Revoke it, a year later and in another process
   const stored = encode([issuer, registry, issuance]);

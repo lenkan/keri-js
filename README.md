@@ -252,10 +252,14 @@ result.messages; // routed messages that are new, signed by a sender in `logs`
 result.referenced; // every identifier, registry and credential that the input mentions
 result.problems; // what did not verify, as text
 
-const grant = result.messages.map(readGrant).find((grant) => grant !== null);
-result.issuances.get(grant.credential)?.status; // "issued"
+const grant = result.messages.map((message) => readGrant(message, result)).find((grant) => grant !== null);
+grant.issuance?.status; // "issued", and there is no issuance when the credential did not verify
 known = result;
 ```
+
+Anyone who has seen a credential can grant it. When it is presented to you, check that
+`grant.issuance.credential.issuee` is `grant.sender`. When it is issued to you, check that the
+`issuer` is. Check that you trust the issuer in both cases.
 
 Where two inputs disagree, the first one wins, so put what you know before what you receive. That is
 also why a holder cannot hide a revocation that you already know of. A pending event holds its place
@@ -338,7 +342,7 @@ mailbox deposits from claiming the same slot.
 | -------------- | ---------------------------------------------------------------------------------------------------- |
 | `keri`         | logs, the events pending on them, `verify`, and reading and writing messages                         |
 | `keri/cesr`    | the byte layer: `parse`, `Decoder`, `Encoder`, the code tables, `VersionString`, base64url and UTF-8 |
-| `keri/ipex`    | the arguments of IPEX exchanges, `grant` and `admit`, and `readGrant`                                |
+| `keri/ipex`    | the arguments of IPEX exchanges, `grant` and `admit`, and `readGrant` and `readAdmit`                |
 | `keri/witness` | `Witness`, the `Store` port and `MemoryStore`                                                        |
 
 `parse` is in the first two: `keri` gives messages with their attachments, `keri/cesr` the frames they

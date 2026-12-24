@@ -80,7 +80,7 @@ describe("keri", () => {
   });
 
   test("makes the arguments of an IPEX exchange in keri/ipex", async () => {
-    assert.deepEqual(Object.keys(await import("keri/ipex")).sort(), ["admit", "grant", "readGrant"]);
+    assert.deepEqual(Object.keys(await import("keri/ipex")).sort(), ["admit", "grant", "readAdmit", "readGrant"]);
   });
 
   // No per-protocol subpath: it would hand out `incept` with the namespace stripped off, the one

@@ -74,6 +74,7 @@ describe(basename(import.meta.url), () => {
 
       assert.equal(signed.kind, "exchange");
       assert.equal(signed.recipient, third.publicKey);
+      assert.equal(signed.prior, second.publicKeyDigest);
       assert.deepEqual(signed.data, { words: ["one"] });
     });
 

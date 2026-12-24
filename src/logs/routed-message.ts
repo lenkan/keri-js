@@ -79,6 +79,8 @@ export interface SignedMessage {
   /** Whether those are still the latest keys of the sender. Keys that were rotated away may have been stolen. */
   readonly current: boolean;
   readonly recipient: string | null;
+  /** The SAID of the exchange that this answers */
+  readonly prior: string | null;
   readonly timestamp: Date;
   readonly route: string;
   readonly query: Record<string, unknown>;
@@ -262,6 +264,7 @@ class Pending implements PendingMessage {
       },
       current,
       recipient: typeof recipient === "string" ? recipient : null,
+      prior: typeof body.p === "string" && body.p !== "" ? body.p : null,
       timestamp: new Date(body.dt as string),
       route: body.r as string,
       query: (body.q as Record<string, unknown> | undefined) ?? {},
