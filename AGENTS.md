@@ -19,7 +19,7 @@ above it, the four protocol submodules (`key-events`, `registries`, `credentials
 make the messages of their protocol and nothing more, and `logs` is the public API: verified logs,
 what is pending on them, and `verify`. It is the only one built on all four, and decides what their
 messages mean. `witness` and `ipex` sit above the lot, reaching them through `../main.ts` the way a
-consumer would. The design, and why, is in `docs/plan/keri-api.md`.
+consumer would. The design, and why, is in `docs/design.md`.
 
 Each submodule has a `main.ts` that defines what it shows the others. `cesr` also has an
 `internal.ts`, since `keri/cesr` publishes its `main.ts`, and an import of `internal.ts` says at its

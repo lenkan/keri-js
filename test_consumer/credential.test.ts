@@ -6,7 +6,7 @@ import { grant, readGrant } from "keri/ipex";
 const SCHEMA = "EBfdlu8R27Fbx-ehrqwImnK-8Cm79sqbAQ4MmvEAYqao";
 const HOLDER = "EK6sRsUxUa4baTVYf_e2ketpucvddhhKHStYA7ho4foC";
 
-// Program 5 of docs/plan/keri-api, and the credential example of the README. Keep the two the same.
+// The credential example of the README. Keep the two the same.
 test("issues, grants, stores, loads and revokes a credential", async () => {
   const key = generateKeyPair();
   const next = generateKeyPair();

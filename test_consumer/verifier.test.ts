@@ -1,5 +1,5 @@
-// Program 6 of docs/plan/keri-api: a verifier that receives a grant, uses what it knows, and stores the
-// result. One process, which holds everything in memory.
+// A verifier that receives a grant, uses what it knows, and stores the result. One process, which holds
+// everything in memory.
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";

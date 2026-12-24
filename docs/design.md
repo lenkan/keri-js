@@ -1,0 +1,49 @@
+# Design
+
+With `keri` you hold verified logs, propose events, and add the evidence they need. Messages are only what goes in and
+out.
+
+## Rules
+
+1. **Nothing unverified looks verified.** They have different types: `KeyEventLog` and `PendingEvent`. A message from
+   `parse` is neither.
+2. **The library works out what an event needs**: which keys sign, which witnesses receipt, who anchors it. It never asks
+   for something it can work out.
+3. **One way in, one way forward.** Received data goes through `verify`. New events are proposed, completed and committed.
+4. **Words in arguments.** KERI's one-letter labels are only in message bodies.
+5. **Keys can be anywhere.** `sign` takes a signature as well as a signer, so signing can be async and on another machine.
+   Only `parse` and `verify` are async, since they read streams.
+6. **The version is chosen once, in `incept`.** What follows in a log is of its version, and a receipt is of the version of
+   its event.
+
+No network, no storage, no `node:` imports, and values are never modified.
+
+## Decisions
+
+- Evidence is signatures, receipts and anchors, with one method for each: `sign`, `receipt` and `anchor`. They throw on
+  evidence that is not valid. Someone who wants to drop it catches the error.
+- A log takes receipts and signatures that arrive after the commit.
+- A log does not know about registries, credentials or IPEX. It anchors seals. A registry and an issuance are logs of
+  their own.
+- `verify` does not call back to load anything. What is known is passed in.
+- The functions that make a bare message, with nothing checked, are not public. Two ways to do it is how checks get
+  skipped.
+- Loading a log replays it. A trusted snapshot would be faster, but is a way past rule 1.
+- `keri/witness` works with several workers on one store. It loads the log for each request, and claims the sequence
+  number in the store before it signs.
+
+## What KERIpy writes and `keri` does not
+
+`keri` reads and verifies these:
+
+- Data in `a` of an event that is not a seal.
+- Receipts with indexed signatures, or with more than one couple.
+- A v1 log that moves to v2 in a rotation, `xip`, and traits in a v2 rotation.
+
+## Not included
+
+- Key management, and the network and storage of a controller: those are built on top of `keri`
+- Groups of identifiers. In `keri` a group is keys and a threshold
+- Recovery and reserve rotations, and groups of weights in a threshold
+- ACDC v2: SAIDs over the most compact form, and blinded registries
+- Validating claims against their schema

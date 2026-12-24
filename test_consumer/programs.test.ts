@@ -1,5 +1,3 @@
-// Programs 1-4 of docs/plan/keri-api, in both versions.
-
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ed25519 } from "@noble/curves/ed25519.js";

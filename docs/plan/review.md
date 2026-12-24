@@ -132,7 +132,7 @@ Each of these is a breaking change. I recommend the first five.
 ## C. For the demo page and the witness deployment
 
 1. **CORS in the witness.** A preflight gets 405 today, and `Keri-Aid` is not exposed. This blocks a browser page
-   outright. Add `WitnessOptions.cors`.
+   outright. Any origin is allowed, with no option for it: there are no cookies, and polls are signed.
 2. **Reasons in rejections.** Every rejection is `400 {"error":"Bad Request"}`. Return the `WitnessError` message, and
    show `logger: console` in the example.
 3. **A witness client in `keri/witness`.**
@@ -140,7 +140,10 @@ Each of these is a breaking change. I recommend the first five.
    - KAWA's second pass, giving each witness the other witnesses' receipts, is left out silently. A fresh verifier then
      sees the old keys after a rotation, with no problem reported (confirmed).
    - Reading a mailbox means parsing SSE by hand.
-   - Fix: either `collectReceipts` from `receiptor.d.ts`, or small pure helpers.
+   - Fix: `createReceiptor({ fetch, witnesses, timeout })`, where the timeout is for each request. `collect(event)` gives
+     `{ receipts, failures }` and shares the receipts itself. The caller adds them to the event.
+   - **A witness cannot be added in a rotation** (confirmed). It never gets the earlier events: `POST /` ignores key
+     events, and `/receipts` refuses events from before it was a witness. KERIpy sends them to `POST /`. Fix this first.
 4. **A log view.** Rendering history today needs `body.t/s/k/a`. Add `log.events`: type, sequence, said, state, anchors,
    signatures, receipts.
 5. **The deploy example.**
@@ -174,7 +177,6 @@ Each of these is a breaking change. I recommend the first five.
 - Docs:
   - `keri.md:7` still says the API only makes v1.
   - `keri.md:107` has the rotation rule wrong.
-  - The Status section of `keri-api.md` contradicts item 12 on `formatDate`.
 - For a port to other languages: write `docs/specs/api-model.md`, a language-neutral model. It should cover:
   - pending to committed, and late evidence;
   - first-seen and escrow;
