@@ -45,6 +45,16 @@ function withSubject(response: Response, aid: string): Response {
   return response;
 }
 
+/** Any origin, since there are no cookies to protect: what is not public is asked for with a signature. */
+function withCors(response: Response): Response {
+  response.headers.set("Access-Control-Allow-Origin", "*");
+  response.headers.set("Access-Control-Allow-Methods", "GET, POST");
+  response.headers.set("Access-Control-Allow-Headers", "Content-Type, CESR-ATTACHMENT");
+  response.headers.set("Access-Control-Expose-Headers", "Keri-Aid");
+  response.headers.set("Access-Control-Max-Age", "86400");
+  return response;
+}
+
 export function createRouter(witness: Witness, options: RouterOptions = {}): (request: Request) => Promise<Response> {
   const log = logger(options.logger);
 
@@ -141,7 +151,7 @@ export function createRouter(witness: Witness, options: RouterOptions = {}): (re
     return new Response(null, { status: 200 });
   }
 
-  return async function handler(request: Request): Promise<Response> {
+  async function route(request: Request): Promise<Response> {
     const { method } = request;
     const pathname = new URL(request.url).pathname;
 
@@ -175,5 +185,9 @@ export function createRouter(witness: Witness, options: RouterOptions = {}): (re
     }
 
     return new Response("Not Found", { status: 404 });
+  }
+
+  return async function handler(request: Request): Promise<Response> {
+    return withCors(request.method === "OPTIONS" ? new Response(null, { status: 204 }) : await route(request));
   };
 }

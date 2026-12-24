@@ -103,6 +103,36 @@ describe(basename(import.meta.url), () => {
     });
   });
 
+  describe("cors", () => {
+    test("should answer a preflight for a request with an attachment", async () => {
+      const response = await makeWitness().fetch(
+        request("/receipts", {
+          method: "OPTIONS",
+          headers: { "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "cesr-attachment" },
+        }),
+      );
+
+      assert.strictEqual(response.status, 204);
+      assert.strictEqual(response.headers.get("Access-Control-Allow-Origin"), "*");
+      assert.strictEqual(response.headers.get("Access-Control-Allow-Methods"), "GET, POST");
+      assert.strictEqual(response.headers.get("Access-Control-Allow-Headers"), "Content-Type, CESR-ATTACHMENT");
+    });
+
+    test("should let a page read an OOBI and whom it is about", async () => {
+      const response = await makeWitness().fetch(request("/oobi"));
+
+      assert.strictEqual(response.headers.get("Access-Control-Allow-Origin"), "*");
+      assert.strictEqual(response.headers.get("Access-Control-Expose-Headers"), "Keri-Aid");
+    });
+
+    test("should let a page read why it was rejected", async () => {
+      const response = await makeWitness().fetch(request("/receipts", { method: "POST" }));
+
+      assert.strictEqual(response.status, 400);
+      assert.strictEqual(response.headers.get("Access-Control-Allow-Origin"), "*");
+    });
+  });
+
   describe("message request", () => {
     test("should return 400 when CESR-ATTACHMENT header is missing", async () => {
       const context = new TestContext();
