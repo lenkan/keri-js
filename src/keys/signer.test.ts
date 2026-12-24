@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 import { decodePrimitive, encodePrimitive, indexedSignatures, signatures } from "../cesr/main.ts";
 import { nextKeyDigest } from "./digest.ts";
 import { generateKeyPair } from "./keys.ts";
-import { ed25519Signer, indexSignatures } from "./signer.ts";
+import { ed25519Signer, encodePublicKey, encodeSignature, indexSignatures, type PublicKeyOptions } from "./signer.ts";
 import { verifySignatures } from "./verify.ts";
 
 describe(basename(import.meta.url), () => {
@@ -29,6 +29,33 @@ describe(basename(import.meta.url), () => {
       const signer = ed25519Signer(privateKey);
       const other = new TextEncoder().encode("other message");
       assert.notDeepEqual(signer.sign(payload), signer.sign(other));
+    });
+  });
+
+  describe("encodePublicKey", () => {
+    test("should encode an ArrayBuffer, which WebCrypto gives, like the same bytes", () => {
+      const bytes = new Uint8Array(32).fill(1);
+
+      assert.equal(encodePublicKey(bytes.buffer), encodePublicKey(bytes));
+    });
+
+    test("should throw on an algorithm that is not supported", () => {
+      const options = { algorithm: "P-256" } as unknown as PublicKeyOptions;
+
+      assert.throws(() => encodePublicKey(new Uint8Array(32), options), /P-256/);
+    });
+
+    test("should throw on a key of another length", () => {
+      assert.throws(() => encodePublicKey(new Uint8Array(65)));
+    });
+  });
+
+  describe("encodeSignature", () => {
+    test("should encode an ArrayBuffer, which WebCrypto gives, like the same bytes", () => {
+      const { publicKey } = generateKeyPair();
+      const bytes = new Uint8Array(64).fill(1);
+
+      assert.equal(encodeSignature(publicKey, bytes.buffer), encodeSignature(publicKey, bytes));
     });
   });
 

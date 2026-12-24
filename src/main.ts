@@ -50,9 +50,9 @@ export type {
 } from "./events/main.ts";
 export { encode, encodeAttachments, parse } from "./events/main.ts";
 export type {
-  Ed25519SignerOptions,
   GenerateKeyPairOptions,
   KeyPair,
+  PublicKeyOptions,
   Signature,
   Signer,
 } from "./keys/main.ts";

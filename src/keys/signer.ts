@@ -22,16 +22,18 @@ export interface Signer {
 export interface Signature {
   publicKey: string;
   /** CESR text, or the plain bytes that WebCrypto or a KMS gives. The key says which algorithm it is. */
-  signature: string | Uint8Array;
+  signature: string | Uint8Array | ArrayBuffer;
 }
 
-export interface Ed25519SignerOptions {
+export interface PublicKeyOptions {
+  /** Ed25519 when left out, which is the only one so far */
+  algorithm?: "Ed25519";
   /** Emit the public key under `Ed25519N`, committing the AID to never rotate. */
   nonTransferable?: boolean;
 }
 
-export function ed25519Signer(privateKey: Uint8Array, options?: Ed25519SignerOptions): Signer {
-  const publicKey = encodePublicKey(ed25519.getPublicKey(privateKey), options);
+export function ed25519Signer(privateKey: Uint8Array, options?: { nonTransferable?: boolean }): Signer {
+  const publicKey = encodePublicKey(ed25519.getPublicKey(privateKey), { nonTransferable: options?.nonTransferable });
 
   return {
     publicKey,
@@ -41,16 +43,20 @@ export function ed25519Signer(privateKey: Uint8Array, options?: Ed25519SignerOpt
   };
 }
 
-/** An Ed25519 public key in CESR, from the plain bytes that WebCrypto or a KMS gives */
-export function encodePublicKey(bytes: Uint8Array, options?: Ed25519SignerOptions): string {
-  return encodePrimitive(keys, { code: options?.nonTransferable ? "B" : "D", value: bytes });
+/** A public key in CESR, from the plain bytes that WebCrypto or a KMS gives */
+export function encodePublicKey(bytes: Uint8Array | ArrayBuffer, options?: PublicKeyOptions): string {
+  const algorithm = options?.algorithm ?? "Ed25519";
+  if (algorithm !== "Ed25519") {
+    throw new Error(`Unsupported key algorithm: ${algorithm}`);
+  }
+  return encodePrimitive(keys, { code: options?.nonTransferable ? "B" : "D", value: new Uint8Array(bytes) });
 }
 
 /** The signature codes of each key code */
 const SIGNATURE_CODES: Readonly<Record<string, "0B">> = { B: "0B", D: "0B" };
 
 /** A signature in CESR, also when it is the plain bytes that WebCrypto or a KMS gives. */
-export function encodeSignature(publicKey: string, signature: string | Uint8Array): string {
+export function encodeSignature(publicKey: string, signature: Signature["signature"]): string {
   if (typeof signature === "string") {
     return signature;
   }
@@ -59,7 +65,7 @@ export function encodeSignature(publicKey: string, signature: string | Uint8Arra
   if (!code) {
     throw new Error(`Unsupported key: ${publicKey}`);
   }
-  return encodePrimitive(signatures, { code, value: signature });
+  return encodePrimitive(signatures, { code, value: new Uint8Array(signature) });
 }
 
 /** The indexed codes of each signature code: for a small index and a large one, with an ondex or without */

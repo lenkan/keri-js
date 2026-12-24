@@ -26,10 +26,10 @@ describe("keri", () => {
 
   test("signs with a key that WebCrypto holds", async () => {
     const key = (await crypto.subtle.generateKey("Ed25519", false, ["sign"])) as CryptoKeyPair;
-    const publicKey = encodePublicKey(new Uint8Array(await crypto.subtle.exportKey("raw", key.publicKey)));
+    const publicKey = encodePublicKey(await crypto.subtle.exportKey("raw", key.publicKey));
 
     const inception = incept({ keys: [publicKey], next: [digest(generateKeyPair().publicKey)] });
-    const signature = new Uint8Array(await crypto.subtle.sign("Ed25519", key.privateKey, inception.raw));
+    const signature = await crypto.subtle.sign("Ed25519", key.privateKey, inception.raw);
     const log = inception.addSignature({ publicKey, signature }).commit();
 
     assert.equal(log.state.keys[0], publicKey);

@@ -8,11 +8,11 @@
 export { type DigestCode, digest, digestCode, digestWith, indexOfCommitment, nextKeyDigest } from "./digest.ts";
 export { type GenerateKeyPairOptions, generateKeyPair, isTransferable, type KeyPair } from "./keys.ts";
 export {
-  type Ed25519SignerOptions,
   ed25519Signer,
   encodePublicKey,
   encodeSignature,
   indexSignatures,
+  type PublicKeyOptions,
   type Signature,
   type Signer,
 } from "./signer.ts";

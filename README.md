@@ -61,10 +61,10 @@ itself. `encodePublicKey` makes its public key from the plain bytes, and the res
 
 ```ts
 const key = await crypto.subtle.generateKey("Ed25519", false, ["sign"]);
-const publicKey = encodePublicKey(new Uint8Array(await crypto.subtle.exportKey("raw", key.publicKey)));
+const publicKey = encodePublicKey(await crypto.subtle.exportKey("raw", key.publicKey));
 
 const inception = incept({ keys: [publicKey], next: [nextDigest] });
-const signature = new Uint8Array(await crypto.subtle.sign("Ed25519", key.privateKey, inception.raw));
+const signature = await crypto.subtle.sign("Ed25519", key.privateKey, inception.raw);
 const log = inception.addSignature({ publicKey, signature }).commit();
 ```
 
