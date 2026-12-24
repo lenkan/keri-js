@@ -1,4 +1,27 @@
-export type Threshold = string | readonly string[];
+/**
+ * A count, or one weight per key, such as ["1/2", "1/2", "1/2"]. KERI also has weights in groups that must all
+ * be met, such as [["1/2", "1/2"], ["1"]]. Those are not supported yet, and throw.
+ */
+export type Threshold = number | readonly string[] | readonly (readonly string[])[];
+
+/** As it is in an event, where a count is in hex: ten is "a" */
+export type EncodedThreshold = string | readonly string[];
+
+export function encodeThreshold(threshold: Threshold): string | string[] {
+  if (typeof threshold === "number") {
+    return threshold.toString(16);
+  }
+  return threshold.map((weight) => {
+    if (typeof weight !== "string") {
+      throw new Error(`A threshold with groups of weights is not supported: ${JSON.stringify(threshold)}`);
+    }
+    return weight;
+  });
+}
+
+export function decodeThreshold(threshold: EncodedThreshold): Threshold {
+  return typeof threshold === "string" ? Number.parseInt(threshold, 16) : [...threshold];
+}
 
 export interface WeightedThreshold {
   weights: number[];
@@ -57,7 +80,7 @@ function parseWeight(weight: string): [number, number] {
   return [numerator, denominator];
 }
 
-export function parseThreshold(threshold: Threshold, numKeys: number): WeightedThreshold {
+export function parseThreshold(threshold: EncodedThreshold, numKeys: number): WeightedThreshold {
   if (typeof threshold === "string") {
     // An unweighted threshold is hex — ten is "a" — while the parts of a weight are decimal.
     const required = parsePositiveInteger(threshold, `Invalid threshold: ${threshold}`, 16);

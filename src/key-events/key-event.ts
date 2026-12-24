@@ -1,4 +1,3 @@
-import { decodePrimitive, keys, prefixes } from "../cesr/main.ts";
 import {
   bodyOf,
   type CredentialMessage,
@@ -9,73 +8,68 @@ import {
   type InteractEventBody,
   type IssueEventBody,
   KERI_VERSION_STRINGS,
-  type KeriVersion,
+  type KeyEventBody,
   type KeyEventMessage,
   keyEventMessage,
   type RegistryMessage,
   type RotateEventBody,
-  verifyEventSaid,
 } from "../events/main.ts";
-import { isTransferable, type Threshold } from "../keys/main.ts";
+import { encodeThreshold, isTransferable, type Threshold } from "../keys/main.ts";
+import { encodeSeal, type Seal } from "./seal.ts";
 
 export interface InceptArgs {
-  signingKeys: readonly string[];
-  signingThreshold?: Threshold;
-  nextKeyDigests: readonly string[];
+  /** 1 when left out */
+  version?: 1 | 2;
+  keys: readonly string[];
+  /** Every key when left out, where KERIpy takes a majority. So does `nextThreshold`. */
+  threshold?: Threshold;
+  /** Digests of the next keys: `publicKeyDigest` of a key pair, or `digest(publicKey)` */
+  next: readonly string[];
   nextThreshold?: Threshold;
-  backers?: readonly string[];
-  backerThreshold?: number;
-  /** Configuration traits, from KERI's `TraitDex`: `EO` (establishment only), `DND` (do not delegate). */
-  configTraits?: string[];
-}
-
-export interface DelegatedInceptArgs extends InceptArgs {
-  delegator: string;
-}
-
-/** The event that the next one follows */
-export interface Prior {
-  identifier: string;
-  sequence: number;
-  digest: string;
-  /** The backers after it */
-  backers: readonly string[];
+  witnesses?: readonly string[];
+  /** The fault-tolerant one when left out: all three of three, and three of four */
+  witnessThreshold?: number;
+  delegator?: string;
+  /** No interaction events, only rotations */
+  establishmentOnly?: boolean;
+  /** It may not delegate */
+  doNotDelegate?: boolean;
 }
 
 export interface RotateArgs {
-  signingKeys: readonly string[];
-  signingThreshold?: Threshold;
-  nextKeyDigests: readonly string[];
+  keys: readonly string[];
+  threshold?: Threshold;
+  next: readonly string[];
   nextThreshold?: Threshold;
-  removeBackers?: readonly string[];
-  addBackers?: readonly string[];
-  backerThreshold?: number;
-  data?: readonly Record<string, unknown>[];
+  /** The whole new set. Unchanged when left out. */
+  witnesses?: readonly string[];
+  witnessThreshold?: number;
+  anchors?: Seal[];
 }
 
-/** KERI writes a threshold in hex: ten is `"a"`, sixteen is `"10"`. */
-function toThreshold(count: number): string {
-  return count.toString(16);
+/** What an event needs of the key state it follows */
+export interface Prior {
+  identifier: string;
+  version: 1 | 2;
+  sequence: number;
+  digest: string;
+  witnesses: readonly string[];
+  witnessThreshold: number;
+  delegator: string | null;
 }
 
 /**
- * Defaults to KERI's `ample`: the smallest threshold that still tolerates the
- * largest fault count the backer set admits. Not a plain majority — three
- * backers require all three.
+ * KERI's `ample`: the smallest threshold that still tolerates the largest fault count the witnesses
+ * admit. Not a plain majority: three witnesses require all three.
  */
-function backerThreshold(explicit: number | undefined, backers: readonly string[]): string {
-  if (explicit !== undefined) {
-    return toThreshold(explicit);
+function ampleThreshold(witnesses: number): number {
+  if (witnesses === 0) {
+    return 0;
   }
 
-  const n = backers.length;
-  if (n === 0) {
-    return "0";
-  }
-
-  const least = Math.max(1, Math.floor((n - 1) / 3));
-  const most = Math.max(1, Math.ceil((n - 1) / 3));
-  return toThreshold(Math.min(n, Math.ceil((n + least + 1) / 2), Math.ceil((n + most + 1) / 2)));
+  const least = Math.max(1, Math.floor((witnesses - 1) / 3));
+  const most = Math.max(1, Math.ceil((witnesses - 1) / 3));
+  return Math.min(witnesses, Math.ceil((witnesses + least + 1) / 2), Math.ceil((witnesses + most + 1) / 2));
 }
 
 /**
@@ -100,122 +94,89 @@ export function attachSourceSeal(
   return { ...message, sourceSeals: [...message.sourceSeals, seal] };
 }
 
-function inceptionFields(args: InceptArgs) {
-  const keys = args.signingKeys;
-  if (keys.length === 0) {
-    throw new Error("No keys provided in inception event");
-  }
-
-  const backers = args.backers ?? [];
-
+function keyFields({ keys, threshold, next, nextThreshold }: InceptArgs | RotateArgs) {
   return {
-    s: "0",
-    kt: args.signingThreshold ?? toThreshold(keys.length),
+    kt: encodeThreshold(threshold ?? keys.length),
     k: [...keys],
-    nt: args.nextThreshold ?? toThreshold(args.nextKeyDigests.length),
-    n: [...args.nextKeyDigests],
-    bt: backerThreshold(args.backerThreshold, backers),
-    b: [...backers],
-    c: [...(args.configTraits ?? [])],
-    a: [],
+    nt: encodeThreshold(nextThreshold ?? next.length),
+    n: [...next],
   };
 }
 
-export function createInception(version: KeriVersion, args: InceptArgs): KeyEventMessage<InceptEventBody> {
-  const fields = inceptionFields(args);
-  const [key] = args.signingKeys;
-  const transferable = args.signingKeys.length > 1 || isTransferable(key);
+/** A delegated one when there is a delegator */
+export function createInception(args: InceptArgs): KeyEventMessage<InceptEventBody | DipEventBody> {
+  const { keys, witnesses = [], delegator } = args;
+  const [key] = keys;
+  if (key === undefined) {
+    throw new Error("No keys provided in inception event");
+  }
 
-  return keyEventMessage(
-    encodeEvent<InceptEventBody>({
-      v: KERI_VERSION_STRINGS[version],
-      t: "icp",
-      d: "",
-      i: transferable ? "" : key,
-      ...fields,
-    }),
-  );
-}
+  const v = KERI_VERSION_STRINGS[args.version ?? 1];
+  const fields = {
+    s: "0",
+    ...keyFields(args),
+    bt: (args.witnessThreshold ?? ampleThreshold(witnesses.length)).toString(16),
+    b: [...witnesses],
+    c: [...(args.establishmentOnly ? ["EO"] : []), ...(args.doNotDelegate ? ["DND"] : [])],
+    a: [],
+  };
 
-export function createDelegatedInception(
-  version: KeriVersion,
-  args: DelegatedInceptArgs,
-): KeyEventMessage<DipEventBody> {
-  return keyEventMessage(
-    encodeEvent<DipEventBody>({
-      v: KERI_VERSION_STRINGS[version],
-      t: "dip",
-      d: "",
-      i: "",
-      ...inceptionFields(args),
-      di: args.delegator,
-    }),
-  );
+  if (delegator) {
+    return keyEventMessage(encodeEvent<DipEventBody>({ v, t: "dip", d: "", i: "", ...fields, di: delegator }));
+  }
+
+  const i = keys.length > 1 || isTransferable(key) ? "" : key;
+  return keyEventMessage(encodeEvent<InceptEventBody>({ v, t: "icp", d: "", i, ...fields }));
 }
 
 function continuationFields(prior: Prior) {
   return { i: prior.identifier, s: (prior.sequence + 1).toString(16), p: prior.digest };
 }
 
-export function createInteraction(
-  version: KeriVersion,
-  prior: Prior,
-  data: readonly Record<string, unknown>[],
-): KeyEventMessage<InteractEventBody> {
+export function createInteraction(prior: Prior, anchors: readonly Seal[]): KeyEventMessage<InteractEventBody> {
   return keyEventMessage(
     encodeEvent<InteractEventBody>({
-      v: KERI_VERSION_STRINGS[version],
+      v: KERI_VERSION_STRINGS[prior.version],
       t: "ixn",
       d: "",
       ...continuationFields(prior),
-      a: [...data],
+      a: anchors.map(encodeSeal),
     }),
   );
 }
 
-function rotationFields(version: KeriVersion, prior: Prior, args: RotateArgs) {
-  const removed = args.removeBackers ?? [];
-  const added = args.addBackers ?? [];
-  const backers = prior.backers.filter((backer) => !removed.includes(backer)).concat(added);
+/** A delegated one when the log has a delegator */
+export function createRotation(prior: Prior, args: RotateArgs): KeyEventMessage<RotateEventBody | DrtEventBody> {
+  const { witnesses = prior.witnesses } = args;
+  // Unchanged witnesses keep their threshold, which may not be the one that is worked out from them.
+  const unchanged = args.witnesses ? undefined : prior.witnessThreshold;
 
-  return {
+  const v = KERI_VERSION_STRINGS[prior.version];
+  const fields = {
     ...continuationFields(prior),
-    kt: args.signingThreshold ?? toThreshold(args.signingKeys.length),
-    k: [...args.signingKeys],
-    nt: args.nextThreshold ?? toThreshold(args.nextKeyDigests.length),
-    n: [...args.nextKeyDigests],
-    bt: backerThreshold(args.backerThreshold, backers),
-    br: [...removed],
-    ba: [...added],
-    ...(version === 2 && { c: [] }),
-    a: [...(args.data ?? [])],
+    ...keyFields(args),
+    bt: (args.witnessThreshold ?? unchanged ?? ampleThreshold(witnesses.length)).toString(16),
+    br: prior.witnesses.filter((witness) => !witnesses.includes(witness)),
+    ba: witnesses.filter((witness) => !prior.witnesses.includes(witness)),
+    ...(prior.version === 2 && { c: [] }),
+    a: (args.anchors ?? []).map(encodeSeal),
   };
+
+  return prior.delegator
+    ? keyEventMessage(encodeEvent<DrtEventBody>({ v, t: "drt", d: "", ...fields }))
+    : keyEventMessage(encodeEvent<RotateEventBody>({ v, t: "rot", d: "", ...fields }));
 }
 
-export function createRotation(version: KeriVersion, prior: Prior, args: RotateArgs): KeyEventMessage<RotateEventBody> {
-  return keyEventMessage(
-    encodeEvent<RotateEventBody>({
-      v: KERI_VERSION_STRINGS[version],
-      t: "rot",
-      d: "",
-      ...rotationFields(version, prior, args),
-    }),
-  );
+export function isInception(body: KeyEventBody): body is InceptEventBody | DipEventBody {
+  return body.t === "icp" || body.t === "dip";
 }
 
-export function createDelegatedRotation(
-  version: KeriVersion,
-  prior: Prior,
-  args: RotateArgs,
-): KeyEventMessage<DrtEventBody> {
-  return keyEventMessage(
-    encodeEvent<DrtEventBody>({
-      v: KERI_VERSION_STRINGS[version],
-      t: "drt",
-      d: "",
-      ...rotationFields(version, prior, args),
-    }),
-  );
+export function isRotation(body: KeyEventBody): body is RotateEventBody | DrtEventBody {
+  return body.t === "rot" || body.t === "drt";
+}
+
+export function isDelegated(body: KeyEventBody): body is DipEventBody | DrtEventBody {
+  return body.t === "dip" || body.t === "drt";
 }
 
 /** The `t` values that belong in a Key Event Log. `rct` is not one — a receipt is *about* an event. */
@@ -223,29 +184,4 @@ const KEL_EVENT_TYPES: ReadonlySet<string> = new Set(["icp", "ixn", "rot", "dip"
 
 export function isKelEventType(t: unknown): boolean {
   return typeof t === "string" && KEL_EVENT_TYPES.has(t);
-}
-
-/** Binds the identifier to the event: either as its SAID, or as the one key that signs it. */
-export function verifyInception(body: InceptEventBody | DipEventBody): void {
-  if (body.s !== "0") {
-    throw new Error(`Inception event must have sequence number 0, got ${body.s}`);
-  }
-
-  // Covers `i` too, unless it is a key.
-  const said = verifyEventSaid(body);
-  if (!said.ok) {
-    throw new Error(said.error);
-  }
-
-  if (body.t === "dip" || !Object.hasOwn(keys.codes, decodePrimitive(prefixes, body.i).code)) {
-    return;
-  }
-
-  if (body.k.length !== 1 || body.k[0] !== body.i) {
-    throw new Error(`Identifier ${body.i} is a key, so it must be the only signing key`);
-  }
-
-  if (!isTransferable(body.i) && (body.n.length > 0 || body.b.length > 0 || body.a.length > 0)) {
-    throw new Error(`Non-transferable identifier ${body.i} cannot have next keys, backers or seals`);
-  }
 }

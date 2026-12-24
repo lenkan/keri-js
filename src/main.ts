@@ -48,6 +48,7 @@ export type {
   UnknownMessage,
 } from "./events/main.ts";
 export { encode, encodeAttachments, parse } from "./events/main.ts";
+export type { DigestSeal, EventSeal, InceptArgs, RotateArgs, Seal, UnknownSeal } from "./key-events/main.ts";
 export type {
   Ed25519Signer,
   GenerateKeyPairOptions,
@@ -55,15 +56,13 @@ export type {
   PublicKeyOptions,
   Signature,
   Signer,
+  Threshold,
 } from "./keys/main.ts";
 export { digest, ed25519Signer, encodePublicKey, generateKeyPair } from "./keys/main.ts";
 export type {
   Credential,
   CredentialArgs,
-  DigestSeal,
-  EventSeal,
   ExchangeArgs,
-  InceptArgs,
   Issuance,
   KeyEventLog,
   KeyState,
@@ -75,11 +74,7 @@ export type {
   QueryArgs,
   Registry,
   ReplyArgs,
-  RotateArgs,
-  Seal,
   SignedMessage,
-  Threshold,
-  UnknownSeal,
   Verification,
   VerifyInput,
 } from "./logs/main.ts";

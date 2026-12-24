@@ -39,6 +39,7 @@ export {
   timestamp,
   verifyEventSaid,
 } from "./encode.ts";
+export { verifyKeyOrder } from "./key-order.ts";
 export type {
   Couple,
   CredentialMessage,

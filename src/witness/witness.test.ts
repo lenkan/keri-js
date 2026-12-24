@@ -294,11 +294,11 @@ describe(basename(import.meta.url), () => {
     test("should reject an event whose threshold cannot be met", async () => {
       const witness = makeWitness();
       const key = generateKeyPair();
-      const unmeetable = createInception(1, {
-        signingKeys: [key.publicKey],
-        signingThreshold: "2",
-        nextKeyDigests: [],
-        backers: [witness.identifier],
+      const unmeetable = createInception({
+        keys: [key.publicKey],
+        threshold: 2,
+        next: [],
+        witnesses: [witness.identifier],
       });
       const msg = { ...unmeetable, signatures: [signRaw(unmeetable.raw, key.privateKey, 0)] };
 

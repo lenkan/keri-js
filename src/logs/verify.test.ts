@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 import { readFixture } from "../../test_utils/fixture.ts";
 import { decodePrimitive, encodePrimitive, indexedSignatures } from "../cesr/main.ts";
 import { encode, type KeyEventMessage, parse } from "../events/main.ts";
-import { createInception } from "../key-events/main.ts";
+import { createInception, type Seal } from "../key-events/main.ts";
 import { generateKeyPair } from "../keys/main.ts";
 import {
   createCredential,
@@ -15,7 +15,6 @@ import {
   type KeyEventLog,
   type PendingEvent,
   type Registry,
-  type Seal,
   type Verification,
   verify,
 } from "./main.ts";
@@ -249,11 +248,7 @@ describe(basename(import.meta.url), () => {
 
     test("should report an event whose threshold cannot be met, and give the other logs", async () => {
       const log = createLog();
-      const unmeetable = createInception(1, {
-        signingKeys: [second.publicKey],
-        signingThreshold: "2",
-        nextKeyDigests: [],
-      });
+      const unmeetable = createInception({ keys: [second.publicKey], threshold: 2, next: [] });
 
       const result = await verify([encode([unmeetable, ...log.messages])]);
 

@@ -1,5 +1,5 @@
 import { type CodeTable, decodePrimitive, digests, keys, prefixes } from "../../cesr/main.ts";
-import type { Threshold } from "../../keys/main.ts";
+import type { EncodedThreshold } from "../../keys/main.ts";
 
 export interface Field<T = unknown> {
   readonly name: string;
@@ -79,7 +79,7 @@ function isEmptyOr(is: (value: unknown) => value is string): (value: unknown) =>
   return (value): value is string => value === "" || is(value);
 }
 
-function isThreshold(value: unknown): value is Threshold {
+function isThreshold(value: unknown): value is EncodedThreshold {
   return isHex(value) || isListOf(isText)(value);
 }
 
@@ -107,7 +107,7 @@ function texts(name: string): Field<string[]> {
   return { name, is: isListOf(isText) };
 }
 
-function threshold(name: string): Field<Threshold> {
+function threshold(name: string): Field<EncodedThreshold> {
   return { name, is: isThreshold };
 }
 

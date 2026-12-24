@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { encode } from "../events/main.ts";
+import type { Seal } from "../key-events/main.ts";
 import { generateKeyPair } from "../keys/main.ts";
 import * as Registries from "../registries/main.ts";
 import {
@@ -11,7 +12,6 @@ import {
   issue,
   type KeyEventLog,
   type PendingEvent,
-  type Seal,
   verify,
 } from "./main.ts";
 

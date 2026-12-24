@@ -1,33 +1,35 @@
-import { decodePrimitive, indexedSignatures, VersionString } from "../cesr/main.ts";
+import { decodePrimitive, indexedSignatures } from "../cesr/main.ts";
 import {
   bodyOf,
   type KeyEventBody,
   type KeyEventMessage,
   type ReceiptMessage,
   type SourceSeal,
-  verifyEventSaid,
 } from "../events/main.ts";
 import {
-  createDelegatedInception,
-  createDelegatedRotation,
   createInception,
   createInteraction,
   createRotation,
-  type Prior,
+  decodeSeal,
+  type EventSeal,
+  type InceptArgs,
+  isDelegated,
+  isInception,
+  isRotation,
+  type RotateArgs,
   receipt,
-  verifyInception,
+  type Seal,
 } from "../key-events/main.ts";
 import {
   indexOfCommitment,
-  indexSignatures,
-  parseThreshold,
+  indexSignature,
   type Signature,
   type Signer,
   signatureOf,
+  type Threshold,
   verifySignature,
-  verifySignatures,
 } from "../keys/main.ts";
-import { verifyKeyOrder } from "./key-order.ts";
+import { applyEvent, type KeyState } from "./key-state.ts";
 import {
   createExchange,
   createQuery,
@@ -37,82 +39,7 @@ import {
   type QueryArgs,
   type ReplyArgs,
 } from "./routed-message.ts";
-
-/**
- * A count, or one weight per key, such as ["1/2", "1/2", "1/2"]. KERI also has weights in groups that must all
- * be met, such as [["1/2", "1/2"], ["1"]]. Those are not supported yet, and throw.
- */
-export type Threshold = number | readonly string[] | readonly (readonly string[])[];
-
-export interface EventSeal {
-  kind: "event";
-  identifier: string;
-  sequence: number;
-  digest: string;
-}
-
-/** The digest of anything */
-export interface DigestSeal {
-  kind: "digest";
-  digest: string;
-}
-
-/** Anything else, as it is in the event */
-export interface UnknownSeal {
-  kind: "unknown";
-  data: Record<string, unknown>;
-}
-
-/** What a key event anchors. More kinds may come, and those are `unknown` until then. */
-export type Seal = EventSeal | DigestSeal | UnknownSeal;
-
-export interface InceptArgs {
-  /** 1 when left out */
-  version?: 1 | 2;
-  keys: readonly string[];
-  /** Every key when left out, where KERIpy takes a majority. So does `nextThreshold`. */
-  threshold?: Threshold;
-  /** Digests of the next keys: `publicKeyDigest` of a key pair, or `digest(publicKey)` */
-  next: readonly string[];
-  nextThreshold?: Threshold;
-  witnesses?: readonly string[];
-  /** The fault-tolerant one when left out: all three of three, and three of four */
-  witnessThreshold?: number;
-  delegator?: string;
-  /** No interaction events, only rotations */
-  establishmentOnly?: boolean;
-  /** It may not delegate */
-  doNotDelegate?: boolean;
-}
-
-export interface RotateArgs {
-  keys: readonly string[];
-  threshold?: Threshold;
-  next: readonly string[];
-  nextThreshold?: Threshold;
-  /** The whole new set. Unchanged when left out. */
-  witnesses?: readonly string[];
-  witnessThreshold?: number;
-  anchors?: Seal[];
-}
-
-export interface KeyState {
-  identifier: string;
-  version: 1 | 2;
-  /** Exact up to 2^53, as every sequence number here */
-  sequence: number;
-  /** The SAID of the last event */
-  digest: string;
-  keys: readonly string[];
-  threshold: Threshold;
-  next: readonly string[];
-  nextThreshold: Threshold;
-  witnesses: readonly string[];
-  witnessThreshold: number;
-  delegator: string | null;
-  establishmentOnly: boolean;
-  doNotDelegate: boolean;
-}
+import { addIndexed, indexOf, unsigned, verifyIndexed } from "./signatures.ts";
 
 /** One event of a log, for showing its history */
 export interface LogEvent {
@@ -231,7 +158,7 @@ export interface Speaker {
 export function speakerOf(log: KeyEventLog | PendingEvent, at?: { s: string; d: string }): Speaker {
   const entries = entriesOf(log);
   const { state } = lastOf(entries);
-  const establishments = entries.filter(({ body }) => body.t !== "ixn");
+  const establishments = entries.filter(({ body }) => isInception(body) || isRotation(body));
   const latest = lastOf(establishments);
   const entry = at ? establishments.find(({ body }) => body.s === at.s && body.d === at.d) : latest;
 
@@ -270,22 +197,7 @@ function committedEntriesOf(log: KeyEventLog): Entries {
 }
 
 export function incept(args: InceptArgs): PendingEvent {
-  const version = args.version ?? 1;
-  const legacy = {
-    signingKeys: args.keys,
-    signingThreshold: bodyThreshold(args.threshold),
-    nextKeyDigests: args.next,
-    nextThreshold: bodyThreshold(args.nextThreshold),
-    backers: args.witnesses,
-    backerThreshold: args.witnessThreshold,
-    configTraits: [...(args.establishmentOnly ? ["EO"] : []), ...(args.doNotDelegate ? ["DND"] : [])],
-  };
-
-  const message = args.delegator
-    ? createDelegatedInception(version, { ...legacy, delegator: args.delegator })
-    : createInception(version, legacy);
-
-  return new Pending(follow([], message));
+  return new Pending(follow([], createInception(args)));
 }
 
 /**
@@ -380,34 +292,11 @@ class Log implements KeyEventLog {
   }
 
   rotate(args: RotateArgs): PendingEvent {
-    const entries = entriesOf(this);
-    const { state } = lastOf(entries);
-    const removed = args.witnesses ? state.witnesses.filter((witness) => !args.witnesses?.includes(witness)) : [];
-    const added = args.witnesses ? args.witnesses.filter((witness) => !state.witnesses.includes(witness)) : [];
-    const legacy = {
-      signingKeys: args.keys,
-      signingThreshold: bodyThreshold(args.threshold),
-      nextKeyDigests: args.next,
-      nextThreshold: bodyThreshold(args.nextThreshold),
-      removeBackers: removed,
-      addBackers: added,
-      // Left out, the threshold would be worked out again from the witnesses, and could change.
-      backerThreshold: args.witnessThreshold ?? (args.witnesses ? undefined : state.witnessThreshold),
-      data: (args.anchors ?? []).map(bodySeal),
-    };
-
-    const message = state.delegator
-      ? createDelegatedRotation(state.version, priorOf(entries), legacy)
-      : createRotation(state.version, priorOf(entries), legacy);
-
-    return new Pending(follow(entries, message));
+    return new Pending(follow(entriesOf(this), createRotation(this.state, args)));
   }
 
   interact(args: { anchors: Seal[] }): PendingEvent {
-    const entries = entriesOf(this);
-    const { state } = lastOf(entries);
-    const message = createInteraction(state.version, priorOf(entries), args.anchors.map(bodySeal));
-    return new Pending(follow(entries, message));
+    return new Pending(follow(entriesOf(this), createInteraction(this.state, args.anchors)));
   }
 
   exchange(args: ExchangeArgs): PendingMessage {
@@ -470,7 +359,7 @@ class Pending implements PendingEvent {
   }
 
   get anchors(): readonly Seal[] {
-    return this.#entry.body.a.map(sealOf);
+    return this.#entry.body.a.map(decodeSeal);
   }
 
   get complete(): boolean {
@@ -533,14 +422,13 @@ class Pending implements PendingEvent {
 
 function logEvent(entry: Entry): LogEvent {
   const { body, message, state } = entry;
-  const type = body.t === "ixn" ? "interaction" : body.t === "rot" || body.t === "drt" ? "rotation" : "inception";
 
   return {
-    type,
+    type: isInception(body) ? "inception" : isRotation(body) ? "rotation" : "interaction",
     sequence: state.sequence,
     digest: state.digest,
     state,
-    anchors: body.a.map(sealOf),
+    anchors: body.a.map(decodeSeal),
     signatures: membersOf(state.keys, message.signatures),
     receipts: membersOf(state.witnesses, message.witnessSignatures),
     missing: missingOf(entry),
@@ -566,7 +454,7 @@ function withSignature(entries: Entries, by: Signer | Signature): Entries {
     throw new Error(`Invalid signature by ${signed.publicKey}: ${result.error}`);
   }
 
-  const [indexed] = indexSignatures([signed], keys, entry.priorNext?.digests);
+  const indexed = indexSignature(signed, keys, entry.priorNext?.digests);
   const message = { ...entry.message, signatures: addIndexed(entry.message.signatures, indexed) };
   return entries.with(-1, { ...entry, message });
 }
@@ -578,188 +466,16 @@ function follow(entries: Entries, message: KeyEventMessage): Entries {
   }
 
   const body = bodyOf(message);
-  const prior = entries.at(-1);
-  let state: KeyState;
-
-  if (body.t === "icp" || body.t === "dip") {
-    if (prior) {
-      throw new Error(`${prior.state.identifier} is incepted already`);
-    }
-    verifyEstablishment(body, []);
-    verifyInception(body);
-    state = inceptionState(body);
-  } else {
-    if (!prior) {
-      throw new Error(`A ${body.t} needs the log that it follows`);
-    }
-    if (body.t !== "ixn") {
-      verifyEstablishment(body, prior.state.witnesses);
-    }
-    verifyContinuation(body, prior);
-    state = continuationState(body, prior.state);
-  }
-
-  const rotation = body.t === "rot" || body.t === "drt";
+  const prior = entries.at(-1)?.state ?? null;
   const entry: Entry = {
     body,
     message: { kind: "key-event", body, raw: message.raw, signatures: [], witnessSignatures: [], sourceSeals: [] },
-    state,
+    state: applyEvent(body, prior),
     delegator: null,
-    priorNext: prior && rotation ? { digests: prior.state.next, threshold: prior.state.nextThreshold } : null,
+    priorNext: prior && isRotation(body) ? { digests: prior.next, threshold: prior.nextThreshold } : null,
   };
 
   return mergeInto([...entries, entry], message);
-}
-
-function verifyContinuation(body: KeyEventBody, prior: Entry): void {
-  const said = verifyEventSaid(body);
-  if (!said.ok) {
-    throw new Error(said.error);
-  }
-
-  const { state } = prior;
-  if (body.i !== state.identifier) {
-    throw new Error(`Event belongs to ${body.i}, not ${state.identifier}`);
-  }
-
-  // A log moves to version 2 with a rotation, and never back.
-  const version = versionOf(body);
-  const upgrade = version === 2 && state.version === 1 && (body.t === "rot" || body.t === "drt");
-  if (version !== state.version && !upgrade) {
-    throw new Error(`The log is in version ${state.version}, and the event is not`);
-  }
-
-  if (body.t === "ixn" && state.establishmentOnly) {
-    throw new Error(`${state.identifier} is establishment only, so it has no interaction events`);
-  }
-
-  if (state.next.length === 0) {
-    throw new Error(`${state.identifier} has no next keys, so nothing can follow its last event`);
-  }
-
-  const expected = (state.sequence + 1).toString(16);
-  if (body.s !== expected) {
-    throw new Error(`Expected sequence number ${expected}, got ${body.s}`);
-  }
-
-  if (!("p" in body) || body.p !== prior.body.d) {
-    throw new Error(`Expected prior event ${prior.body.d}`);
-  }
-
-  if (body.t === "rot" || body.t === "drt") {
-    if ((body.t === "drt") !== (state.delegator !== null)) {
-      throw new Error(`Cannot apply ${body.t} to ${state.delegator === null ? "an undelegated" : "a delegated"} log`);
-    }
-
-    // Reserve rotations, and rotations to keys that were not committed to, are not supported.
-    const revealed = body.k.map((key) => indexOfCommitment(state.next, key));
-    for (const [index, key] of body.k.entries()) {
-      if (revealed[index] === -1) {
-        throw new Error(`Rotation key ${key} was not committed to by the prior establishment event`);
-      }
-    }
-
-    if (unsigned(state.next, state.nextThreshold, revealed).length > 0) {
-      throw new Error(`The keys of ${body.d} cannot meet the prior next threshold`);
-    }
-  }
-}
-
-/** What KERIpy checks of the keys, thresholds and witnesses of an establishment event */
-function verifyEstablishment(body: Exclude<KeyEventBody, { t: "ixn" }>, priorWitnesses: readonly string[]): void {
-  verifyUnique(body.k, "Key");
-  verifyUnique(body.n, "Next key digest");
-  verifyThreshold(body.kt, body.k.length, "signing");
-  if (body.n.length > 0 || (body.nt !== "0" && body.nt.length > 0)) {
-    verifyThreshold(body.nt, body.n.length, "next");
-  }
-
-  let witnesses = priorWitnesses;
-  if (body.t === "icp" || body.t === "dip") {
-    verifyUnique(body.b, "Witness");
-    witnesses = body.b;
-  } else {
-    verifyUnique(body.br, "Removed witness");
-    verifyUnique(body.ba, "Added witness");
-    for (const witness of body.br) {
-      if (!priorWitnesses.includes(witness)) {
-        throw new Error(`${witness} is removed, and it is not a witness`);
-      }
-    }
-    for (const witness of body.ba) {
-      if (priorWitnesses.includes(witness)) {
-        throw new Error(`${witness} is added, and it is a witness already`);
-      }
-    }
-  }
-
-  const count = witnesses.filter((witness) => !("br" in body && body.br.includes(witness))).length;
-  const total = count + ("ba" in body ? body.ba.length : 0);
-  const bt = Number.parseInt(body.bt, 16);
-  if (total === 0 ? bt !== 0 : bt < 1 || bt > total) {
-    throw new Error(`Invalid witness threshold ${body.bt} for ${total} witnesses`);
-  }
-}
-
-function verifyUnique(values: readonly string[], role: string): void {
-  const twice = values.find((value, index) => values.indexOf(value) !== index);
-  if (twice !== undefined) {
-    throw new Error(`${role} ${twice} is listed twice`);
-  }
-}
-
-function verifyThreshold(value: string | readonly string[], count: number, role: string): void {
-  try {
-    parseThreshold(value, count);
-  } catch (error) {
-    throw new Error(
-      `Invalid ${role} threshold ${JSON.stringify(value)} for ${count} keys: ${(error as Error).message}`,
-    );
-  }
-}
-
-function inceptionState(body: KeyEventBody & { t: "icp" | "dip" }): KeyState {
-  return Object.freeze({
-    identifier: body.i,
-    version: versionOf(body),
-    sequence: 0,
-    digest: body.d,
-    keys: frozen(body.k),
-    threshold: threshold(body.kt),
-    next: frozen(body.n),
-    nextThreshold: threshold(body.nt),
-    witnesses: frozen(body.b),
-    witnessThreshold: Number.parseInt(body.bt, 16),
-    delegator: body.t === "dip" ? body.di : null,
-    establishmentOnly: body.c.includes("EO"),
-    doNotDelegate: body.c.includes("DND"),
-  });
-}
-
-function continuationState(body: KeyEventBody, prior: KeyState): KeyState {
-  const sequence = prior.sequence + 1;
-
-  if (body.t !== "rot" && body.t !== "drt") {
-    return Object.freeze({ ...prior, sequence, digest: body.d });
-  }
-
-  return Object.freeze({
-    ...prior,
-    version: versionOf(body),
-    sequence,
-    digest: body.d,
-    keys: frozen(body.k),
-    threshold: threshold(body.kt),
-    next: frozen(body.n),
-    nextThreshold: threshold(body.nt),
-    witnesses: frozen(prior.witnesses.filter((witness) => !body.br.includes(witness)).concat(body.ba)),
-    witnessThreshold: Number.parseInt(body.bt, 16),
-  });
-}
-
-/** A copy, so that freezing it leaves the body of the event alone */
-function frozen<T>(values: readonly T[]): readonly T[] {
-  return Object.freeze([...values]);
 }
 
 /** Adds the signatures in a copy of an event that is in `entries`, verifying each of them. */
@@ -824,8 +540,7 @@ function withReceipt(entries: Entries, message: ReceiptMessage): Entries {
       throw new Error(`Invalid receipt by ${couple.publicKey}: ${result.error}`);
     }
 
-    const [indexed] = indexSignatures([couple], witnesses);
-    witnessSignatures = addIndexed(witnessSignatures, indexed);
+    witnessSignatures = addIndexed(witnessSignatures, indexSignature(couple, witnesses));
   }
 
   return entries.with(position, { ...entry, message: { ...entry.message, witnessSignatures } });
@@ -861,7 +576,7 @@ export function findAnchoring(log: KeyEventLog, target: { i: string; s: string; 
 }
 
 function needsAnchor(entry: Entry): boolean {
-  return entry.delegator === null && (entry.body.t === "dip" || entry.body.t === "drt");
+  return entry.delegator === null && isDelegated(entry.body);
 }
 
 function isComplete(entry: Entry): boolean {
@@ -899,36 +614,6 @@ function verifyOndex(keys: readonly string[], priorNext: readonly string[], sign
   }
 }
 
-/** The members that have not signed, or none when the threshold is met */
-export function unsigned(members: readonly string[], threshold: Threshold, indices: readonly number[]): string[] {
-  const signed = new Set(indices);
-  const { weights, required } = parseThreshold(toBody(threshold), members.length);
-  const sum = members.reduce((total, _, index) => total + (signed.has(index) ? weights[index] : 0), 0);
-
-  return sum >= required ? [] : members.filter((_, index) => !signed.has(index));
-}
-
-export function verifyIndexed(raw: Uint8Array, members: readonly string[], signature: string, role: string): void {
-  const index = indexOf(signature);
-  if (index >= members.length) {
-    throw new Error(`A signature is indexed ${index}, and there are ${members.length} of ${role}s`);
-  }
-
-  if (!verifySignatures(raw, { keys: members, sigs: [signature] }).ok) {
-    throw new Error(`Invalid signature by ${role} ${members[index]}`);
-  }
-}
-
-/** One signature for each index. A replayed stream would otherwise double them. */
-export function addIndexed(signatures: readonly string[], signature: string): string[] {
-  const index = indexOf(signature);
-  return signatures.some((existing) => indexOf(existing) === index) ? [...signatures] : [...signatures, signature];
-}
-
-export function indexOf(signature: string): number {
-  return decodePrimitive(indexedSignatures, signature).index;
-}
-
 function delegatorOf(entries: Entries): KeyEventLog | null {
   return entries.findLast((entry) => entry.delegator !== null)?.delegator ?? null;
 }
@@ -939,66 +624,4 @@ function lastOf(entries: Entries): Entry {
     throw new Error("The log is empty");
   }
   return entry;
-}
-
-function versionOf(body: { v: string }): 1 | 2 {
-  const version = VersionString.parse(body.v);
-  return version.legacy ? 1 : 2;
-}
-
-/** KERI writes a count in hex: ten is "a" */
-function threshold(value: string | readonly string[]): Threshold {
-  return typeof value === "string" ? Number.parseInt(value, 16) : frozen(value);
-}
-
-function toBody(value: Threshold): string | string[] {
-  if (typeof value === "number") {
-    return value.toString(16);
-  }
-  return value.map((weight) => {
-    if (typeof weight !== "string") {
-      throw new Error(`A threshold with groups of weights is not supported: ${JSON.stringify(value)}`);
-    }
-    return weight;
-  });
-}
-
-function bodyThreshold(value: Threshold | undefined): string | string[] | undefined {
-  return value === undefined ? undefined : toBody(value);
-}
-
-function bodySeal(seal: Seal): Record<string, unknown> {
-  switch (seal.kind) {
-    case "event":
-      return { i: seal.identifier, s: seal.sequence.toString(16), d: seal.digest };
-    case "digest":
-      return { d: seal.digest };
-    case "unknown":
-      verifyKeyOrder(seal.data, "data");
-      return seal.data;
-    default:
-      throw new TypeError(`Not a seal: ${JSON.stringify(seal)}`);
-  }
-}
-
-function sealOf(seal: Record<string, unknown>): Seal {
-  const { i, s, d } = seal;
-  const labels = Object.keys(seal).sort().join();
-
-  if (labels === "d,i,s" && typeof i === "string" && typeof s === "string" && typeof d === "string") {
-    const sequence = Number.parseInt(s, 16);
-    if (sequence.toString(16) === s) {
-      return { kind: "event", identifier: i, sequence, digest: d };
-    }
-  }
-  if (labels === "d" && typeof d === "string") {
-    return { kind: "digest", digest: d };
-  }
-  // A copy, since anchors are looked up in the body of the log.
-  return { kind: "unknown", data: structuredClone(seal) };
-}
-
-function priorOf(entries: Entries): Prior {
-  const { state, body } = lastOf(entries);
-  return { identifier: state.identifier, sequence: state.sequence, digest: body.d, backers: state.witnesses };
 }

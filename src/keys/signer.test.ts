@@ -4,8 +4,8 @@ import { describe, test } from "node:test";
 import { decodePrimitive, encodePrimitive, indexedSignatures, signatures } from "../cesr/main.ts";
 import { nextKeyDigest } from "./digest.ts";
 import { generateKeyPair } from "./keys.ts";
-import { ed25519Signer, encodePublicKey, encodeSignature, indexSignatures, type PublicKeyOptions } from "./signer.ts";
-import { verifySignatures } from "./verify.ts";
+import { ed25519Signer, encodePublicKey, encodeSignature, indexSignature, type PublicKeyOptions } from "./signer.ts";
+import { verifySignature } from "./verify.ts";
 
 describe(basename(import.meta.url), () => {
   const payload = new TextEncoder().encode("test message");
@@ -19,9 +19,7 @@ describe(basename(import.meta.url), () => {
     test("should produce a signature that verifies against the key", () => {
       const { publicKey, privateKey } = generateKeyPair();
       const signature = ed25519Signer(privateKey).sign(payload);
-      const sigs = indexSignatures([signature], [publicKey]);
-      const result = verifySignatures(payload, { keys: [publicKey], sigs });
-      assert.deepEqual(result.ok, true);
+      assert.deepEqual(verifySignature(payload, publicKey, signature.signature), { ok: true });
     });
 
     test("should produce different signatures for different payloads", () => {
@@ -59,100 +57,59 @@ describe(basename(import.meta.url), () => {
     });
   });
 
-  describe("indexSignatures", () => {
+  describe("indexSignature", () => {
     const keys = Array.from({ length: 65 }, (_, index) => `key-${index}`);
     const value = new Uint8Array(64).fill(1);
+    const signature = encodePrimitive(signatures, { code: "0B", value });
 
     test("should use the index of the key", () => {
-      const signature = encodePrimitive(signatures, { code: "0B", value });
-      const [first, last] = indexSignatures(
-        [
-          { publicKey: "key-0", signature },
-          { publicKey: "key-63", signature },
-        ],
-        keys,
-      );
+      const first = indexSignature({ publicKey: "key-0", signature }, keys);
+      const last = indexSignature({ publicKey: "key-63", signature }, keys);
 
       assert.deepEqual(decodePrimitive(indexedSignatures, first), { code: "A", value, index: 0, ondex: 0 });
       assert.deepEqual(decodePrimitive(indexedSignatures, last), { code: "A", value, index: 63, ondex: 63 });
     });
 
     test("should use a larger code for an index above 63", () => {
-      const signature = encodePrimitive(signatures, { code: "0B", value });
-      const [indexed] = indexSignatures([{ publicKey: "key-64", signature }], keys);
+      const indexed = indexSignature({ publicKey: "key-64", signature }, keys);
 
       assert.deepEqual(decodePrimitive(indexedSignatures, indexed), { code: "2A", value, index: 64, ondex: 64 });
     });
 
     test("should name where the key sits in the prior next keys", () => {
-      const signature = encodePrimitive(signatures, { code: "0B", value });
       const priorNext = [nextKeyDigest("key-1"), nextKeyDigest("key-0")];
-      const [indexed] = indexSignatures([{ publicKey: "key-0", signature }], keys, priorNext);
+      const indexed = indexSignature({ publicKey: "key-0", signature }, keys, priorNext);
 
       assert.deepEqual(decodePrimitive(indexedSignatures, indexed), { code: "2A", value, index: 0, ondex: 1 });
     });
 
     test("should use the small code when the key sits at the same place in the prior next keys", () => {
-      const signature = encodePrimitive(signatures, { code: "0B", value });
-      const priorNext = [nextKeyDigest("key-0")];
-      const [indexed] = indexSignatures([{ publicKey: "key-0", signature }], keys, priorNext);
+      const indexed = indexSignature({ publicKey: "key-0", signature }, keys, [nextKeyDigest("key-0")]);
 
       assert.deepEqual(decodePrimitive(indexedSignatures, indexed), { code: "A", value, index: 0, ondex: 0 });
     });
 
     test("should sign for the current keys only when the key is not in the prior next keys", () => {
-      const signature = encodePrimitive(signatures, { code: "0B", value });
-      const [indexed] = indexSignatures([{ publicKey: "key-0", signature }], keys, [nextKeyDigest("key-1")]);
+      const indexed = indexSignature({ publicKey: "key-0", signature }, keys, [nextKeyDigest("key-1")]);
 
       assert.deepEqual(decodePrimitive(indexedSignatures, indexed), { code: "B", value, index: 0 });
     });
 
-    test("should keep the algorithm of a secp256k1 signature", () => {
-      const signature = encodePrimitive(signatures, { code: "0C", value });
-      const [small, large] = indexSignatures(
-        [
-          { publicKey: "key-0", signature },
-          { publicKey: "key-64", signature },
-        ],
-        keys,
-      );
+    test("should use a larger code for an index above 63 and a key that is not in the prior next keys", () => {
+      const indexed = indexSignature({ publicKey: "key-64", signature }, keys, [nextKeyDigest("key-1")]);
 
-      assert.equal(decodePrimitive(indexedSignatures, small).code, "C");
-      assert.equal(decodePrimitive(indexedSignatures, large).code, "2C");
+      assert.deepEqual(decodePrimitive(indexedSignatures, indexed), { code: "2B", value, index: 64 });
     });
 
-    test("should keep the algorithm of a secp256r1 signature", () => {
-      const signature = encodePrimitive(signatures, { code: "0I", value });
-      const [small, large] = indexSignatures(
-        [
-          { publicKey: "key-0", signature },
-          { publicKey: "key-64", signature },
-        ],
-        keys,
-      );
+    test("should throw on a signature of an algorithm that is not supported", () => {
+      const secp256k1 = encodePrimitive(signatures, { code: "0C", value });
 
-      assert.equal(decodePrimitive(indexedSignatures, small).code, "E");
-      assert.equal(decodePrimitive(indexedSignatures, large).code, "2E");
-    });
-
-    test("should keep the algorithm of an ed448 signature", () => {
-      const signature = encodePrimitive(signatures, { code: "1AAE", value: new Uint8Array(114) });
-      const [small, large] = indexSignatures(
-        [
-          { publicKey: "key-0", signature },
-          { publicKey: "key-64", signature },
-        ],
-        keys,
-      );
-
-      assert.equal(decodePrimitive(indexedSignatures, small).code, "0A");
-      assert.equal(decodePrimitive(indexedSignatures, large).code, "3A");
+      assert.throws(() => indexSignature({ publicKey: "key-0", signature: secp256k1 }, keys), /Unsupported .* 0C/);
     });
 
     test("should throw on a key that is not in the list", () => {
-      const signature = encodePrimitive(signatures, { code: "0B", value });
       assert.throws(
-        () => indexSignatures([{ publicKey: "other", signature }], keys),
+        () => indexSignature({ publicKey: "other", signature }, keys),
         /Key other is not one of the signing keys/,
       );
     });

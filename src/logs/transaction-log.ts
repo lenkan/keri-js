@@ -9,12 +9,12 @@ import {
   type KeyEventMessage,
   type RegistryEventBody,
   type RegistryMessage,
+  verifyKeyOrder,
 } from "../events/main.ts";
-import { attachSourceSeal } from "../key-events/main.ts";
+import { attachSourceSeal, type EventSeal } from "../key-events/main.ts";
 import * as Registries from "../registries/main.ts";
 import { verifyRegistryEventSaid } from "../registries/main.ts";
-import { type EventSeal, findAnchoring, type KeyEventLog } from "./key-event-log.ts";
-import { verifyKeyOrder } from "./key-order.ts";
+import { findAnchoring, type KeyEventLog } from "./key-event-log.ts";
 
 /** Not signed. It counts when the issuer has anchored its seal. */
 export interface PendingTransaction<Log> {

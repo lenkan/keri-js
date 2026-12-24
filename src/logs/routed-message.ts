@@ -6,10 +6,12 @@ import {
   type RoutedMessage,
   saidify,
   verifyEventSaid,
+  verifyKeyOrder,
 } from "../events/main.ts";
+import type { EventSeal } from "../key-events/main.ts";
 import {
   digestCode,
-  indexSignatures,
+  indexSignature,
   isTransferable,
   type Signature,
   type Signer,
@@ -17,18 +19,8 @@ import {
   verifySignature,
 } from "../keys/main.ts";
 import { exchange, exchangeV2, query, queryV2, reply, replyV2 } from "../routed-events/main.ts";
-import {
-  addIndexed,
-  type EventSeal,
-  indexOf,
-  type KeyEventLog,
-  type PendingEvent,
-  type Speaker,
-  speakerOf,
-  unsigned,
-  verifyIndexed,
-} from "./key-event-log.ts";
-import { verifyKeyOrder } from "./key-order.ts";
+import { type KeyEventLog, type PendingEvent, type Speaker, speakerOf } from "./key-event-log.ts";
+import { addIndexed, indexOf, unsigned, verifyIndexed } from "./signatures.ts";
 
 export interface ExchangeArgs {
   route: string;
@@ -211,8 +203,7 @@ class Pending implements PendingMessage {
       return this.#withCouple(signed.signature);
     }
 
-    const [indexed] = indexSignatures([signed], keys);
-    return this.#withSignatures(addIndexed(this.#endorsement().signatures, indexed));
+    return this.#withSignatures(addIndexed(this.#endorsement().signatures, indexSignature(signed, keys)));
   }
 
   merge(message: RoutedMessage): PendingMessage {

@@ -4,13 +4,16 @@
  */
 export {
   attachSourceSeal,
-  createDelegatedInception,
-  createDelegatedRotation,
   createInception,
   createInteraction,
   createRotation,
+  type InceptArgs,
+  isDelegated,
+  isInception,
   isKelEventType,
+  isRotation,
   type Prior,
-  verifyInception,
+  type RotateArgs,
 } from "./key-event.ts";
 export { receipt } from "./receipt-event.ts";
+export { type DigestSeal, decodeSeal, type EventSeal, type Seal, type UnknownSeal } from "./seal.ts";

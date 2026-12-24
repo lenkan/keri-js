@@ -3,7 +3,7 @@ import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { signRaw } from "../../test_utils/signing.ts";
 import { generateKeyPair } from "./keys.ts";
-import { verifySignature, verifySignatures } from "./verify.ts";
+import { verifyIndexedSignature, verifySignature } from "./verify.ts";
 
 const payload = new TextEncoder().encode("payload");
 const [first, second] = [generateKeyPair(), generateKeyPair()];
@@ -23,19 +23,23 @@ describe(basename(import.meta.url), () => {
     });
   });
 
-  describe("verifySignatures", () => {
-    test("should accept signatures by the keys at their index", () => {
-      const sigs = [signRaw(payload, first.privateKey, 0), signRaw(payload, second.privateKey, 1)];
+  describe("verifyIndexedSignature", () => {
+    const keys = [first.publicKey, second.publicKey];
 
-      assert.deepEqual(verifySignatures(payload, { keys: [first.publicKey, second.publicKey], sigs }), {
-        ok: true,
-      });
+    test("should accept a signature by the key at its index", () => {
+      assert.deepEqual(verifyIndexedSignature(payload, keys, signRaw(payload, second.privateKey, 1)), { ok: true });
     });
 
     test("should reject a signature at the index of another key", () => {
-      const sigs = [signRaw(payload, second.privateKey, 0)];
+      assert.equal(verifyIndexedSignature(payload, keys, signRaw(payload, second.privateKey, 0)).ok, false);
+    });
 
-      assert.equal(verifySignatures(payload, { keys: [first.publicKey, second.publicKey], sigs }).ok, false);
+    test("should reject a signature with an index that no key has", () => {
+      assert.equal(verifyIndexedSignature(payload, keys, signRaw(payload, second.privateKey, 2)).ok, false);
+    });
+
+    test("should report a signature that is not CESR, rather than throw", () => {
+      assert.equal(verifyIndexedSignature(payload, keys, "not a signature").ok, false);
     });
   });
 });

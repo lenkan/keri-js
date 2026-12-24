@@ -4,9 +4,9 @@ import { describe, test } from "node:test";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { decodePrimitive, encodePrimitive, indexedSignatures, signatures } from "../cesr/main.ts";
 import { keyEventMessage } from "../events/main.ts";
-import { createInteraction, createRotation } from "../key-events/main.ts";
-import { generateKeyPair, indexSignatures, type Signer } from "../keys/main.ts";
-import { createReceipt, incept, type KeyEventLog, type PendingEvent, propose, type Seal } from "./main.ts";
+import { createInteraction, createRotation, type Seal } from "../key-events/main.ts";
+import { generateKeyPair, indexSignature, type Signer } from "../keys/main.ts";
+import { createReceipt, incept, type KeyEventLog, type PendingEvent, propose } from "./main.ts";
 
 const [first, second, third] = [generateKeyPair(), generateKeyPair(), generateKeyPair()];
 const [w1, w2] = [generateKeyPair({ nonTransferable: true }), generateKeyPair({ nonTransferable: true })];
@@ -301,7 +301,7 @@ describe(basename(import.meta.url), () => {
       const inception = witnessedInception();
       const [couple] = createReceipt(inception, w1).couples;
       // The signature of w1, at the index of w2
-      const [moved] = indexSignatures([couple], [w2.publicKey, w1.publicKey]);
+      const moved = indexSignature(couple, [w2.publicKey, w1.publicKey]);
       const receipt = { ...createReceipt(inception, w1), couples: [], witnessSignatures: [moved] };
 
       assert.throws(() => inception.receipt(receipt), /Invalid signature by witness/);
@@ -418,17 +418,15 @@ describe(basename(import.meta.url), () => {
 
     test("should throw on an event in another version than the log", () => {
       const alice = signedInception(2).commit();
-      const prior = { identifier: alice.identifier, sequence: 0, digest: alice.messages[0].body.d, backers: [] };
-      const interaction = createInteraction(1, prior, []);
+      const interaction = createInteraction({ ...alice.state, version: 1 }, []);
 
       assert.throws(() => propose(interaction, alice), /The log is in version 2/);
     });
 
     test("should throw on an interaction in a log that is establishment only", () => {
       const log = establishmentOnly();
-      const prior = { identifier: log.identifier, sequence: 0, digest: log.messages[0].body.d, backers: [] };
 
-      assert.throws(() => propose(createInteraction(1, prior, []), log), /establishment only/);
+      assert.throws(() => propose(createInteraction(log.state, []), log), /establishment only/);
     });
 
     test("should throw on a rotation to a key that was not committed to", () => {
@@ -443,19 +441,16 @@ describe(basename(import.meta.url), () => {
       const alice = inception.sign(first).commit();
       const rotation = alice.rotate({ keys: [b.publicKey, a.publicKey], next: [] });
       // Indexed as KERIpy does by default, with the ondex the same as the index
-      const signatures = indexSignatures([b.sign(rotation.raw), a.sign(rotation.raw)], [b.publicKey, a.publicKey]);
+      const keys = [b.publicKey, a.publicKey];
+      const signatures = [b, a].map((key) => indexSignature(key.sign(rotation.raw), keys));
 
       assert.throws(() => propose({ ...rotation.message, signatures }, alice), /prior next key/);
     });
 
     test("should throw on a rotation that removes someone who is not a witness", () => {
       const alice = signedInception().commit();
-      const prior = { identifier: alice.identifier, sequence: 0, digest: alice.state.digest, backers: [] };
-      const rotation = createRotation(1, prior, {
-        signingKeys: [second.publicKey],
-        nextKeyDigests: [],
-        removeBackers: [w1.publicKey],
-      });
+      const prior = { ...alice.state, witnesses: [w1.publicKey] };
+      const rotation = createRotation(prior, { keys: [second.publicKey], next: [], witnesses: [] });
 
       assert.throws(() => propose(rotation, alice), /not a witness/);
     });
@@ -463,18 +458,8 @@ describe(basename(import.meta.url), () => {
     test("should throw on a rotation that adds a witness it has already", () => {
       const inception = witnessedInception();
       const alice = inception.receipt(createReceipt(inception, w1)).receipt(createReceipt(inception, w2)).commit();
-      const prior = {
-        identifier: alice.identifier,
-        sequence: 0,
-        digest: alice.state.digest,
-        backers: alice.state.witnesses,
-      };
-      const rotation = createRotation(1, prior, {
-        signingKeys: [second.publicKey],
-        nextKeyDigests: [],
-        addBackers: [w1.publicKey],
-        backerThreshold: 2,
-      });
+      const prior = { ...alice.state, witnesses: [] };
+      const rotation = createRotation(prior, { keys: [second.publicKey], next: [], witnesses: [w1.publicKey] });
 
       assert.throws(() => propose(rotation, alice), /is a witness already/);
     });

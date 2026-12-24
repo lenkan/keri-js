@@ -80,44 +80,34 @@ export function encodeSignature(publicKey: string, signature: Signature["signatu
   return encodePrimitive(signatures, { code, value: new Uint8Array(signature) });
 }
 
-/** The indexed codes of each signature code: for a small index and a large one, with an ondex or without */
-const INDEXED_CODES = {
-  "0B": { both: ["A", "2A"], current: ["B", "2B"] },
-  "0C": { both: ["C", "2C"], current: ["D", "2D"] },
-  "0I": { both: ["E", "2E"], current: ["F", "2F"] },
-  "1AAE": { both: ["0A", "3A"], current: ["0B", "3B"] },
-} as const;
-
 const MAX_SMALL_INDEX = 63;
 
-function indexSignature(signature: string, index: number, ondex: number | null): string {
-  const { code, value } = decodePrimitive(signatures, signature);
-  const [small, large] = INDEXED_CODES[code][ondex === null ? "current" : "both"];
-  const indexed = index <= MAX_SMALL_INDEX && (ondex === null || ondex === index) ? small : large;
-
-  return encodePrimitive(indexedSignatures, { code: indexed, value, index, ondex: ondex ?? undefined });
-}
-
 /**
- * Index each signature by where its key sits in `keys` — the position
- * `verifySignatures` resolves it back from. Argument order carries no meaning,
- * so a subset of the keys, in any order, indexes correctly.
+ * Index a signature by where its key sits in `keys`.
  *
- * A rotation also gives `priorNext`, the next key digests of the prior establishment event, and each
+ * A rotation also gives `priorNext`, the next key digests of the prior establishment event, and the
  * signature then names where its key sits there: the ondex. A key that is not there signs for `keys` only.
  */
-export function indexSignatures(
-  signatures: { publicKey: string; signature: string }[],
+export function indexSignature(
+  { publicKey, signature }: { publicKey: string; signature: string },
   keys: readonly string[],
   priorNext?: readonly string[],
-): string[] {
-  return signatures.map(({ publicKey, signature }) => {
-    const idx = keys.indexOf(publicKey);
-    if (idx === -1) {
-      throw new Error(`Key ${publicKey} is not one of the signing keys: ${keys.join(", ")}`);
-    }
+): string {
+  const index = keys.indexOf(publicKey);
+  if (index === -1) {
+    throw new Error(`Key ${publicKey} is not one of the signing keys: ${keys.join(", ")}`);
+  }
 
-    const ondex = priorNext ? indexOfCommitment(priorNext, publicKey) : idx;
-    return indexSignature(signature, idx, ondex === -1 ? null : ondex);
-  });
+  const { code, value } = decodePrimitive(signatures, signature);
+  if (code !== "0B") {
+    throw new Error(`Unsupported signature code: ${code}`);
+  }
+
+  const ondex = priorNext ? indexOfCommitment(priorNext, publicKey) : index;
+  if (ondex === -1) {
+    return encodePrimitive(indexedSignatures, { code: index <= MAX_SMALL_INDEX ? "B" : "2B", value, index });
+  }
+
+  const small = index <= MAX_SMALL_INDEX && ondex === index;
+  return encodePrimitive(indexedSignatures, { code: small ? "A" : "2A", value, index, ondex });
 }
