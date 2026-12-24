@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
+import { ReadableStream } from "node:stream/web";
 import { describe, test } from "node:test";
+import { chunk } from "../../test_utils/chunk.ts";
 import { decodeUtf8, encodeUtf8 } from "../cesr/main.ts";
 import { encode, generateKeyPair, incept, type KeriMessage } from "../main.ts";
 import { createMailboxResponse, readMailbox } from "./sse.ts";
@@ -8,18 +10,6 @@ import { createMailboxResponse, readMailbox } from "./sse.ts";
 function message(): KeriMessage {
   const key = generateKeyPair();
   return incept({ keys: [key.publicKey], next: [] }).sign(key).message;
-}
-
-function streamOf(text: string, size: number): ReadableStream<Uint8Array> {
-  const bytes = encodeUtf8(text);
-  return new ReadableStream({
-    start(controller) {
-      for (let at = 0; at < bytes.length; at += size) {
-        controller.enqueue(bytes.slice(at, at + size));
-      }
-      controller.close();
-    },
-  });
 }
 
 describe(basename(import.meta.url), () => {
@@ -40,7 +30,8 @@ describe(basename(import.meta.url), () => {
     const sent = message();
     const text = `retry: 5000\n\nid: 3\nevent: /reply\nretry: 5000\ndata: ${decodeUtf8(encode([sent]))}\n\n`;
 
-    const replies = await Array.fromAsync(readMailbox(new Response(streamOf(text, 7))));
+    const stream = ReadableStream.from(chunk(encodeUtf8(text), 7)) as BodyInit;
+    const replies = await Array.fromAsync(readMailbox(new Response(stream)));
 
     assert.deepEqual(replies, [{ id: 3, topic: "/reply", message: sent }]);
   });

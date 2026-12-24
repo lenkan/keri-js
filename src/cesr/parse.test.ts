@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
+import { ReadableStream } from "node:stream/web";
 import { describe, test } from "node:test";
 import { chunk } from "../../test_utils/chunk.ts";
 import { readFixture } from "../../test_utils/fixture.ts";
-import { streamOf } from "../../test_utils/stream.ts";
 import { concat } from "./array-utils.ts";
 import { decodeBase64Url, encodeBase64Int } from "./base64.ts";
 import { Decoder } from "./decoder.ts";
@@ -42,81 +42,81 @@ describe(basename(import.meta.url), () => {
       const bytes = await readFixture("alice");
       const expected = await readAll(bytes);
 
-      assert.deepEqual(await readAll(streamOf(chunk(bytes, 1))), expected);
-      assert.deepEqual(await readAll(streamOf(chunk(bytes, 7))), expected);
-      assert.deepEqual(await readAll(streamOf(chunk(bytes, 100))), expected);
+      assert.deepEqual(await readAll(ReadableStream.from(chunk(bytes, 1))), expected);
+      assert.deepEqual(await readAll(ReadableStream.from(chunk(bytes, 7))), expected);
+      assert.deepEqual(await readAll(ReadableStream.from(chunk(bytes, 100))), expected);
     });
 
     test("should read cesr_20 in chunks", async () => {
       const bytes = await readFixture("cesr_20");
       const expected = await readAll(bytes);
 
-      assert.deepEqual(await readAll(streamOf(chunk(bytes, 1))), expected);
-      assert.deepEqual(await readAll(streamOf(chunk(bytes, 7))), expected);
-      assert.deepEqual(await readAll(streamOf(chunk(bytes, 100))), expected);
+      assert.deepEqual(await readAll(ReadableStream.from(chunk(bytes, 1))), expected);
+      assert.deepEqual(await readAll(ReadableStream.from(chunk(bytes, 7))), expected);
+      assert.deepEqual(await readAll(ReadableStream.from(chunk(bytes, 100))), expected);
     });
 
     test("should read credential in chunks", async () => {
       const bytes = await readFixture("credential");
       const expected = await readAll(bytes);
 
-      assert.deepEqual(await readAll(streamOf(chunk(bytes, 1))), expected);
-      assert.deepEqual(await readAll(streamOf(chunk(bytes, 7))), expected);
-      assert.deepEqual(await readAll(streamOf(chunk(bytes, 100))), expected);
+      assert.deepEqual(await readAll(ReadableStream.from(chunk(bytes, 1))), expected);
+      assert.deepEqual(await readAll(ReadableStream.from(chunk(bytes, 7))), expected);
+      assert.deepEqual(await readAll(ReadableStream.from(chunk(bytes, 100))), expected);
     });
 
     test("should read delegated in chunks", async () => {
       const bytes = await readFixture("delegated");
       const expected = await readAll(bytes);
 
-      assert.deepEqual(await readAll(streamOf(chunk(bytes, 1))), expected);
-      assert.deepEqual(await readAll(streamOf(chunk(bytes, 7))), expected);
-      assert.deepEqual(await readAll(streamOf(chunk(bytes, 100))), expected);
+      assert.deepEqual(await readAll(ReadableStream.from(chunk(bytes, 1))), expected);
+      assert.deepEqual(await readAll(ReadableStream.from(chunk(bytes, 7))), expected);
+      assert.deepEqual(await readAll(ReadableStream.from(chunk(bytes, 100))), expected);
     });
 
     test("should read geda in chunks", async () => {
       const bytes = await readFixture("geda");
       const expected = await readAll(bytes);
 
-      assert.deepEqual(await readAll(streamOf(chunk(bytes, 1))), expected);
-      assert.deepEqual(await readAll(streamOf(chunk(bytes, 7))), expected);
-      assert.deepEqual(await readAll(streamOf(chunk(bytes, 100))), expected);
+      assert.deepEqual(await readAll(ReadableStream.from(chunk(bytes, 1))), expected);
+      assert.deepEqual(await readAll(ReadableStream.from(chunk(bytes, 7))), expected);
+      assert.deepEqual(await readAll(ReadableStream.from(chunk(bytes, 100))), expected);
     });
 
     test("should read grant in chunks", async () => {
       const bytes = await readFixture("grant");
       const expected = await readAll(bytes);
 
-      assert.deepEqual(await readAll(streamOf(chunk(bytes, 1))), expected);
-      assert.deepEqual(await readAll(streamOf(chunk(bytes, 7))), expected);
-      assert.deepEqual(await readAll(streamOf(chunk(bytes, 100))), expected);
+      assert.deepEqual(await readAll(ReadableStream.from(chunk(bytes, 1))), expected);
+      assert.deepEqual(await readAll(ReadableStream.from(chunk(bytes, 7))), expected);
+      assert.deepEqual(await readAll(ReadableStream.from(chunk(bytes, 100))), expected);
     });
 
     test("should read mailbox in chunks", async () => {
       const bytes = await readFixture("mailbox");
       const expected = await readAll(bytes);
 
-      assert.deepEqual(await readAll(streamOf(chunk(bytes, 1))), expected);
-      assert.deepEqual(await readAll(streamOf(chunk(bytes, 7))), expected);
-      assert.deepEqual(await readAll(streamOf(chunk(bytes, 100))), expected);
+      assert.deepEqual(await readAll(ReadableStream.from(chunk(bytes, 1))), expected);
+      assert.deepEqual(await readAll(ReadableStream.from(chunk(bytes, 7))), expected);
+      assert.deepEqual(await readAll(ReadableStream.from(chunk(bytes, 100))), expected);
     });
 
     test("should read witness in chunks", async () => {
       const bytes = await readFixture("witness");
       const expected = await readAll(bytes);
 
-      assert.deepEqual(await readAll(streamOf(chunk(bytes, 1))), expected);
-      assert.deepEqual(await readAll(streamOf(chunk(bytes, 7))), expected);
-      assert.deepEqual(await readAll(streamOf(chunk(bytes, 100))), expected);
+      assert.deepEqual(await readAll(ReadableStream.from(chunk(bytes, 1))), expected);
+      assert.deepEqual(await readAll(ReadableStream.from(chunk(bytes, 7))), expected);
+      assert.deepEqual(await readAll(ReadableStream.from(chunk(bytes, 100))), expected);
     });
 
     test("should read chained in chunks", async () => {
       const bytes = await readFixture("credentials/keri-1.3.6/chained");
       const expected = await readAll(bytes);
 
-      assert.deepEqual(await readAll(streamOf(chunk(bytes, 1))), expected);
-      assert.deepEqual(await readAll(streamOf(chunk(bytes, 7))), expected);
-      assert.deepEqual(await readAll(streamOf(chunk(bytes, 100))), expected);
+      assert.deepEqual(await readAll(ReadableStream.from(chunk(bytes, 1))), expected);
+      assert.deepEqual(await readAll(ReadableStream.from(chunk(bytes, 7))), expected);
+      assert.deepEqual(await readAll(ReadableStream.from(chunk(bytes, 100))), expected);
     });
 
     test("should read bare groups cut at any byte", async () => {
@@ -130,7 +130,7 @@ describe(basename(import.meta.url), () => {
       assert.partialDeepStrictEqual(expected[3], { type: "body" });
 
       for (let cut = 0; cut <= bytes.length; cut++) {
-        assert.deepEqual(await readAll(streamOf([bytes.slice(0, cut), bytes.slice(cut)])), expected);
+        assert.deepEqual(await readAll(ReadableStream.from([bytes.slice(0, cut), bytes.slice(cut)])), expected);
       }
     });
 
@@ -140,7 +140,7 @@ describe(basename(import.meta.url), () => {
       const expected = await readAll(`${LEGACY}-AAB${SIG0}-GAB${SEAL}${LEGACY}-AAB${SIG1}`);
 
       for (let cut = 0; cut <= bytes.length; cut++) {
-        assert.deepEqual(await readAll(streamOf([bytes.slice(0, cut), bytes.slice(cut)])), expected);
+        assert.deepEqual(await readAll(ReadableStream.from([bytes.slice(0, cut), bytes.slice(cut)])), expected);
       }
     });
 
@@ -151,14 +151,24 @@ describe(basename(import.meta.url), () => {
 
       assert.deepEqual(await readAll(text), expected);
       assert.deepEqual(await readAll(bytes), expected);
-      assert.deepEqual(await readAll(streamOf(chunk(bytes, 50))), expected);
+      assert.deepEqual(await readAll(ReadableStream.from(chunk(bytes, 50))), expected);
       assert.deepEqual(await readAll(new Response(text).body ?? ""), expected);
+    });
+
+    test("should read from an async iterable that is not a stream", async () => {
+      const text = `${LEGACY}-AAB${SIG0}`;
+
+      async function* chunks() {
+        yield* chunk(encodeUtf8(text), 50);
+      }
+
+      assert.deepEqual(await readAll(chunks()), new Decoder().decode(text));
     });
 
     test("should read nothing from an empty stream", async () => {
       assert.deepEqual(await readAll(""), []);
-      assert.deepEqual(await readAll(streamOf([])), []);
-      assert.deepEqual(await readAll(streamOf([new Uint8Array(0)])), []);
+      assert.deepEqual(await readAll(ReadableStream.from([])), []);
+      assert.deepEqual(await readAll(ReadableStream.from([new Uint8Array(0)])), []);
     });
 
     test("should give the complete frames before it throws on a malformed one", async () => {
@@ -207,13 +217,13 @@ describe(basename(import.meta.url), () => {
 
     test("should limit how much it holds", async () => {
       const chunks = [`-AAE${SIG0}`, SIG0, SIG0].map(encodeUtf8);
-      const frames = parse(streamOf(chunks), { maxBuffer: 200 });
+      const frames = parse(ReadableStream.from(chunks), { maxBuffer: 200 });
       await assert.rejects(frames.next(), /Unfinished frame exceeds 200 bytes/);
     });
 
     test("should not count finished frames towards the limit", async () => {
       const group = encodeUtf8(`-AAD${SIG0}${SIG0}${SIG0}`);
-      const frames = await Array.fromAsync(parse(streamOf([group, group]), { maxBuffer: 200 }));
+      const frames = await Array.fromAsync(parse(ReadableStream.from([group, group]), { maxBuffer: 200 }));
       assert.equal(frames.length, 2);
     });
   });
