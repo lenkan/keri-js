@@ -12,7 +12,9 @@ The public API makes, reads and verifies **KERI v1** and v2 messages with a JSON
 | --- | --- |
 | Event construction (`icp`/`rot`/`ixn`/`dip`/`drt`) | `src/key-events/key-event.ts` |
 | Receipts (`rct`) | `src/key-events/receipt-event.ts` |
-| Logs, pending events, state transitions, delegator anchors | `src/logs/key-event-log.ts` |
+| Seals | `src/key-events/seal.ts` |
+| What may follow in a log, and the key state after it | `src/logs/key-state.ts` |
+| Logs, pending events, their evidence, delegator anchors | `src/logs/key-event-log.ts` |
 | Routed messages (`qry`/`rpy`/`exn`) | `src/routed-events/routed-event.ts` |
 | Registry events (`vcp`/`iss`/`rev`) | `src/registries/` |
 | Credentials (ACDC) | `src/credentials/credential.ts` |
@@ -216,13 +218,13 @@ Seals appear in the `a` field of events and bind external data into the KEL.
 
 ## 6. Per-event processing
 
-Replaying a KEL from `icp` forward yields deterministic state. Per-event flow lives in `src/logs/key-event-log.ts`:
+Replaying a KEL from `icp` forward yields deterministic state. Steps 1–4 and 7 are `applyEvent` in `src/logs/key-state.ts`, and the evidence of 5 and 6 is `src/logs/key-event-log.ts`:
 
 1. Validate structure and event type (`icp`/`ixn`/`rot`/`dip`/`drt`).
 2. Verify SAID — recompute and compare `d`. For an inception, `i` must be either that same SAID or the event's only signing key.
 3. For non-inception events, verify sequence continuity (`s == prev.s + 1`) and prior digest chaining (`p == prev.d`). Nothing may follow an event without next keys.
 4. For rotations, verify that the digest of each new key is in the prior `n`.
-5. Verify the signatures against the signing threshold, and those of the backers against the backer threshold. Both are over `raw`, and the body is read from `raw` too, so what is checked is what was signed.
+5. Verify the signatures against the signing threshold, and those of the witnesses against the witness threshold. Both are over `raw`, and the body is read from `raw` too, so what is checked is what was signed.
 6. For `dip`/`drt`, wait for the delegator's anchor (see Delegation above).
 7. Apply state transition.
 

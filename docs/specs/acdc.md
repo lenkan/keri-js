@@ -38,14 +38,13 @@ ACDCs may be chained via **edges** (each edge points to another ACDC's SAID), fo
 {
   v: string,    // ACDC version string (legacy v1)
   d: string,    // SAID of the ACDC
-  u?: string,   // Salty nonce (optional; presence makes it a private ACDC)
   i: string,    // Issuer AID
   ri: string,   // Registry SAID (registry inception's `i`)
   s: string,    // Schema SAID
   a: {          // Attribute block (selectively-disclosable claims)
     d: string,  //   SAID of the attribute block
     i?: string, //   Issuee AID (presence makes it targeted)
-    dt?: string,
+    dt: string,
     ...claims
   },
   e?: {         // Edge block (links to other ACDCs)

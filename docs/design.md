@@ -40,6 +40,13 @@ No network, no storage, no `node:` imports, and values are never modified.
 - Receipts with indexed signatures, or with more than one couple.
 - A v1 log that moves to v2 in a rotation, `xip`, and traits in a v2 rotation.
 
+## Before a witness gets real load
+
+- It replays the whole log on every request, and `bodyOf` parses `raw` again on every access, so the time for a request
+  grows with the log. Cache `bodyOf` first.
+- `POST /` and `/receipts` take events of any identifier, since a witness cannot know who will add it. A public witness
+  needs a rate limit in front of both.
+
 ## Not included
 
 - Key management, and the network and storage of a controller: those are built on top of `keri`
