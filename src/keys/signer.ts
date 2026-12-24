@@ -90,8 +90,8 @@ function indexSignature(signature: string, index: number, ondex: number | null):
  */
 export function indexSignatures(
   signatures: { publicKey: string; signature: string }[],
-  keys: string[],
-  priorNext?: string[],
+  keys: readonly string[],
+  priorNext?: readonly string[],
 ): string[] {
   return signatures.map(({ publicKey, signature }) => {
     const idx = keys.indexOf(publicKey);

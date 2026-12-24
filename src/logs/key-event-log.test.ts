@@ -36,6 +36,42 @@ function forge(signature: string): string {
 }
 
 describe(basename(import.meta.url), () => {
+  describe("state", () => {
+    test("should not let the keys of a log be reordered", () => {
+      const inception = incept({ keys: [first.publicKey, second.publicKey], next: [third.publicKeyDigest] });
+      const log = inception
+        .addSignature(first.sign(inception.raw))
+        .addSignature(second.sign(inception.raw))
+        .commit();
+
+      assert.throws(() => (log.state.keys as string[]).reverse(), TypeError);
+    });
+
+    test("should not let the state of a pending event be changed", () => {
+      const inception = incept({ keys: [first.publicKey], next: [second.publicKeyDigest] });
+
+      assert.throws(() => {
+        (inception.state as unknown as { keys: string[] }).keys = [];
+      }, TypeError);
+    });
+
+    test("should not let the witnesses of a log be added to", () => {
+      const log = signedInception().commit();
+
+      assert.throws(() => (log.state.witnesses as string[]).push(w1.publicKey), TypeError);
+    });
+
+    test("should not let the weights of a threshold be changed", () => {
+      const inception = incept({
+        keys: [first.publicKey, second.publicKey],
+        threshold: ["1/2", "1/2"],
+        next: [third.publicKeyDigest],
+      });
+
+      assert.throws(() => (inception.state.threshold as string[]).fill("1"), TypeError);
+    });
+  });
+
   describe("incept", () => {
     test("should default the witness threshold to all of three witnesses", () => {
       const witnesses = [w1, w2, generateKeyPair({ nonTransferable: true })].map(({ publicKey }) => publicKey);

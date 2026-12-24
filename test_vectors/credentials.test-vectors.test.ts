@@ -89,7 +89,7 @@ function signerFor(key: Key): Signer {
 }
 
 /** Which keys signed, read off the indices the attached signatures carry. */
-function signers(entry: Case, keys: string[], available: ReadonlyMap<string, Signer>): Signer[] {
+function signers(entry: Case, keys: readonly string[], available: ReadonlyMap<string, Signer>): Signer[] {
   const event = received.get(entry);
   assert.ok(event?.kind === "key-event", `${entry.name} is not a key event`);
 

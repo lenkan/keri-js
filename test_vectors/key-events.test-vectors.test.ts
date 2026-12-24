@@ -129,7 +129,7 @@ function signerFor(key: Key): Signer {
  * Which keys signed, read off the indices the attached signatures carry. The fixture records no
  * signer list of its own — a 2-of-3 signed by keys 0 and 2 says so in its attachments.
  */
-function signers(entry: Case, keys: string[], available: ReadonlyMap<string, Signer>): Signer[] {
+function signers(entry: Case, keys: readonly string[], available: ReadonlyMap<string, Signer>): Signer[] {
   const event = parsed(entry);
   assert.ok(event.kind === "key-event", `${entry.name} is not a key event`);
 
@@ -145,7 +145,7 @@ function signers(entry: Case, keys: string[], available: ReadonlyMap<string, Sig
  * Which backers receipted, read off the same wire the controller indices come from. A couple names
  * its signer by prefix and an indexed signature by position, so both resolve against `backers`.
  */
-function receiptors(entry: Case, backers: string[], available: ReadonlyMap<string, Signer>): Signer[] {
+function receiptors(entry: Case, backers: readonly string[], available: ReadonlyMap<string, Signer>): Signer[] {
   const wire = parsed(entry);
   const keys =
     wire.kind === "key-event" || wire.kind === "receipt"

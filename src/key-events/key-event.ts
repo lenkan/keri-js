@@ -19,11 +19,11 @@ import {
 import { isTransferable, type Threshold } from "../keys/main.ts";
 
 export interface InceptArgs {
-  signingKeys: string[];
+  signingKeys: readonly string[];
   signingThreshold?: Threshold;
-  nextKeyDigests: string[];
+  nextKeyDigests: readonly string[];
   nextThreshold?: Threshold;
-  backers?: string[];
+  backers?: readonly string[];
   backerThreshold?: number;
   /** Configuration traits, from KERI's `TraitDex`: `EO` (establishment only), `DND` (do not delegate). */
   configTraits?: string[];
@@ -39,16 +39,16 @@ export interface Prior {
   sequence: number;
   digest: string;
   /** The backers after it */
-  backers: string[];
+  backers: readonly string[];
 }
 
 export interface RotateArgs {
-  signingKeys: string[];
+  signingKeys: readonly string[];
   signingThreshold?: Threshold;
-  nextKeyDigests: string[];
+  nextKeyDigests: readonly string[];
   nextThreshold?: Threshold;
-  removeBackers?: string[];
-  addBackers?: string[];
+  removeBackers?: readonly string[];
+  addBackers?: readonly string[];
   backerThreshold?: number;
   data?: readonly Record<string, unknown>[];
 }
@@ -63,7 +63,7 @@ function toThreshold(count: number): string {
  * largest fault count the backer set admits. Not a plain majority — three
  * backers require all three.
  */
-function backerThreshold(explicit: number | undefined, backers: string[]): string {
+function backerThreshold(explicit: number | undefined, backers: readonly string[]): string {
   if (explicit !== undefined) {
     return toThreshold(explicit);
   }
@@ -111,12 +111,12 @@ function inceptionFields(args: InceptArgs) {
   return {
     s: "0",
     kt: args.signingThreshold ?? toThreshold(keys.length),
-    k: keys,
+    k: [...keys],
     nt: args.nextThreshold ?? toThreshold(args.nextKeyDigests.length),
-    n: args.nextKeyDigests,
+    n: [...args.nextKeyDigests],
     bt: backerThreshold(args.backerThreshold, backers),
-    b: backers,
-    c: args.configTraits ?? [],
+    b: [...backers],
+    c: [...(args.configTraits ?? [])],
     a: [],
   };
 }
@@ -181,12 +181,12 @@ function rotationFields(version: KeriVersion, prior: Prior, args: RotateArgs) {
   return {
     ...continuationFields(prior),
     kt: args.signingThreshold ?? toThreshold(args.signingKeys.length),
-    k: args.signingKeys,
+    k: [...args.signingKeys],
     nt: args.nextThreshold ?? toThreshold(args.nextKeyDigests.length),
-    n: args.nextKeyDigests,
+    n: [...args.nextKeyDigests],
     bt: backerThreshold(args.backerThreshold, backers),
-    br: removed,
-    ba: added,
+    br: [...removed],
+    ba: [...added],
     ...(version === 2 && { c: [] }),
     a: [...(args.data ?? [])],
   };

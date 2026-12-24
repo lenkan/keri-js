@@ -1,4 +1,4 @@
-export type Threshold = string | string[];
+export type Threshold = string | readonly string[];
 
 export interface WeightedThreshold {
   weights: number[];

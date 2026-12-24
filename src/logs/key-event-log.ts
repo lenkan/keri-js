@@ -37,7 +37,7 @@ import {
 } from "./routed-message.ts";
 
 /** A count, or one weight per key, such as ["1/2", "1/2", "1/2"] */
-export type Threshold = number | string[];
+export type Threshold = number | readonly string[];
 
 export interface EventSeal {
   identifier: string;
@@ -51,12 +51,12 @@ export type Seal = EventSeal | { digest: string };
 export interface InceptArgs {
   /** 1 when left out */
   version?: 1 | 2;
-  keys: string[];
+  keys: readonly string[];
   threshold?: Threshold;
   /** Digests of the next keys */
-  next: string[];
+  next: readonly string[];
   nextThreshold?: Threshold;
-  witnesses?: string[];
+  witnesses?: readonly string[];
   witnessThreshold?: number;
   delegator?: string;
   /** No interaction events, only rotations */
@@ -66,12 +66,12 @@ export interface InceptArgs {
 }
 
 export interface RotateArgs {
-  keys: string[];
+  keys: readonly string[];
   threshold?: Threshold;
-  next: string[];
+  next: readonly string[];
   nextThreshold?: Threshold;
   /** The whole new set. Unchanged when left out. */
-  witnesses?: string[];
+  witnesses?: readonly string[];
   witnessThreshold?: number;
   anchors?: Seal[];
 }
@@ -82,11 +82,11 @@ export interface KeyState {
   sequence: number;
   /** The SAID of the last event */
   digest: string;
-  keys: string[];
+  keys: readonly string[];
   threshold: Threshold;
-  next: string[];
+  next: readonly string[];
   nextThreshold: Threshold;
-  witnesses: string[];
+  witnesses: readonly string[];
   witnessThreshold: number;
   delegator: string | null;
   establishmentOnly: boolean;
@@ -159,7 +159,7 @@ interface Entry {
   /** The log that anchors this event, once it is found */
   readonly delegator: KeyEventLog | null;
   /** For a rotation, the next keys it reveals, which its signatures must meet too */
-  readonly priorNext: { digests: string[]; threshold: Threshold } | null;
+  readonly priorNext: { digests: readonly string[]; threshold: Threshold } | null;
 }
 
 type Entries = readonly Entry[];
@@ -171,7 +171,7 @@ const chains = new WeakMap<object, Entries>();
 export interface Speaker {
   readonly identifier: string;
   readonly version: 1 | 2;
-  readonly keys: string[];
+  readonly keys: readonly string[];
   readonly threshold: Threshold;
   /** The establishment event whose keys these are, which an endorsement names */
   readonly establishment: { readonly s: string; readonly d: string };
@@ -583,7 +583,7 @@ function verifyContinuation(body: KeyEventBody, prior: Entry): void {
 }
 
 /** What KERIpy checks of the keys, thresholds and witnesses of an establishment event */
-function verifyEstablishment(body: Exclude<KeyEventBody, { t: "ixn" }>, priorWitnesses: string[]): void {
+function verifyEstablishment(body: Exclude<KeyEventBody, { t: "ixn" }>, priorWitnesses: readonly string[]): void {
   verifyUnique(body.k, "Key");
   verifyUnique(body.n, "Next key digest");
   verifyThreshold(body.kt, body.k.length, "signing");
@@ -618,14 +618,14 @@ function verifyEstablishment(body: Exclude<KeyEventBody, { t: "ixn" }>, priorWit
   }
 }
 
-function verifyUnique(values: string[], role: string): void {
+function verifyUnique(values: readonly string[], role: string): void {
   const twice = values.find((value, index) => values.indexOf(value) !== index);
   if (twice !== undefined) {
     throw new Error(`${role} ${twice} is listed twice`);
   }
 }
 
-function verifyThreshold(value: string | string[], count: number, role: string): void {
+function verifyThreshold(value: string | readonly string[], count: number, role: string): void {
   try {
     parseThreshold(value, count);
   } catch (error) {
@@ -636,42 +636,47 @@ function verifyThreshold(value: string | string[], count: number, role: string):
 }
 
 function inceptionState(body: KeyEventBody & { t: "icp" | "dip" }): KeyState {
-  return {
+  return Object.freeze({
     identifier: body.i,
     version: versionOf(body),
     sequence: 0,
     digest: body.d,
-    keys: body.k,
+    keys: frozen(body.k),
     threshold: threshold(body.kt),
-    next: body.n,
+    next: frozen(body.n),
     nextThreshold: threshold(body.nt),
-    witnesses: body.b,
+    witnesses: frozen(body.b),
     witnessThreshold: Number.parseInt(body.bt, 16),
     delegator: body.t === "dip" ? body.di : null,
     establishmentOnly: body.c.includes("EO"),
     doNotDelegate: body.c.includes("DND"),
-  };
+  });
 }
 
 function continuationState(body: KeyEventBody, prior: KeyState): KeyState {
   const sequence = prior.sequence + 1;
 
   if (body.t !== "rot" && body.t !== "drt") {
-    return { ...prior, sequence, digest: body.d };
+    return Object.freeze({ ...prior, sequence, digest: body.d });
   }
 
-  return {
+  return Object.freeze({
     ...prior,
     version: versionOf(body),
     sequence,
     digest: body.d,
-    keys: body.k,
+    keys: frozen(body.k),
     threshold: threshold(body.kt),
-    next: body.n,
+    next: frozen(body.n),
     nextThreshold: threshold(body.nt),
-    witnesses: prior.witnesses.filter((witness) => !body.br.includes(witness)).concat(body.ba),
+    witnesses: frozen(prior.witnesses.filter((witness) => !body.br.includes(witness)).concat(body.ba)),
     witnessThreshold: Number.parseInt(body.bt, 16),
-  };
+  });
+}
+
+/** A copy, so that freezing it leaves the body of the event alone */
+function frozen<T>(values: readonly T[]): readonly T[] {
+  return Object.freeze([...values]);
 }
 
 /** Adds the signatures in a copy of an event that is in `entries`, verifying each of them. */
@@ -804,7 +809,7 @@ function ondexOf({ ondex }: { ondex?: number }): number[] {
 }
 
 /** The ondex of a rotation's signature names its key's digest among the prior next keys. */
-function verifyOndex(keys: string[], priorNext: string[], signature: string): void {
+function verifyOndex(keys: readonly string[], priorNext: readonly string[], signature: string): void {
   const { index, ondex } = decodePrimitive(indexedSignatures, signature);
   if (ondex !== undefined && priorNext[ondex] !== nextKeyDigest(keys[index])) {
     throw new Error(`The signature of ${keys[index]} names prior next key ${ondex}, which is not its digest`);
@@ -812,7 +817,7 @@ function verifyOndex(keys: string[], priorNext: string[], signature: string): vo
 }
 
 /** The members that have not signed, or none when the threshold is met */
-export function unsigned(members: string[], threshold: Threshold, indices: readonly number[]): string[] {
+export function unsigned(members: readonly string[], threshold: Threshold, indices: readonly number[]): string[] {
   const signed = new Set(indices);
   const { weights, required } = parseThreshold(toBody(threshold), members.length);
   const sum = members.reduce((total, _, index) => total + (signed.has(index) ? weights[index] : 0), 0);
@@ -820,7 +825,7 @@ export function unsigned(members: string[], threshold: Threshold, indices: reado
   return sum >= required ? [] : members.filter((_, index) => !signed.has(index));
 }
 
-export function verifyIndexed(raw: Uint8Array, members: string[], signature: string, role: string): void {
+export function verifyIndexed(raw: Uint8Array, members: readonly string[], signature: string, role: string): void {
   const index = indexOf(signature);
   if (index >= members.length) {
     throw new Error(`A signature is indexed ${index}, and there are ${members.length} of ${role}s`);
@@ -859,12 +864,12 @@ function versionOf(body: { v: string }): 1 | 2 {
 }
 
 /** KERI writes a count in hex: ten is "a" */
-function threshold(value: string | string[]): Threshold {
-  return typeof value === "string" ? Number.parseInt(value, 16) : value;
+function threshold(value: string | readonly string[]): Threshold {
+  return typeof value === "string" ? Number.parseInt(value, 16) : frozen(value);
 }
 
 function toBody(value: Threshold): string | string[] {
-  return typeof value === "number" ? value.toString(16) : value;
+  return typeof value === "number" ? value.toString(16) : [...value];
 }
 
 function bodyThreshold(value: Threshold | undefined): string | string[] | undefined {
