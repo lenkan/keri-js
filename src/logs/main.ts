@@ -19,4 +19,4 @@ export type { ExchangeArgs, PendingMessage, QueryArgs, ReplyArgs, SignedMessage 
 export { verifyMessage } from "./routed-message.ts";
 export type { Credential, CredentialArgs, Issuance, PendingTransaction, Registry } from "./transaction-log.ts";
 export { createCredential, createRegistry, issue } from "./transaction-log.ts";
-export { type Verification, type VerifyInput, verify } from "./verify.ts";
+export { type Problem, type Verification, type VerifyInput, verify } from "./verify.ts";

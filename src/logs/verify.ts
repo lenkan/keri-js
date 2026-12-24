@@ -50,17 +50,31 @@ export interface Verification {
    * missing, since a sender can leave out a revocation, and then nothing looks missing.
    */
   readonly referenced: readonly string[];
-  readonly problems: readonly string[];
+  /**
+   * The identifiers, registries and credentials that are not as they were in the logs and earlier results that
+   * were given, or were not there. These are what to store.
+   */
+  readonly changed: ReadonlySet<string>;
+  readonly problems: readonly Problem[];
+}
+
+/** Something in the input that did not verify. More kinds may come. */
+export interface Problem {
+  /** `stream` when the rest of one cannot be read, and `malformed` when a message is not what it says it is */
+  readonly kind: "stream" | "malformed" | "log" | "registry" | "issuance" | "message";
+  /** The identifier of the log or registry, or the SAID of the credential or message, when it is known */
+  readonly subject: string | null;
+  /** For people to read. The text can change. */
+  readonly detail: string;
 }
 
 export type VerifyInput = ParseInput | Encodable | Verification;
 
 /**
- * Where two items disagree, the first one wins, so put what is known before what is received. A pending event
- * gives way to one that has come further: a complete one, or a signed one when it is not signed.
- *
- * Logs and earlier results are verified already, so they are not verified again. A log that did not change
- * is the same object in the result.
+ * Logs and earlier results are known: they are verified already, and win over the streams and messages that
+ * are received, wherever they are in the list. Where two that are known disagree the first one wins, and so
+ * does the first of two that are received. A pending event gives way to one that has come further: a complete
+ * one, or a signed one when it is not signed.
  */
 export async function verify(input: readonly VerifyInput[]): Promise<Verification> {
   if (!Array.isArray(input)) {
@@ -69,7 +83,7 @@ export async function verify(input: readonly VerifyInput[]): Promise<Verificatio
 
   const known = new Known();
   const received: KeriMessage[] = [];
-  const unreadable: string[] = [];
+  const unreadable: Problem[] = [];
 
   for (const item of input) {
     if (!isInput(item)) {
@@ -84,7 +98,8 @@ export async function verify(input: readonly VerifyInput[]): Promise<Verificatio
           received.push(message);
         }
       } catch (error) {
-        unreadable.push(`The rest of a stream cannot be read: ${describe(error)}`);
+        const detail = `The rest of a stream cannot be read: ${describe(error)}`;
+        unreadable.push({ kind: "stream", subject: null, detail });
       }
     } else if ("referenced" in item) {
       known.addResult(item);
@@ -139,7 +154,7 @@ class Run {
   readonly #issuances: Map<string, Issuance>;
   readonly #messages: SignedMessage[] = [];
   readonly #referenced: Set<string>;
-  readonly #problems: string[] = [];
+  readonly #problems: Problem[] = [];
 
   readonly #keyEvents = new Map<string, KeyEventMessage[]>();
   readonly #receipts = new Map<string, ReceiptMessage[]>();
@@ -184,8 +199,23 @@ class Run {
       issuances: this.#issuances,
       messages: this.#messages,
       referenced: [...this.#referenced],
+      changed: this.#changed(),
       problems: this.#problems,
     };
+  }
+
+  #changed(): Set<string> {
+    const known = this.#known;
+    return new Set([
+      ...changedIn(this.#logs, known.logs),
+      ...changedIn(this.#pending, known.pending),
+      ...changedIn(this.#registries, known.registries),
+      ...changedIn(this.#issuances, known.issuances),
+    ]);
+  }
+
+  #report(kind: Problem["kind"], subject: unknown, error: unknown): void {
+    this.#problems.push({ kind, subject: typeof subject === "string" ? subject : null, detail: describe(error) });
   }
 
   #sort(message: KeriMessage): void {
@@ -231,12 +261,12 @@ class Run {
           break;
         case "unknown":
           if (isMalformed(message)) {
-            this.#problems.push(`Malformed message ${String(message.body.d)}: ${message.problem}`);
+            this.#report("malformed", saidOf(message), message.problem);
           }
           break;
       }
     } catch (error) {
-      this.#problems.push(`Malformed ${message.kind} message: ${describe(error)}`);
+      this.#report("malformed", saidOf(message), error);
     }
   }
 
@@ -262,7 +292,7 @@ class Run {
       try {
         current = next(current, event);
       } catch (error) {
-        this.#problems.push(`Identifier ${identifier}: ${describe(error)}`);
+        this.#report("log", identifier, error);
       }
     }
 
@@ -273,7 +303,7 @@ class Run {
         }
         current = current.addReceipt(receipt);
       } catch (error) {
-        this.#problems.push(`Identifier ${identifier}: ${describe(error)}`);
+        this.#report("log", identifier, error);
       }
     }
 
@@ -281,7 +311,7 @@ class Run {
     if (current && isPending(current) && !current.complete && delegator) {
       const log = this.#loadLog(delegator);
       if (log?.state.doNotDelegate) {
-        this.#problems.push(`Identifier ${identifier}: ${delegator} does not delegate`);
+        this.#report("log", identifier, `Its delegator ${delegator} does not delegate`);
       } else if (log) {
         try {
           current = current.addAnchor(log);
@@ -322,7 +352,7 @@ class Run {
       }
       this.#registries.set(identifier, loadRegistry(inception, issuer));
     } catch (error) {
-      this.#problems.push(`Registry ${identifier}: ${describe(error)}`);
+      this.#report("registry", identifier, error);
     }
   }
 
@@ -359,7 +389,7 @@ class Run {
         this.#issuances.set(said, loadRevocation(issuance, revocation, this.#issuer(issuance.credential.issuer)));
       }
     } catch (error) {
-      this.#problems.push(`Credential ${said}: ${describe(error)}`);
+      this.#report("issuance", said, error);
     }
   }
 
@@ -372,9 +402,8 @@ class Run {
   }
 
   #verifyMessage(message: RoutedMessage): void {
-    let said: unknown;
+    const said = saidOf(message);
     try {
-      said = bodyOf(message).d;
       if (this.#messages.some((signed) => signed.said === said)) {
         return;
       }
@@ -386,7 +415,7 @@ class Run {
       }
       this.#messages.push(verifyMessage(message, log));
     } catch (error) {
-      this.#problems.push(`Message ${String(said)}: ${describe(error)}`);
+      this.#report("message", said, error);
     }
   }
 }
@@ -455,6 +484,15 @@ function senderOf(message: RoutedMessage): string | null {
   return message.endorsements[0]?.i ?? message.couples[0]?.publicKey ?? null;
 }
 
+/** Null when the bytes are not a message of its kind, which only one written by hand can be */
+function saidOf(message: KeriMessage): unknown {
+  try {
+    return bodyOf(message).d;
+  } catch {
+    return null;
+  }
+}
+
 function sequenceOf(event: KeyEventMessage): number {
   return Number.parseInt(bodyOf(event).s, 16);
 }
@@ -471,6 +509,10 @@ function keep<T>(map: Map<string, T>, key: string, value: T): void {
   if (!map.has(key)) {
     map.set(key, value);
   }
+}
+
+function changedIn<T>(result: ReadonlyMap<string, T>, known: ReadonlyMap<string, T>): string[] {
+  return [...result.keys()].filter((key) => result.get(key) !== known.get(key));
 }
 
 function describe(error: unknown): string {

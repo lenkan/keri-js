@@ -250,7 +250,8 @@ result.registries;
 result.issuances; // by the SAID of the credential, with its status
 result.messages; // routed messages that are new, signed by a sender in `logs`
 result.referenced; // every identifier, registry and credential that the input mentions
-result.problems; // what did not verify, as text
+result.changed; // the keys in the four maps above that are new or changed since `known`: store these
+result.problems; // what did not verify, as { kind, subject, detail }
 
 const grant = result.messages.map((message) => readGrant(message, result)).find((grant) => grant !== null);
 grant.issuance?.status; // "issued", and there is no issuance when the credential did not verify
@@ -261,12 +262,12 @@ Anyone who has seen a credential can grant it. When it is presented to you, chec
 `grant.issuance.credential.issuee` is `grant.sender`. When it is issued to you, check that the
 `issuer` is. Check that you trust the issuer in both cases.
 
-Where two inputs disagree, the first one wins, so put what you know before what you receive. That is
-also why a holder cannot hide a revocation that you already know of. A pending event holds its place
-only against one that has come less far: a complete event replaces it, and so does a signed one when
-it is not signed itself, so an event nobody signed cannot block the real one. Logs and earlier results are
-verified already, and a log that did not change is the same object in the result, so you can tell
-what to store. `verify` throws only on input that is not a stream, a message or something from keri.
+Logs and earlier results are verified already, and win over the streams and messages you receive, wherever
+they are in the list. That is also why a holder cannot hide a revocation that you already know of.
+Otherwise the first one wins. A pending event holds its place only against one that has come less far: a
+complete event replaces it, and so does a signed one when it is not signed itself, so an event nobody
+signed cannot block the real one. `verify` throws only on input that is not a stream, a message or
+something from keri.
 
 A routed message is verified with the keys of the establishment event its signatures name, so a
 grant signed before its sender rotated still verifies. `message.current` says whether those keys are

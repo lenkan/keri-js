@@ -327,7 +327,7 @@ describe(path.parse(import.meta.url).base, () => {
           const result = await verify([bare]);
 
           assert.strictEqual(result.issuances.size, 0);
-          assert.match(result.problems[0], /has no registry/);
+          assert.match(result.problems[0].detail, /has no registry/);
         });
       });
     });

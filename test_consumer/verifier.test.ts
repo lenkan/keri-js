@@ -51,7 +51,7 @@ class Verifier {
     const presented = message && readGrant(message, result);
     const issuance = presented?.issuance;
     if (!message || !issuance) {
-      return result.problems.join("\n");
+      return result.problems.map(({ kind, subject, detail }) => `${kind} ${subject}: ${detail}`).join("\n");
     }
 
     // A presentation is made now, so with the keys the holder has now. Keys that were rotated away may be stolen.
@@ -65,11 +65,12 @@ class Verifier {
       return "The issuer is not trusted";
     }
 
-    for (const kind of ["logs", "registries", "issuances"] as const) {
-      for (const [id, item] of result[kind]) {
-        if (this.#known[kind].get(id) !== item) {
-          this.stored.set(id, encode([item]));
-        }
+    for (const id of result.changed) {
+      // A pending event has the log before it
+      const log = result.pending.get(id) ?? result.logs.get(id);
+      const item = log ?? result.registries.get(id) ?? result.issuances.get(id);
+      if (item) {
+        this.stored.set(id, encode([item]));
       }
     }
     this.#known = result;

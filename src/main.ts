@@ -70,6 +70,7 @@ export type {
   PendingEvent,
   PendingMessage,
   PendingTransaction,
+  Problem,
   QueryArgs,
   Registry,
   ReplyArgs,

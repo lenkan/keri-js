@@ -128,12 +128,45 @@ describe(basename(import.meta.url), () => {
       assert.equal(result.logs.get(log.identifier)?.state.sequence, 1);
     });
 
-    test("should give back a log that did not change", async () => {
+    test("should not say that a log it knows has changed when nothing is new", async () => {
       const log = createLog();
 
       const result = await verify([log, encode([log])]);
 
-      assert.equal(result.logs.get(log.identifier), log);
+      assert.deepEqual([...result.changed], []);
+    });
+
+    test("should say that a log has changed when it is new, and when it got an event", async () => {
+      const log = createLog();
+      const next = anchor(log, { kind: "digest", digest: SCHEMA });
+
+      const received = await verify([encode([log])]);
+      const continued = await verify([received, encode([next])]);
+
+      assert.deepEqual([...received.changed], [log.identifier]);
+      assert.deepEqual([...continued.changed], [log.identifier]);
+    });
+
+    test("should say that a log has changed when only its pending event got a signature", async () => {
+      const log = receipted(witnessed()).commit();
+      const interaction = log.interact({ anchors: [] });
+      const earlier = await verify([log, encode([interaction.message])]);
+
+      const signed = interaction.addSignature(first.sign(interaction.raw));
+      const result = await verify([earlier, encode([signed.message])]);
+
+      assert.deepEqual([...result.changed], [log.identifier]);
+    });
+
+    test("should keep what it knows when that comes after what is received", async () => {
+      const log = createLog();
+      const one = anchor(log, { kind: "digest", digest: SCHEMA });
+      const other = anchor(log, { kind: "digest", digest: log.state.digest });
+
+      const result = await verify([encode([other]), one]);
+
+      assert.equal(result.logs.get(log.identifier)?.state.digest, one.state.digest);
+      assert.deepEqual([...result.changed], []);
     });
 
     test("should continue a log from an earlier result", async () => {
@@ -154,7 +187,7 @@ describe(basename(import.meta.url), () => {
 
       const result = await verify([one, encode([other.messages[1]])]);
 
-      assert.match(result.problems[0], /disagrees with/);
+      assert.match(result.problems[0].detail, /disagrees with/);
       assert.equal(result.logs.get(log.identifier), one);
     });
 
@@ -201,7 +234,7 @@ describe(basename(import.meta.url), () => {
 
       const result = await verify([log, encode([one.addSignature(first.sign(one.raw)), other.message])]);
 
-      assert.match(result.problems[0], /disagrees with/);
+      assert.match(result.problems[0].detail, /disagrees with/);
       assert.equal(result.pending.get(log.identifier)?.seal.digest, one.seal.digest);
     });
 
@@ -210,7 +243,7 @@ describe(basename(import.meta.url), () => {
 
       const result = await verify([encode([forged(inception)])]);
 
-      assert.match(result.problems[0], /Invalid signature/);
+      assert.match(result.problems[0].detail, /Invalid signature/);
       assert.equal(result.logs.size, 0);
     });
 
@@ -224,7 +257,7 @@ describe(basename(import.meta.url), () => {
 
       const result = await verify([encode([unmeetable, ...log.messages])]);
 
-      assert.match(result.problems[0], /Invalid signing threshold/);
+      assert.match(result.problems[0].detail, /Invalid signing threshold/);
       assert.equal(result.logs.get(log.identifier)?.state.sequence, 0);
     });
 
@@ -310,7 +343,8 @@ describe(basename(import.meta.url), () => {
 
       const result = await verify([encode([anchor(company, delegate.seal), delegate])]);
 
-      assert.deepEqual(result.problems, [`Identifier ${delegate.identifier}: ${company.identifier} does not delegate`]);
+      const detail = `Its delegator ${company.identifier} does not delegate`;
+      assert.deepEqual(result.problems, [{ kind: "log", subject: delegate.identifier, detail }]);
       assert.equal(result.logs.has(delegate.identifier), false);
     });
   });
@@ -337,6 +371,7 @@ describe(basename(import.meta.url), () => {
 
       assert.deepEqual(result.problems, []);
       assert.equal(result.issuances.get(credential.said)?.status, "revoked");
+      assert.deepEqual([...result.changed], [issuer.identifier, credential.said]);
     });
 
     test("should report an issuance that the issuer has not anchored", async () => {
@@ -346,7 +381,7 @@ describe(basename(import.meta.url), () => {
       const result = await verify([encode([issuer, registry, issuance])]);
 
       assert.equal(result.issuances.size, 0);
-      assert.ok(result.problems.some((problem) => problem.startsWith(`Credential ${credential.said}`)));
+      assert.ok(result.problems.some(({ kind, subject }) => kind === "issuance" && subject === credential.said));
     });
 
     test("should report a revocation that the issuer has not anchored, and keep it issued", async () => {
@@ -356,7 +391,7 @@ describe(basename(import.meta.url), () => {
 
       const result = await verify([encode([issuer, registry, revoked])]);
 
-      assert.match(result.problems[0], /has not anchored/);
+      assert.match(result.problems[0].detail, /has not anchored/);
       assert.equal(result.issuances.get(credential.said)?.status, "issued");
     });
 
@@ -367,7 +402,7 @@ describe(basename(import.meta.url), () => {
       const result = await verify([stream]);
 
       assert.equal(result.issuances.size, 0);
-      assert.ok(result.problems.some((problem) => problem.startsWith(`Credential ${credential.said}`)));
+      assert.ok(result.problems.some(({ kind, subject }) => kind === "issuance" && subject === credential.said));
     });
 
     test("should refer to the issuer of a registry that it does not know", async () => {
@@ -400,7 +435,7 @@ describe(basename(import.meta.url), () => {
       const result = await verify([encode([signed])]);
 
       assert.equal(result.messages.length, 0);
-      assert.match(result.problems[0], /is not known/);
+      assert.match(result.problems[0].detail, /is not known/);
       assert.ok(result.referenced.includes(log.identifier));
     });
 
@@ -479,6 +514,7 @@ describe(basename(import.meta.url), () => {
         issuances: new Map(),
         messages: [],
         referenced: [],
+        changed: new Set(),
         problems: [],
       };
 
@@ -491,13 +527,23 @@ describe(basename(import.meta.url), () => {
 
       const result = await verify([stream]);
 
-      assert.match(result.problems[0], /^Malformed message/);
+      assert.equal(result.problems[0].kind, "malformed");
+      assert.equal(result.problems[0].subject, inception.body.d);
+    });
+
+    test("should report a message written by hand whose bytes are not one", async () => {
+      const message = { kind: "exchange", raw: new Uint8Array([1]) } as unknown as KeyEventMessage;
+
+      const result = await verify([message]);
+
+      assert.equal(result.problems[0].kind, "malformed");
+      assert.equal(result.problems[0].subject, null);
     });
 
     test("should report a stream that cannot be read", async () => {
       const result = await verify(['{"v":"KERI10JSON0000ff_"']);
 
-      assert.match(result.problems[0], /cannot be read/);
+      assert.match(result.problems[0].detail, /cannot be read/);
     });
   });
 });
