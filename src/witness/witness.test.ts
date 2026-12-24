@@ -130,6 +130,22 @@ describe(basename(import.meta.url), () => {
     const [location] = witness.location;
     assert.ok(location.kind === "reply");
     assert.strictEqual((location.body.a as { url: string }).url, "https://witness.example.com");
+    assert.strictEqual(witness.oobi, `https://witness.example.com/oobi/${witness.identifier}`);
+  });
+
+  test("should have no OOBI without a url", async () => {
+    assert.strictEqual(makeWitness().oobi, null);
+  });
+
+  test("should serve the same OOBI from every instance with the same timestamp", async () => {
+    const options = { ...generateKeyPair(), url: "https://witness.example.com", timestamp: new Date("2026-01-01") };
+    const [one, two] = [1, 2].map(() => new Witness({ ...options, store: new MemoryStore() }));
+
+    const [first, second] = await Promise.all(
+      [one, two].map(async ({ fetch, oobi }) => (await fetch(new Request(oobi ?? ""))).text()),
+    );
+
+    assert.strictEqual(first, second);
   });
 
   describe("receipt()", () => {

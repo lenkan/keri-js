@@ -110,11 +110,17 @@ export class Witness {
    */
   readonly #logs = new Map<string, Promise<PendingEvent | null>>();
   readonly #signer: Signer;
+  readonly #url: string | null;
   readonly #kel: KeyEventLog;
   readonly #log: Logger;
 
   get identifier(): string {
     return this.#kel.identifier;
+  }
+
+  /** Where a controller learns about this witness. Null without a `url`. */
+  get oobi(): string | null {
+    return this.#url && `${this.#url}/oobi/${this.identifier}`;
   }
 
   constructor(options: WitnessOptions) {
@@ -128,12 +134,13 @@ export class Witness {
     const timestamp = options.timestamp ?? new Date();
     const events: WitnessEvent[] = [{ message: kel.messages[0], timestamp }];
 
-    if (options.url) {
-      // Trailing slash stripped, because a peer joins this with a path: KERIpy
-      // would dial `//receipts`, which matches no route here, and the receipts
-      // simply never arrive. The URL is signed into controller KELs, so a
-      // deployment that gets it wrong cannot correct it afterwards.
-      const url = options.url.replace(/\/+$/, "");
+    // Trailing slash stripped, because a peer joins this with a path: KERIpy
+    // would dial `//receipts`, which matches no route here, and the receipts
+    // simply never arrive. The URL is signed into controller KELs, so a
+    // deployment that gets it wrong cannot correct it afterwards.
+    const url = options.url ? options.url.replace(/\/+$/, "") : null;
+
+    if (url) {
       const scheme = new URL(url).protocol.replace(":", "");
       const location = kel.reply({ route: "/loc/scheme", data: { eid: aid, scheme, url }, timestamp });
       const endrole = kel.reply({
@@ -149,6 +156,7 @@ export class Witness {
 
     this.#storage = new WitnessStorage(options.store);
     this.#signer = signer;
+    this.#url = url;
     this.#kel = kel;
     this.#log = logger(options.logger);
     this.events = events;

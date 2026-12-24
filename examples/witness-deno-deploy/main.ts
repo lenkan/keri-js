@@ -76,10 +76,12 @@ const witness = new Witness({
   privateKey: decodeBase64Url(required("WITNESS_SEED")),
   url: witnessUrl,
   store: new KvStore(await Deno.openKv()),
+  // Every isolate signs its own location, so without this they would each serve a different one.
+  timestamp: new Date(required("WITNESS_TIMESTAMP")),
   logger: console,
 });
 
-console.log(`witness ${witness.identifier}`);
+console.log(`witness ${witness.oobi}`);
 
 // The port comes from the URL rather than its own variable, so the two cannot
 // disagree — controllers dial whatever `/loc/scheme` says, and a witness
