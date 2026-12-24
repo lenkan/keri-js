@@ -26,7 +26,7 @@ An ACDC is a **nested ordered field map** representing a verifiable credential o
 
 - **AIDs** — Issuer (and optionally Issuee) identifiers, each backed by a KERI KEL.
 - **SAIDs** — every block's identity is its own digest.
-- **JSON Schema (2020-12)** — every ACDC has a schema; **type-is-schema** (no separate type field — the schema *is* the type).
+- **JSON Schema (2020-12)** — every ACDC has a schema; **type-is-schema** (no separate type field — the schema _is_ the type).
 
 ACDCs may be chained via **edges** (each edge points to another ACDC's SAID), forming fragments of a verifiable property graph.
 
@@ -60,9 +60,7 @@ ACDCs may be chained via **edges** (each edge points to another ACDC's SAID), fo
 
 **Field order on the wire:** `[v, d, (u), i, ri, s, a, (e), r]`. Required: `v, d, i, ri, s, a, r`.
 
-`e` precedes `r`, which is what `keri/vc/proving.py` emits — it assigns `vc["e"]` before `vc["r"]`,
-and insertion order is wire order. The SAID is computed over the serialized text, so the two are not
-interchangeable. `fixtures/credentials/keri-1.3.6/chained.json` pins it.
+`e` precedes `r`, which is what `keri/vc/proving.py` emits — it assigns `vc["e"]` before `vc["r"]`, and insertion order is wire order. The SAID is computed over the serialized text, so the two are not interchangeable. `fixtures/credentials/keri-1.3.6/chained.json` pins it.
 
 ### Notes vs upstream spec
 
@@ -88,13 +86,14 @@ interchangeable. `fixtures/credentials/keri-1.3.6/chained.json` pins it.
 Reserved labels inside the attribute block:
 
 | Label | Use |
-| :---: | --- |
+| :-: | --- |
 | `d` | SAID of the attribute block |
 | `u` | UUID (blinding factor) |
 | `i` | Issuee AID (presence makes it **targeted**) |
 | `dt` | Issuance datetime (ISO-8601, microseconds + UTC offset) |
 
 **Targeted vs untargeted:**
+
 - **Targeted** — `i` (Issuee) present. Binds credential to a specific party; enables Issuer-To-Issuee chains.
 - **Untargeted** — no `i`. "To whom it may concern" attestation.
 
@@ -103,7 +102,7 @@ Reserved labels inside the attribute block:
 Edges chain ACDCs into a property graph. Each edge points at another ACDC by SAID.
 
 | Label | Use |
-| :---: | --- |
+| :-: | --- |
 | `d` | SAID of the edge block |
 | `n` | **Required.** SAID of the far-node ACDC |
 | `s` | Optional schema constraint on the far node |
@@ -122,7 +121,7 @@ ACDC dynamic state lives in a **Transaction Event Log** (TEL) — a hash-chained
 ### v1 event types (this implementation)
 
 | Type | Purpose | File |
-| :---: | --- | --- |
+| :-: | --- | --- |
 | `vcp` | Registry inception | `src/registries/registry-event.ts` |
 | `iss` | Credential issuance | `src/registries/credential-event.ts` |
 | `rev` | Credential revocation | `src/registries/credential-event.ts` |
@@ -170,7 +169,7 @@ ACDC dynamic state lives in a **Transaction Event Log** (TEL) — a hash-chained
 A uniform exchange protocol for both issuance and presentation, modeled as **disclosure from a Discloser to a Disclosee**. Carried over KERI **routed exchange (`exn`) messages** (`src/routed-events/routed-event.ts`); the `r` route field selects the IPEX message type.
 
 | Sender | Route | Purpose |
-| :---: | :---: | --- |
+| :-: | :-: | --- |
 | Disclosee | `apply` | Defines wanted disclosure |
 | Discloser | `offer` | Proposes acceptable disclosure (metadata ACDC or partial) |
 | Disclosee | `agree` | Accepts `offer` (locks in rules) |
@@ -185,7 +184,7 @@ Either party may initiate (`apply` or `offer`). The `agree` step is the **chain-
 ## 7. Disclosure mechanisms
 
 | Mechanism | Section | What's revealed | Implemented? |
-| --- | --- | --- | :---: |
+| --- | --- | --- | :-: |
 | **Partial** | Attribute (nested compaction) | Some nested attribute blocks revealed via SAID expansion; others stay compact | partial |
 | **Selective** | Aggregate (`A`) | Individual blinded attribute blocks proven against the AGID | no (v2 only) |
 | **Graduated** | Both | Staged: metadata → compact → partial → full, gated by `agree` in IPEX | no |
@@ -200,6 +199,7 @@ Either party may initiate (`apply` or `offer`). The `agree` step is the **chain-
 - Migrating to v2 TEL types (`rip` / `bup` / `upd`).
 
 Direct links:
+
 - [ACDC structure](https://github.com/trustoverip/kswg-acdc-specification/blob/main/spec/spec-body.md#acdc-structure)
 - [Most compact form SAID](https://github.com/trustoverip/kswg-acdc-specification/blob/main/spec/spec-body.md#most-compact-form-said)
 - [Edge section](https://github.com/trustoverip/kswg-acdc-specification/blob/main/spec/spec-body.md#edge-section)

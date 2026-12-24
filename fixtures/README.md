@@ -8,10 +8,9 @@
 | `codes/` | `generate-code-dump.py` | KERIpy 1.3.6 and 2.1.0.dev3 |
 | `fields/` | `generate-field-dump.py` | KERIpy 1.3.6 and 2.1.0.dev3 |
 | `cesr_test_vectors.json` | `generate-test-vector.py` | a 2.x development release |
-| `*.cesr` | captured by hand from a running KERIpy | |
+| `*.cesr` | captured by hand from a running KERIpy |  |
 
-Do **not** regenerate `cesr_test_vectors.json` with the pinned KERIpy. Its tables are older than those of the 2.x
-release that made the file.
+Do **not** regenerate `cesr_test_vectors.json` with the pinned KERIpy. Its tables are older than those of the 2.x release that made the file.
 
 ## Regenerate
 
@@ -31,11 +30,9 @@ uv run --no-project --python 3.14 --with keri==2.1.0.dev3 scripts/generate-event
 uv run --no-project --python 3.14 --with keri==2.1.0.dev3 scripts/generate-routed-vectors.py fixtures/routed-events
 ```
 
-Each generator writes `keri-<version>` in the directory it is given, and replaces what was there for that version. The
-tests read every version they find.
+Each generator writes `keri-<version>` in the directory it is given, and replaces what was there for that version. The tests read every version they find.
 
-`codes/` and `fields/` are for comparing our tables with KERIpy's. `drift.test.ts` lists every difference. To compare
-with another release, dump it and add it to that test:
+`codes/` and `fields/` are for comparing our tables with KERIpy's. `drift.test.ts` lists every difference. To compare with another release, dump it and add it to that test:
 
 ```sh
 uv run --no-project --python 3.13 --with keri==1.3.6 scripts/generate-code-dump.py > fixtures/codes/keri-1.3.6.json
@@ -71,7 +68,4 @@ Nothing in them is specific to keri-js. There is one log in each file of `events
 - `backers` are the non-transferable keys of the log. In `receipts`, one of them is not a witness of any event.
 - A seed gives both a transferable `D…` key and a non-transferable `B…` one. `public` is the one the log uses.
 
-`generate-credential-vectors.py` writes a `chained` log, where GLEIF issues a QVI credential and the QVI issues a Legal
-Entity credential with an edge back to it. KERIpy verifies the log before it is written: a registry without its `NB`
-trait parses, but every issuance in it is rejected. Timestamps are constants, so that the files do not change on each
-run.
+`generate-credential-vectors.py` writes a `chained` log, where GLEIF issues a QVI credential and the QVI issues a Legal Entity credential with an edge back to it. KERIpy verifies the log before it is written: a registry without its `NB` trait parses, but every issuance in it is rejected. Timestamps are constants, so that the files do not change on each run.

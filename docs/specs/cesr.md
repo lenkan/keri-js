@@ -53,7 +53,7 @@ Min code length follows pad size: pad 0 → 4 chars, pad 1 → 1 char, pad 2 →
 ## 4. Cold-start tritet table
 
 | Tritet | Format | First T-domain char |
-| :---: | --- | :---: |
+| :-: | --- | :-: |
 | `0b000` | Annotated 'T' (whitespace) | (whitespace) |
 | `0b001` | CESR 'T' Count Code | `-` |
 | `0b010` | CESR 'T' Op Code | `_` |
@@ -93,7 +93,7 @@ The codes of the attachment groups differ per version, see `keri-acdc-v1.ts` and
 Signatures attach with an **index** identifying which key in `k` they signed for, and an **ondex** (other index), the position of the same key in the next keys `n` of the prior event. A code without ondex characters uses the index for both, unless it is for current keys only (`Crt`).
 
 | Selector | Index chars | Ondex chars | Code chars | Format |
-| :---: | :---: | :---: | :---: | --- |
+| :-: | :-: | :-: | :-: | --- |
 | `A`–`Z`,`a`–`z` | 1 | 0 | 2 | `$#&&` |
 | `0` | 1 | 1 | 4 | `0$##&&&&` |
 | `2` | 2 | 2 | 6 | `2$####&&&&` |
@@ -137,7 +137,7 @@ The **genus** names a set of code tables, and its version is the version of thos
 
 KERIpy 1.x writes v2 without the genus version (`KERICAAJSONAAGA.`). That form is not supported.
 
-v1 counts *items* in most groups, so their length is only known by reading them. v2 always counts quadlets.
+v1 counts _items_ in most groups, so their length is only known by reading them. v2 always counts quadlets.
 
 KERIpy releases disagree on two things:
 
@@ -160,6 +160,7 @@ KERIpy releases disagree on two things:
 - Pad-size / lead-byte edge cases — the spec has worked examples.
 
 Direct links:
+
 - [Composability and pad-size theory](https://github.com/trustoverip/kswg-cesr-specification/blob/main/spec/spec-body.md#composability-and-domain-representations)
 - [Master code table (Annex A)](https://github.com/trustoverip/kswg-cesr-specification/blob/main/spec/spec-body.md#annex-a)
 - [Cold-start parsing](https://github.com/trustoverip/kswg-cesr-specification/blob/main/spec/spec-body.md#cold-start-stream-parsing-problem)

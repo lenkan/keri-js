@@ -34,8 +34,7 @@ The public API makes, reads and verifies **KERI v1** and v2 messages with a JSON
 - Partial and reserve rotations: every new key must have been committed to.
 - Nested weight lists in a threshold. A flat list of fractions works.
 - Key algorithms other than Ed25519, for signing and verifying.
-- Configuration traits other than `EO` (no `ixn`) and `DND` (may not delegate), which are enforced. The
-  others are ignored, and traits are only taken at inception.
+- Configuration traits other than `EO` (no `ixn`) and `DND` (may not delegate), which are enforced. The others are ignored, and traits are only taken at inception.
 
 ## 2. Concepts
 
@@ -63,7 +62,7 @@ An attacker who compromises current signing keys can't forge a rotation because 
 Compact field labels:
 
 | Label | Meaning |
-| :---: | --- |
+| :-: | --- |
 | `v` | Version string (always first) |
 | `t` | 3-char message type |
 | `d` | SAID of the enclosing block |
@@ -139,7 +138,7 @@ An exported KEL carries no `rct` at all: the witness signatures ride on the even
 
 `dip` is `icp` plus a `di` field naming the delegator AID. `drt` has the same fields as `rot`, and inherits the delegator from the `dip`. The delegator's KEL must carry an event (typically an `ixn`) whose `a` field anchors the delegated event via a key-event seal `{i, s, d}` — `i` being the delegate's AID, `s`/`d` the delegated event's sequence and SAID.
 
-Two attachment groups can carry a *hint* about which delegator event holds the anchor:
+Two attachment groups can carry a _hint_ about which delegator event holds the anchor:
 
 | Group | Fields | Meaning |
 | --- | --- | --- |
@@ -156,7 +155,7 @@ Both are `sourceSeals` on the message, where a triple has an `identifier` and a 
 | `rpy` | `[v, t, d, dt, r, a]` |
 | `exn` | `[v, t, d, i, rp, p, dt, r, q, a, e]` |
 
-They are in no log, so a signature has to say whose keys it is made with. That is an *endorsement*: the identifier, its establishment event, and indexed signatures. A query names no event, so it is signed with the keys the sender has now. Both are as KERIpy writes them. `log.exchange`, `log.reply` and `log.query` make a pending message that is signed with the keys of the log, and `verify` checks its sender against the sender's log. A message is verified with the keys of the establishment event that its endorsement names, as KERIpy's `exchanging.py` resolves them, so a message signed before a rotation still verifies after it. A query names none, and is verified with the latest keys. `SignedMessage.current` says whether the keys were the latest: after a rotation away from stolen keys, the thief can still sign messages that name the old event, so a caller that needs a fresh signature refuses one that is not current.
+They are in no log, so a signature has to say whose keys it is made with. That is an _endorsement_: the identifier, its establishment event, and indexed signatures. A query names no event, so it is signed with the keys the sender has now. Both are as KERIpy writes them. `log.exchange`, `log.reply` and `log.query` make a pending message that is signed with the keys of the log, and `verify` checks its sender against the sender's log. A message is verified with the keys of the establishment event that its endorsement names, as KERIpy's `exchanging.py` resolves them, so a message signed before a rotation still verifies after it. A query names none, and is verified with the latest keys. `SignedMessage.current` says whether the keys were the latest: after a rotation away from stolen keys, the thief can still sign messages that name the old event, so a caller that needs a fresh signature refuses one that is not current.
 
 `e` in an `exn` holds whole messages, such as the credential in an IPEX grant. Their attachments cannot be in the JSON, so they follow the `exn` in `PathedMaterialCouples` groups, each with the path of its message, such as `-e-acdc`. The block has its own SAID `d`, written after the labels and computed over the 44-character `#` placeholder, as KERIpy's `exchanging.exchange` does; `verify` checks it.
 
@@ -173,10 +172,10 @@ They are in no log, so a signature has to say whose keys it is made with. That i
 | `exchange` | `exn`, or `xip` in v2 | `endorsements`, `nonTransferableSignatures`, `embeds` |
 | `registry` | `vcp`, `iss`, `rev` | `sourceSeals` |
 | `credential` | ACDC | `sourceSeals` |
-| `unknown` | anything else, or malformed | |
+| `unknown` | anything else, or malformed |  |
 
 | Group | v1 | v2 | Field of the message |
-| --- | :---: | :---: | --- |
+| --- | :-: | :-: | --- |
 | `ControllerIdxSigs` | `-A` | `-K` | `signatures` |
 | `WitnessIdxSigs` | `-B` | `-L` | `witnessSignatures` |
 | `NonTransReceiptCouples` | `-C` | `-M` | `nonTransferableSignatures` |
@@ -271,6 +270,7 @@ Implementation notes (deviations from spec) live in [`../kawa.md`](../kawa.md).
 - Message types other than those in section 3.
 
 Direct links:
+
 - [Foundational concepts](https://github.com/trustoverip/kswg-keri-specification/blob/main/spec/spec-body.md#keri-foundational-overview)
 - [Field labels & ordering](https://github.com/trustoverip/kswg-keri-specification/blob/main/spec/spec-body.md#keri-data-structures-and-labels)
 - [Seals](https://github.com/trustoverip/kswg-keri-specification/blob/main/spec/spec-body.md#seals)

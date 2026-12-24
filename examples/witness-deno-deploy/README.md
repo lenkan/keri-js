@@ -1,12 +1,8 @@
 # KERI witness on Deno Deploy
 
-One file. Deno KV backs the `Store`, `Deno.serve` takes the witness's `fetch`, and there is no build
-step — the `deno` export condition points at the TypeScript source.
+One file. Deno KV backs the `Store`, `Deno.serve` takes the witness's `fetch`, and there is no build step — the `deno` export condition points at the TypeScript source.
 
-Deno Deploy runs isolates in several regions at once, so there is no single writer. That is what
-`Store.create` is for, and the KV adapter implements it with an atomic `check({ versionstamp: null })`.
-The witness uses it to claim a sequence number before it signs a receipt, so that two isolates cannot
-receipt different events there, and to claim a slot for each mailbox deposit.
+Deno Deploy runs isolates in several regions at once, so there is no single writer. That is what `Store.create` is for, and the KV adapter implements it with an atomic `check({ versionstamp: null })`. The witness uses it to claim a sequence number before it signs a receipt, so that two isolates cannot receipt different events there, and to claim a slot for each mailbox deposit.
 
 ## Run it
 
@@ -28,9 +24,7 @@ kli incept --name ctrl --alias ctrl --wits <witness-aid> --toad 1 --receipt-endp
 
 Set `WITNESS_SEED` and `WITNESS_URL` in the project's environment, then `deno deploy`.
 
-`WITNESS_SEED` is the witness: the AID is the public key derived from it, so losing it leaves every
-controller that lists it as a backer stuck below its threshold. `WITNESS_URL` is signed into those
-controllers' KELs through `/loc/scheme`, so it has to stay reachable for as long as they do.
+`WITNESS_SEED` is the witness: the AID is the public key derived from it, so losing it leaves every controller that lists it as a backer stuck below its threshold. `WITNESS_URL` is signed into those controllers' KELs through `/loc/scheme`, so it has to stay reachable for as long as they do.
 
 ## Copying this out
 

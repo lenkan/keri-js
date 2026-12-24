@@ -2,52 +2,25 @@
 
 ## Project Overview
 
-KERI-JS is a TypeScript implementation of KERI (Key Event Receipt Infrastructure), a cryptographic
-key management and identity framework. It is a single published package, `keri`. Its core is
-primitives: pure over bytes, no transport, no storage, no platform.
+KERI-JS is a TypeScript implementation of KERI (Key Event Receipt Infrastructure), a cryptographic key management and identity framework. It is a single published package, `keri`. Its core is primitives: pure over bytes, no transport, no storage, no platform.
 
-`src/witness/` is the one thing built on top of them, published separately as `keri/witness`. It
-does no I/O of its own either — it hands back a `fetch(request)` and reads through a `Store` port
-the caller supplies — but it owns a wire format, a storage layout and a retention policy, none of
-which belong on the `keri` surface.
+`src/witness/` is the one thing built on top of them, published separately as `keri/witness`. It does no I/O of its own either — it hands back a `fetch(request)` and reads through a `Store` port the caller supplies — but it owns a wire format, a storage layout and a retention policy, none of which belong on the `keri` surface.
 
-Controller, verifier and mailbox-service implementations and the apps that composed them are
-**not** in this repository. They live on the `legacy` branch.
+Controller, verifier and mailbox-service implementations and the apps that composed them are **not** in this repository. They live on the `legacy` branch.
 
-`src/` is laid out as a strict DAG: `cesr` is bytes, `keys` and `events` are the KERI primitives
-above it, the four protocol submodules (`key-events`, `registries`, `credentials`, `routed-events`)
-make the messages of their protocol and nothing more, and `logs` is the public API: verified logs,
-what is pending on them, and `verify`. It is the only one built on all four, and decides what their
-messages mean. `witness` and `ipex` sit above the lot, reaching them through `../main.ts` the way a
-consumer would. The design, and why, is in `docs/design.md`.
+`src/` is laid out as a strict DAG: `cesr` is bytes, `keys` and `events` are the KERI primitives above it, the four protocol submodules (`key-events`, `registries`, `credentials`, `routed-events`) make the messages of their protocol and nothing more, and `logs` is the public API: verified logs, what is pending on them, and `verify`. It is the only one built on all four, and decides what their messages mean. `witness` and `ipex` sit above the lot, reaching them through `../main.ts` the way a consumer would. The design, and why, is in `docs/design.md`.
 
-Each submodule has a `main.ts` that defines what it shows the others. `cesr` also has an
-`internal.ts`, since `keri/cesr` publishes its `main.ts`, and an import of `internal.ts` says at its
-own call site that it reaches past that. Every import crossing between submodules must target one of
-those two, or `../main.ts`; never another submodule's other files. `src/main.ts` may only use
-`main.ts`, since the package surface is assembled from it.
+Each submodule has a `main.ts` that defines what it shows the others. `cesr` also has an `internal.ts`, since `keri/cesr` publishes its `main.ts`, and an import of `internal.ts` says at its own call site that it reaches past that. Every import crossing between submodules must target one of those two, or `../main.ts`; never another submodule's other files. `src/main.ts` may only use `main.ts`, since the package surface is assembled from it.
 
-`test_consumer/` is the exception in the other direction: it consumes the library through the
-package name (`keri`, `keri/cesr`) the way a dependent would, which is what makes it a test of the
-published surface. Unit tests under `src/` may also reach `test_utils/`, which never ships. All of
-this is enforced by `scripts/check-imports.ts`, run as part of `npm run lint`.
+`test_consumer/` is the exception in the other direction: it consumes the library through the package name (`keri`, `keri/cesr`) the way a dependent would, which is what makes it a test of the published surface. Unit tests under `src/` may also reach `test_utils/`, which never ships. All of this is enforced by `scripts/check-imports.ts`, run as part of `npm run lint`.
 
-The package has four entry points: `keri`, `keri/cesr`, `keri/ipex` and `keri/witness`. There are no
-per-protocol subpaths. `keri/ipex` and `keri/witness` publish names that appear nowhere in `keri`, and
-are built on it the way a consumer would be: IPEX is one protocol of exchanges that most consumers do
-not need, and the witness brings a router, an SSE encoder and a storage layout that do not belong in
-every consumer's bundle.
+The package has four entry points: `keri`, `keri/cesr`, `keri/ipex` and `keri/witness`. There are no per-protocol subpaths. `keri/ipex` and `keri/witness` publish names that appear nowhere in `keri`, and are built on it the way a consumer would be: IPEX is one protocol of exchanges that most consumers do not need, and the witness brings a router, an SSE encoder and a storage layout that do not belong in every consumer's bundle.
 
-`node:` builtins may not be imported from `src/` at all; `*.test.ts` files are exempt. This keeps
-the package runnable on Deno and in the browser, and is enforced by the same script.
+`node:` builtins may not be imported from `src/` at all; `*.test.ts` files are exempt. This keeps the package runnable on Deno and in the browser, and is enforced by the same script.
 
-That script also rejects any bare import that is not a declared dependency. npm hoists, so an
-undeclared dependency would resolve locally and break for everyone installing the published
-package — this check is the only thing that catches it.
+That script also rejects any bare import that is not a declared dependency. npm hoists, so an undeclared dependency would resolve locally and break for everyone installing the published package — this check is the only thing that catches it.
 
-Unit tests and vector tests run directly off `src/` with no build step, since Node strips types
-natively. `test:consumer` is the exception: it imports the package by name, so it resolves through
-`dist` and its `pretest:consumer` hook builds first.
+Unit tests and vector tests run directly off `src/` with no build step, since Node strips types natively. `test:consumer` is the exception: it imports the package by name, so it resolves through `dist` and its `pretest:consumer` hook builds first.
 
 ## Commands
 
@@ -61,22 +34,20 @@ npm run check           # tsc --noEmit
 
 ## Comments
 
-Default to none. A name and a type usually carry the intent already, and a comment that restates
-them is noise that goes stale. Write one only for something the code cannot say: a footgun, an
-ordering dependency, an invariant enforced elsewhere, a deliberate deviation from an obvious
-alternative. One line beats three. Never preface a function with a sentence that paraphrases its
-signature.
+Default to none. A name and a type usually carry the intent already, and a comment that restates them is noise that goes stale. Write one only for something the code cannot say: a footgun, an ordering dependency, an invariant enforced elsewhere, a deliberate deviation from an obvious alternative. One line beats three. Never preface a function with a sentence that paraphrases its signature.
+
+## Markdown
+
+One line per paragraph or list item. No manual word wrapping.
 
 ## TypeScript & Code Style
 
 - Cryptography uses `@noble/*` libraries exclusively
+- Name functions for what they do, like `readEdges`, and not `edgesOf`
 - Declare functions with `function name() {}`, not `const name = () => {}`. Arrows are for callbacks.
-- Tests are written out, one `test()` per case, and not generated in a loop. The vector tests are the
-  exception, since their cases are the fixtures.
-- Keep assertions in the test. A helper builds input or returns a result, like `chunk(bytes, 7)`; it
-  does not assert.
-- The package ships `dist` **and** `src`, and its `exports` carry a `deno` condition pointing at the
-  TypeScript source:
+- Tests are written out, one `test()` per case, and not generated in a loop. The vector tests are the exception, since their cases are the fixtures.
+- Keep assertions in the test. A helper builds input or returns a result, like `chunk(bytes, 7)`; it does not assert.
+- The package ships `dist` **and** `src`, and its `exports` carry a `deno` condition pointing at the TypeScript source:
 
   ```json
   ".": {
@@ -86,34 +57,19 @@ signature.
   }
   ```
 
-  Deno therefore reads the source and never touches the emitted output, which sidesteps the fact
-  that `rewriteRelativeImportExtensions` leaves declarations pointing at `.ts`
-  ([microsoft/TypeScript#61037](https://github.com/microsoft/TypeScript/issues/61037), open) and
-  that Deno does not pick up a sibling `.d.ts` on its own. Node and bundlers fall through to
-  `default` and get `dist`. Condition order matters: `deno` must come first.
-- `src/cesr/tables/` holds the CESR tables, edited by hand. KERIpy is what they are checked against,
-  not what they are made from: see [`docs/specs/cesr.md`](docs/specs/cesr.md).
-- `src/events/versions/` declares the fields of every message, one file per protocol version, also by
-  hand: the order, the values, and which are the SAID. The body types, `parse`, `encodeEvent` and
-  `verifyEventSaid` all follow them.
-- `fixtures/cesr_test_vectors.json`, `fixtures/codes/`, `fixtures/fields/`, `fixtures/events/`,
-  `fixtures/routed-events/` and `fixtures/credentials/` are generated by `scripts/generate-*.py`. Do not edit them by hand, and do
-  not regenerate the first with the pinned KERIpy: it came from a 2.x release. The
-  loose `.cesr` files at the top of `fixtures/` are not generated: they are streams captured by hand
-  from a running KERIpy, and there is no script that reproduces them. `fixtures/` is excluded from
-  Biome — its JSON comes from Python's `json.dumps`, so formatting it would make every regeneration
-  produce a diff.
+  Deno therefore reads the source and never touches the emitted output, which sidesteps the fact that `rewriteRelativeImportExtensions` leaves declarations pointing at `.ts` ([microsoft/TypeScript#61037](https://github.com/microsoft/TypeScript/issues/61037), open) and that Deno does not pick up a sibling `.d.ts` on its own. Node and bundlers fall through to `default` and get `dist`. Condition order matters: `deno` must come first.
+
+- `src/cesr/tables/` holds the CESR tables, edited by hand. KERIpy is what they are checked against, not what they are made from: see [`docs/specs/cesr.md`](docs/specs/cesr.md).
+- `src/events/versions/` declares the fields of every message, one file per protocol version, also by hand: the order, the values, and which are the SAID. The body types, `parse`, `encodeEvent` and `verifyEventSaid` all follow them.
+- `fixtures/cesr_test_vectors.json`, `fixtures/codes/`, `fixtures/fields/`, `fixtures/events/`, `fixtures/routed-events/` and `fixtures/credentials/` are generated by `scripts/generate-*.py`. Do not edit them by hand, and do not regenerate the first with the pinned KERIpy: it came from a 2.x release. The loose `.cesr` files at the top of `fixtures/` are not generated: they are streams captured by hand from a running KERIpy, and there is no script that reproduces them. `fixtures/` is excluded from Biome — its JSON comes from Python's `json.dumps`, so formatting it would make every regeneration produce a diff.
 
 ## Spec references
 
-Curated, implementation-focused summaries of the protocols this codebase implements live under
-`docs/specs/`. Consult them before diving into upstream specs — they cover field labels, code
-tables, parsing logic, and cross-references to the source:
+Curated, implementation-focused summaries of the protocols this codebase implements live under `docs/specs/`. Consult them before diving into upstream specs — they cover field labels, code tables, parsing logic, and cross-references to the source:
 
 - [`docs/specs/cesr.md`](docs/specs/cesr.md) — CESR encoding, code tables, stream parsing (v1 + v2)
 - [`docs/specs/keri.md`](docs/specs/keri.md) — KERI events, SAIDs, seals, witnesses (v1)
 - [`docs/specs/acdc.md`](docs/specs/acdc.md) — ACDC body, schema/attribute/edge/rule sections, IPEX, TEL registries (v1)
 - [`docs/kawa.md`](docs/kawa.md) — KAWA witness-agreement protocol detail
 
-For anything not covered in the curated docs, fall back to the upstream specs linked at the top of
-each file.
+For anything not covered in the curated docs, fall back to the upstream specs linked at the top of each file.

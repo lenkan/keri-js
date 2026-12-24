@@ -1,7 +1,6 @@
 # keri
 
-KERI (Key Event Receipt Infrastructure) for JavaScript: key event logs, ACDC credentials, signed
-messages and CESR streams.
+KERI (Key Event Receipt Infrastructure) for JavaScript: key event logs, ACDC credentials, signed messages and CESR streams.
 
 It does no I/O. You bring the network and the storage.
 
@@ -29,11 +28,9 @@ let log = incept({ keys: [key.publicKey], next: [next.publicKeyDigest] })
 log.identifier; // "E…"
 ```
 
-An event is pending until it has its signatures, receipts and anchor. `missing` says what it lacks,
-and `commit` throws until nothing is missing. Evidence is verified when it is added.
+An event is pending until it has its signatures, receipts and anchor. `missing` says what it lacks, and `commit` throws until nothing is missing. Evidence is verified when it is added.
 
-`threshold` and `nextThreshold` take a count or weights such as `["1/2", "1/2", "1/2"]`. By default
-every key has to sign.
+`threshold` and `nextThreshold` take a count or weights such as `["1/2", "1/2", "1/2"]`. By default every key has to sign.
 
 ### Rotate and anchor
 
@@ -94,8 +91,7 @@ for (const receipt of receipts) {
 const log = event.commit();
 ```
 
-`collect` also gives each witness the receipts of the others, and the earlier events to one that lacks them. When
-`failures` leaves you with too few receipts, call it again. `log.receipt` takes one that arrives after the commit.
+`collect` also gives each witness the receipts of the others, and the earlier events to one that lacks them. When `failures` leaves you with too few receipts, call it again. `log.receipt` takes one that arrives after the commit.
 
 ### Delegate
 
@@ -170,8 +166,7 @@ presented?.issuance?.status; // "issued", and no issuance when the credential di
 
 Then check what `verify` cannot know:
 
-- You trust `issuance.credential.issuer`, and `schema` is the one you expect. Claims are not validated
-  against it.
+- You trust `issuance.credential.issuer`, and `schema` is the one you expect. Claims are not validated against it.
 - `presented.recipient` is you.
 - `presented.sender` is the issuee when a credential is presented, or the issuer when it is issued to you.
 - `message.current` is true. Otherwise it is signed with keys that have been rotated away.
@@ -201,8 +196,7 @@ const [location] = messages
 location.data.url; // "https://w1.example.com"
 ```
 
-The OOBI of a controller also has the location of its witness, signed by that witness. Resolve the witness first, and
-pass the result to `verify` too.
+The OOBI of a controller also has the location of its witness, signed by that witness. Resolve the witness first, and pass the result to `verify` too.
 
 ### Read and write streams
 
@@ -247,16 +241,13 @@ for await (const { id, message } of readMailbox(response)) {
 }
 ```
 
-A deployment needs a durable `Store`, such as the one over Deno KV in
-[`examples/witness-deno-deploy`](examples/witness-deno-deploy).
+A deployment needs a durable `Store`, such as the one over Deno KV in [`examples/witness-deno-deploy`](examples/witness-deno-deploy).
 
 ## Compatibility
 
-Tested against KERIpy 1.3.6, and 2.1.0.dev3 for KERI v2. `incept({ version: 2 })` makes a v2 log.
-Credentials are v1 only.
+Tested against KERIpy 1.3.6, and 2.1.0.dev3 for KERI v2. `incept({ version: 2 })` makes a v2 log. Credentials are v1 only.
 
-Not supported: keys other than Ed25519, groups of weights in a threshold, and recovery and reserve
-rotations. [`docs/specs`](docs/specs) has the details.
+Not supported: keys other than Ed25519, groups of weights in a threshold, and recovery and reserve rotations. [`docs/specs`](docs/specs) has the details.
 
 ## Development
 
