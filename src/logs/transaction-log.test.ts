@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
+import { decodeUtf8, encodeUtf8 } from "../cesr/main.ts";
 import { encode } from "../events/main.ts";
 import type { Seal } from "../key-events/main.ts";
 import { generateKeyPair } from "../keys/main.ts";
@@ -216,6 +217,30 @@ describe(basename(import.meta.url), () => {
       const revoked = revoking.anchor(issuer).commit();
 
       assert.throws(() => revoked.revoke(), /is revoked already/);
+    });
+
+    test("should read the claims from the message, and not from what a copy says", () => {
+      let issuer = createIssuer();
+      const creating = createRegistry({ issuer });
+      issuer = anchor(issuer, creating.seal);
+      const registry = creating.anchor(issuer).commit();
+      const credential = createCredential({ registry, schema: SCHEMA, claims: { role: "guest" } });
+
+      const issuing = issue({ ...credential, claims: { role: "admin" } });
+      const issuance = issuing.anchor(anchor(issuer, issuing.seal)).commit();
+
+      assert.deepEqual(issuance.credential.claims, { role: "guest" });
+    });
+
+    test("should throw on a credential whose message does not have its SAID", () => {
+      const issuer = createIssuer();
+      const creating = createRegistry({ issuer });
+      const registry = creating.anchor(anchor(issuer, creating.seal)).commit();
+      const credential = createCredential({ registry, schema: SCHEMA, claims: { role: "guest" } });
+      const [message] = credential.messages;
+      const raw = encodeUtf8(decodeUtf8(message.raw).replace("guest", "admin"));
+
+      assert.throws(() => issue({ ...credential, messages: [{ ...message, raw }] }), /SAID mismatch/);
     });
 
     test("should throw on a credential without its message", () => {

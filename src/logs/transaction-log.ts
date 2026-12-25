@@ -151,14 +151,7 @@ export function loadIssuance(
     throw new Error("Not a registry made by keri");
   }
 
-  const body = signedBody(credential);
-  const said = verifyCredentialSaid(body);
-  for (const result of [said.body, said.sections]) {
-    if (result && !result.ok) {
-      throw new Error(result.error);
-    }
-  }
-
+  const body = verifyCredential(credential);
   if (body.ri !== registry.identifier || body.i !== registry.issuer) {
     throw new Error(`It is not issued in registry ${registry.identifier} by ${registry.issuer}`);
   }
@@ -203,6 +196,17 @@ export function isIssuance(value: object): value is Issuance {
   return value instanceof IssuanceLog;
 }
 
+function verifyCredential(message: CredentialMessage): CredentialBody {
+  const body = signedBody(message);
+  const said = verifyCredentialSaid(body);
+  for (const result of [said.body, said.sections]) {
+    if (result && !result.ok) {
+      throw new Error(result.error);
+    }
+  }
+  return body;
+}
+
 function verifySaid(body: RegistryEventBody): void {
   const result = verifyRegistryEventSaid(body);
   if (!result.ok) {
@@ -228,11 +232,16 @@ export function issue(credential: Credential, args: { timestamp?: Date } = {}): 
     throw new Error(`${credential.said} has no credential message`);
   }
 
-  const { said, registry } = credential;
-  const event = Registries.issue({ credential: said, registry, timestamp: args.timestamp });
+  // From the message and not from the other fields, which someone can have changed in a copy
+  const body = verifyCredential(message);
+  if (body.ri === undefined) {
+    throw new Error(`${body.d} has no registry`);
+  }
+  const read = readCredential(message, body.ri);
+  const event = Registries.issue({ credential: read.said, registry: read.registry, timestamp: args.timestamp });
 
-  return new Pending(credential.issuer, event, [message], (anchored, anchoring) => {
-    return new IssuanceLog(credential, "issued", anchoring, [
+  return new Pending(read.issuer, event, [message], (anchored, anchoring) => {
+    return new IssuanceLog(read, "issued", anchoring, [
       attachSourceSeal(message, anchored as RegistryMessage<IssueEventBody>),
       anchored,
     ]);

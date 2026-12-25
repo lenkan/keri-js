@@ -10,7 +10,6 @@ export {
   type InceptArgs,
   isDelegated,
   isInception,
-  isKelEventType,
   isRotation,
   type Prior,
   type RotateArgs,

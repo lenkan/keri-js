@@ -1,9 +1,6 @@
 /**
- * Turning a KERI message body into bytes: version string, canonical
- * serialisation, and the SAID that commits to the result.
- *
- * Shared by every protocol submodule — a `vcp` and an `icp` are sized and
- * saidified the same way.
+ * The messages of every protocol: the fields each version gives them, reading and writing them, and the
+ * SAID that commits to a body. What they mean is up to the submodules above.
  */
 export type { ParseInput } from "../cesr/main.ts";
 export type {
@@ -68,4 +65,5 @@ export {
 } from "./message.ts";
 export { parse } from "./read.ts";
 export { saidify } from "./said.ts";
+export { isMessageType } from "./versions/resolve.ts";
 export { type Encodable, encode, encodeAttachments } from "./write.ts";

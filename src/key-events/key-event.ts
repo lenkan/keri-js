@@ -179,10 +179,3 @@ export function isRotation(body: KeyEventBody): body is RotateEventBody | DrtEve
 export function isDelegated(body: KeyEventBody): body is DipEventBody | DrtEventBody {
   return body.t === "dip" || body.t === "drt";
 }
-
-/** The `t` values that belong in a Key Event Log. `rct` is not one — a receipt is *about* an event. */
-const KEL_EVENT_TYPES: ReadonlySet<string> = new Set(["icp", "ixn", "rot", "dip", "drt"]);
-
-export function isKelEventType(t: unknown): boolean {
-  return typeof t === "string" && KEL_EVENT_TYPES.has(t);
-}

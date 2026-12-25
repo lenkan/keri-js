@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { readFixture } from "../../test_utils/fixture.ts";
+import { bodies } from "../../test_utils/samples.ts";
 import { decodePrimitive, encodePrimitive, indexedSignatures } from "../cesr/main.ts";
-import { encode, type KeyEventMessage, parse } from "../events/main.ts";
+import { encode, type KeyEventMessage, parse, serialize } from "../events/main.ts";
 import { createInception, type Seal } from "../key-events/main.ts";
 import { generateKeyPair } from "../keys/main.ts";
 import {
@@ -521,6 +522,48 @@ describe(basename(import.meta.url), () => {
 
       assert.equal(result.problems[0].kind, "malformed");
       assert.equal(result.problems[0].subject, inception.body.d);
+    });
+
+    test("should report an exchange that is not well formed", async () => {
+      const { p: _, ...exn } = bodies().exn;
+
+      const { problems } = await verify([serialize(exn)]);
+
+      assert.deepEqual(problems, [
+        { kind: "malformed", subject: exn.d, detail: "Missing field p, the SAID of the prior message" },
+      ]);
+    });
+
+    test("should report a reply that is not well formed", async () => {
+      const { a: _, ...rpy } = bodies().rpy;
+
+      const { problems } = await verify([serialize(rpy)]);
+
+      assert.deepEqual(problems, [{ kind: "malformed", subject: rpy.d, detail: "Missing field a, the attributes" }]);
+    });
+
+    test("should report a query that is not well formed", async () => {
+      const { q: _, ...qry } = bodies().qry;
+
+      const { problems } = await verify([serialize(qry)]);
+
+      assert.deepEqual(problems, [{ kind: "malformed", subject: qry.d, detail: "Missing field q, the query" }]);
+    });
+
+    test("should report a receipt that is not well formed", async () => {
+      const { d: _, ...rct } = bodies().rct;
+
+      const { problems } = await verify([serialize(rct)]);
+
+      assert.deepEqual(problems, [
+        { kind: "malformed", subject: null, detail: "Missing field d, the SAID of the receipted event" },
+      ]);
+    });
+
+    test("should not report a message of a type that no version has", async () => {
+      const { problems } = await verify([serialize({ ...bodies().rpy, t: "new" })]);
+
+      assert.deepEqual(problems, []);
     });
 
     test("should report a message written by hand whose bytes are not one", async () => {

@@ -6,6 +6,15 @@ import { keriV2 } from "./keri-v2.ts";
 
 const VERSIONS: readonly ProtocolVersion[] = [keriV1, keriV2, acdcV1];
 
+const TYPES: ReadonlySet<unknown> = new Set(
+  VERSIONS.flatMap(({ messages }) => Object.values(messages).map(({ fields }) => fields.t?.value)),
+);
+
+/** Whether some version declares a message with this `t` */
+export function isMessageType(t: unknown): boolean {
+  return t !== undefined && TYPES.has(t);
+}
+
 /** Throws when there is no declaration of such a message. */
 export function findDefinition(body: FieldMap): MessageDefinition {
   if (typeof body.v !== "string") {

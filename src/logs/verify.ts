@@ -1,6 +1,7 @@
 import {
   type CredentialMessage,
   type Encodable,
+  isMessageType,
   type KeriMessage,
   type KeyEventMessage,
   type ParseInput,
@@ -11,8 +12,6 @@ import {
   signedBody,
   type UnknownMessage,
 } from "../events/main.ts";
-import { isKelEventType } from "../key-events/main.ts";
-import { isTelEventType } from "../registries/main.ts";
 import {
   before,
   getStanding,
@@ -498,7 +497,7 @@ function sequenceNumber(event: KeyEventMessage): number {
 }
 
 function isMalformed({ body }: UnknownMessage): boolean {
-  return isKelEventType(body.t) || isTelEventType(body.t) || (typeof body.v === "string" && body.v.startsWith("ACDC"));
+  return isMessageType(body.t) || (typeof body.v === "string" && body.v.startsWith("ACDC"));
 }
 
 function add<T>(map: Map<string, T[]>, key: string, value: T): void {
