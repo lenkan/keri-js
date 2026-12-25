@@ -17,6 +17,7 @@ import {
   verifyMessage,
 } from "../main.ts";
 import { type Logger, logger } from "./logger.ts";
+import type { MailboxReply } from "./sse.ts";
 import type { Store } from "./store.ts";
 import { keriTimestamp } from "./timestamp.ts";
 import { WitnessError } from "./witness-error.ts";
@@ -29,12 +30,6 @@ export interface WitnessOptions {
   url?: string;
   store: Store;
   logger?: Logger;
-}
-
-export interface MailboxReply {
-  readonly id: number;
-  readonly topic: string;
-  readonly message: KeriMessage;
 }
 
 const MAILBOX_ROLE_ROUTE = "/end/role/add";

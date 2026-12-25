@@ -17,7 +17,7 @@ export {
   type ReceiptorOptions,
 } from "./receiptor.ts";
 export { createRequest } from "./request.ts";
-export { readMailbox } from "./sse.ts";
+export { type MailboxReply, readMailbox } from "./sse.ts";
 export type { Entry, ScanOptions, Store } from "./store.ts";
-export { type MailboxReply, Witness, type WitnessOptions } from "./witness.ts";
+export { Witness, type WitnessOptions } from "./witness.ts";
 export { WitnessError } from "./witness-error.ts";

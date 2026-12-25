@@ -138,7 +138,7 @@ async function readMessage(value: string): Promise<KeriMessage | undefined> {
 async function decodeMessage(value: string): Promise<KeriMessage> {
   const message = await readMessage(value);
   if (message === undefined) {
-    throw new Error("stored value is not a CESR message");
+    throw new Error("Stored value is not a CESR message");
   }
   return message;
 }

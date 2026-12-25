@@ -1,7 +1,12 @@
 import { decodeUtf8, encodeUtf8 } from "../cesr/main.ts";
-import { encode, parse } from "../main.ts";
+import { encode, type KeriMessage, parse } from "../main.ts";
 import { readRejection } from "./request.ts";
-import type { MailboxReply } from "./witness.ts";
+
+export interface MailboxReply {
+  readonly id: number;
+  readonly topic: string;
+  readonly message: KeriMessage;
+}
 
 const RETRY_MS = 5000;
 

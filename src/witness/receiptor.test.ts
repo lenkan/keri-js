@@ -182,11 +182,11 @@ describe(basename(import.meta.url), () => {
     let log = add(event, await receiptor.collect(event)).commit();
 
     network.down.add(witnesses[2]);
-    const missed = log.interact({ anchors: [] }).sign(key);
+    const missed = log.interact([]).sign(key);
     log = add(missed, await receiptor.collect(missed)).commit();
     network.down.clear();
     network.requests.length = 0;
-    const interaction = log.interact({ anchors: [] }).sign(key);
+    const interaction = log.interact([]).sign(key);
     const { receipts, failures } = await receiptor.collect(interaction);
 
     assert.deepEqual(failures, []);

@@ -175,12 +175,12 @@ function rebuild(log: Log): Rebuilt[] {
         case "ixn": {
           const issuer = logs.get(sad.i as string);
           assert.ok(issuer, `${entry.name} extends ${String(sad.i)}, which has no inception yet`);
-          return { entry, message: sign(issuer.interact({ anchors: (sad.a as Record<string, unknown>[]).map(seal) })) };
+          return { entry, message: sign(issuer.interact((sad.a as Record<string, unknown>[]).map(seal))) };
         }
         case "vcp": {
           const issuer = logs.get(sad.ii as string);
           assert.ok(issuer, `${entry.name} is anchored in ${String(sad.ii)}, which has no KEL yet`);
-          const registry = createRegistry({ issuer, nonce: sad.n as string })
+          const registry = createRegistry(issuer, { nonce: sad.n as string })
             .anchor(issuer)
             .commit();
           registries.set(registry.identifier, registry);

@@ -1,6 +1,7 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { decodePrimitive, encodePrimitive, indexedSignatures, keys, signatures } from "../cesr/main.ts";
 import { indexOfCommitment } from "./digest.ts";
+import { verifySignature } from "./verify.ts";
 
 /**
  * Produces signatures for one key.
@@ -16,13 +17,16 @@ export interface Signer {
   sign(payload: Uint8Array): Signature;
 }
 
-/** The signature in CESR, made with the signer when it is one */
-export function toSignature(payload: Uint8Array, by: Signer | Signature): Signature & { signature: string } {
+/** The signature in CESR, made with the signer when it is one. Throws when it is not valid. */
+export function signWith(by: Signer | Signature, payload: Uint8Array): Signature & { signature: string } {
   const { publicKey, signature } = "sign" in by ? by.sign(payload) : by;
   if (publicKey === undefined || signature === undefined) {
-    throw new Error("Not a signature. A signer that is async has to be awaited first.");
+    throw new Error("Not a signature, and a signer that is async has to be awaited first");
   }
-  return { publicKey, signature: encodeSignature(publicKey, signature) };
+
+  const encoded = encodeSignature(publicKey, signature);
+  verifySignature(payload, publicKey, encoded);
+  return { publicKey, signature: encoded };
 }
 
 /** An unindexed signature paired with the key that produced it. */
@@ -44,8 +48,12 @@ export interface PublicKeyOptions {
   nonTransferable?: boolean;
 }
 
-export function ed25519Signer(privateKey: Uint8Array, options?: { nonTransferable?: boolean }): Ed25519Signer {
-  const publicKey = encodePublicKey(ed25519.getPublicKey(privateKey), { nonTransferable: options?.nonTransferable });
+export interface Ed25519SignerOptions {
+  nonTransferable?: boolean;
+}
+
+export function ed25519Signer(privateKey: Uint8Array, options: Ed25519SignerOptions = {}): Ed25519Signer {
+  const publicKey = encodePublicKey(ed25519.getPublicKey(privateKey), { nonTransferable: options.nonTransferable });
 
   return {
     publicKey,

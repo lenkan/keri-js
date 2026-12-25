@@ -12,7 +12,7 @@ import {
   verifyEventSaid,
   verifyKeyOrder,
 } from "../events/main.ts";
-import { digestCode, type VerifyResult } from "../keys/main.ts";
+import { digestCode } from "../keys/main.ts";
 
 export interface CredentialMessageArgs {
   issuer: string;
@@ -24,19 +24,6 @@ export interface CredentialMessageArgs {
   edges?: Record<string, unknown>;
   rules?: Record<string, unknown>;
   timestamp?: Date;
-}
-
-export interface CredentialSaidResult {
-  /**
-   * Whether the top level `d` recomputes over the body.
-   */
-  body: VerifyResult;
-
-  /**
-   * Whether each disclosed `a` / `e` / `r` block's `d` recomputes over that
-   * block, or null when the credential discloses no section to recompute.
-   */
-  sections: VerifyResult | null;
 }
 
 const SECTION_LABELS = ["a", "e", "r"];
@@ -62,20 +49,14 @@ export function credentialIssuee(body: CredentialBody): string | null {
   return typeof value === "string" ? value : null;
 }
 
-/**
- * Inverse of {@link createCredential}. The two must stay in lockstep.
- *
- * For an expanded credential the top level digest already covers the section
- * contents, so `sections` is not an additional integrity check — it localises a
- * failure to the section that changed, which a single top level mismatch cannot.
- */
-export function verifyCredentialSaid(body: CredentialBody): CredentialSaidResult {
-  return { body: verifyEventSaid(body), sections: verifySectionSaids(body) };
+/** When the attribute section says it was made */
+export function credentialTimestamp(body: CredentialBody): string | null {
+  const value = attributes(body)?.dt;
+  return typeof value === "string" ? value : null;
 }
 
-function verifySectionSaids(body: CredentialBody): VerifyResult | null {
-  let disclosed = false;
-
+/** Throws unless its SAID and those of its sections are what they should be. The sections first, to name the wrong one. */
+export function verifyCredentialSaid(body: CredentialBody): void {
   for (const label of SECTION_LABELS) {
     const section = (body as Record<string, unknown>)[label];
 
@@ -85,23 +66,22 @@ function verifySectionSaids(body: CredentialBody): VerifyResult | null {
     }
 
     if (typeof section !== "object" || section === null || Array.isArray(section)) {
-      return { ok: false, error: `Section '${label}' is not an object` };
+      throw new Error(`Section '${label}' is not an object`);
     }
 
-    disclosed = true;
     const block = section as Record<string, unknown>;
     if (typeof block.d !== "string") {
-      return { ok: false, error: `Section '${label}' has no SAID` };
+      throw new Error(`Section '${label}' has no SAID`);
     }
 
     // Spread first so `d` keeps its original key position; JSON.stringify is order sensitive.
     const recomputed = saidify(block, ["d"], { d: digestCode(block.d) });
     if (recomputed.d !== block.d) {
-      return { ok: false, error: `Section '${label}' SAID mismatch: expected ${String(recomputed.d)}, got ${block.d}` };
+      throw new Error(`SAID mismatch on section '${label}': expected ${String(recomputed.d)}, got ${block.d}`);
     }
   }
 
-  return disclosed ? { ok: true } : null;
+  verifyEventSaid(body);
 }
 
 export function createCredential(args: CredentialMessageArgs): CredentialMessage {

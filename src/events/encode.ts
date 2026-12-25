@@ -1,5 +1,5 @@
 import { decodeUtf8, encodePrimitive, salts, VersionString } from "../cesr/main.ts";
-import { type DigestCode, digestCode, type VerifyResult } from "../keys/main.ts";
+import { type DigestCode, digestCode } from "../keys/main.ts";
 import { serialize } from "./message.ts";
 import { placeholder, saidify } from "./said.ts";
 import type { MessageDefinition } from "./versions/field.ts";
@@ -55,28 +55,20 @@ export function encodeEvent<B extends Versioned>(body: B): B {
 }
 
 /**
- * Recomputes the SAIDs of a body and compares them with those it has.
- *
- * Uses its version string as it is, since the digest is over that too.
+ * Throws unless the SAIDs of a body are those that it should have. The digest is over its version string
+ * too, so that is used as it is.
  */
-export function verifyEventSaid(body: Versioned): VerifyResult {
-  let definition: MessageDefinition;
-  try {
-    definition = findDefinition(body);
-  } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error) };
-  }
-
+export function verifyEventSaid(body: Versioned): void {
+  const definition = findDefinition(body);
   const labels = saidLabels(body, definition);
   const codes = Object.fromEntries(labels.map((label) => [label, digestCode(body[label])]));
   const recomputed = computeSaids(body, definition, codes);
-  const subject = typeof body.t === "string" ? ` for ${body.t}` : "";
-  const label = labels.find((label) => recomputed[label] !== body[label]);
+  const wrong = labels.find((label) => recomputed[label] !== body[label]);
 
-  return label === undefined
-    ? { ok: true }
-    : {
-        ok: false,
-        error: `SAID mismatch on '${label}'${subject}: expected ${String(recomputed[label])}, got ${String(body[label])}`,
-      };
+  if (wrong !== undefined) {
+    const subject = typeof body.t === "string" ? ` for ${body.t}` : "";
+    throw new Error(
+      `SAID mismatch on '${wrong}'${subject}: expected ${String(recomputed[wrong])}, got ${String(body[wrong])}`,
+    );
+  }
 }

@@ -67,7 +67,7 @@ async function backedBy(witness: Witness): Promise<Controller & { log: KeyEventL
 }
 
 function interaction(log: KeyEventLog, signer: KeyPair, data = ""): KeyEventMessage {
-  const pending = log.interact({ anchors: data ? [{ kind: "digest", digest: digest(data) }] : [] });
+  const pending = log.interact(data ? [{ kind: "digest", digest: digest(data) }] : []);
   return pending.sign(signer).message;
 }
 
@@ -193,7 +193,7 @@ describe(basename(import.meta.url), () => {
 
       const [{ publicKey, signature }] = receipt.nonTransferableSignatures;
       assert.strictEqual(publicKey, witness.identifier);
-      assert(verifySignature(msg.raw, witness.identifier, signature).ok);
+      assert.doesNotThrow(() => verifySignature(msg.raw, witness.identifier, signature));
     });
 
     test("should reject when witness is not a backer for the AID", async () => {
@@ -227,7 +227,7 @@ describe(basename(import.meta.url), () => {
         .receipt(await witness.receipt(inception.message))
         .receipt(createReceipt(inception, other))
         .commit();
-      const partly = log.interact({ anchors: [] }).sign(one);
+      const partly = log.interact([]).sign(one);
 
       await assert.rejects(() => witness.receipt(partly.message), /Threshold not met/);
       await witness.receipt(partly.sign(two).message);
@@ -356,7 +356,7 @@ describe(basename(import.meta.url), () => {
     test("should reject when ixn controller signature is invalid", async () => {
       const witness = makeWitness();
       const { log } = await backedBy(witness);
-      const ixn = log.interact({ anchors: [] }).message;
+      const ixn = log.interact([]).message;
 
       const wrongKey = generateKeyPair().privateKey;
       const badSig = signRaw(ixn.raw, wrongKey, 0);
@@ -430,7 +430,7 @@ describe(basename(import.meta.url), () => {
       const controller = await backedBy(witness);
       const kept = interaction(controller.log, controller.signer, "kept");
       await witness.receipt(kept);
-      const other = controller.log.interact({ anchors: [] }).sign(controller.signer);
+      const other = controller.log.interact([]).sign(controller.signer);
 
       await witness.handleMessage(other.message);
 

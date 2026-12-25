@@ -32,7 +32,7 @@ describe("programs", () => {
         .sign(first)
         .commit();
       alice = alice
-        .interact({ anchors: [{ kind: "digest", digest: digest(contract) }] })
+        .interact([{ kind: "digest", digest: digest(contract) }])
         .sign(first)
         .commit();
       const rotation = alice.rotate({ keys: [second.publicKey], next: [third.publicKeyDigest] });
@@ -65,7 +65,7 @@ describe("programs", () => {
       let alice = incept({ version: 2, keys: [first.publicKey], next: [second.publicKeyDigest] })
         .sign(first)
         .commit();
-      const interaction = alice.interact({ anchors: [{ kind: "digest", digest: digest(contract) }] });
+      const interaction = alice.interact([{ kind: "digest", digest: digest(contract) }]);
       alice = interaction.sign(first).commit();
       alice = alice
         .rotate({ keys: [second.publicKey], next: [third.publicKeyDigest] })
@@ -193,7 +193,7 @@ describe("programs", () => {
       const [fromServer] = await keyEvents(await approve(encode([inception.message]), null));
       let group = inception.merge(fromServer).commit();
 
-      const signed = group.interact({ anchors: [{ kind: "digest", digest: digest(contract) }] }).sign(laptop);
+      const signed = group.interact([{ kind: "digest", digest: digest(contract) }]).sign(laptop);
       const [approved] = await keyEvents(await approve(encode([signed.message]), group));
       group = signed.merge(approved).commit();
 
@@ -218,7 +218,7 @@ describe("programs", () => {
       const [fromServer] = await keyEvents(await approve(encode([inception.message]), null));
       let group = inception.merge(fromServer).commit();
 
-      const signed = group.interact({ anchors: [{ kind: "digest", digest: digest(contract) }] }).sign(laptop);
+      const signed = group.interact([{ kind: "digest", digest: digest(contract) }]).sign(laptop);
       const [approved] = await keyEvents(await approve(encode([signed.message]), group));
       group = signed.merge(approved).commit();
 
@@ -242,10 +242,7 @@ describe("programs", () => {
 
     /** The company anchors the event, and gives its log back */
     function approve(company: KeyEventLog, event: PendingEvent): KeyEventLog {
-      return company
-        .interact({ anchors: [event.seal] })
-        .sign(companyKeys[0])
-        .commit();
+      return company.interact([event.seal]).sign(companyKeys[0]).commit();
     }
 
     test("should be anchored by its delegator at inception and rotation in version 1", async () => {

@@ -67,19 +67,18 @@ describe(basename(import.meta.url), () => {
 
   describe("verifyEventSaid", () => {
     test("should accept what encodeEvent made", () => {
-      assert.deepEqual(verifyEventSaid(encodeEvent(bodies().icp)), { ok: true });
-      assert.deepEqual(verifyEventSaid(encodeEvent({ ...bodies().icp, v: KERI_VERSION_STRINGS[2] })), { ok: true });
+      assert.doesNotThrow(() => verifyEventSaid(encodeEvent(bodies().icp)));
+      assert.doesNotThrow(() => verifyEventSaid(encodeEvent({ ...bodies().icp, v: KERI_VERSION_STRINGS[2] })));
     });
 
-    test("should reject a changed body", () => {
-      const result = verifyEventSaid({ ...encodeEvent(bodies().ixn), s: "3" });
-      assert.ok(!result.ok);
-      assert.match(result.error, /SAID mismatch on 'd' for ixn/);
+    test("should throw on a changed body", () => {
+      const changed = { ...encodeEvent(bodies().ixn), s: "3" };
+      assert.throws(() => verifyEventSaid(changed), /SAID mismatch on 'd' for ixn/);
     });
 
-    test("should return an error for a version that is not supported", () => {
-      const result = verifyEventSaid({ ...bodies().ixn, v: "KERI90JSON000000_" });
-      assert.deepEqual(result, { ok: false, error: "KERI version 9 is not supported" });
+    test("should throw on a version that is not supported", () => {
+      const body = { ...bodies().ixn, v: "KERI90JSON000000_" };
+      assert.throws(() => verifyEventSaid(body), { message: "KERI version 9 is not supported" });
     });
   });
 });

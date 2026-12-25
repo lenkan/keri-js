@@ -75,6 +75,7 @@ describe("keri", () => {
       "issue",
       "parse",
       "propose",
+      "revoke",
       "verify",
       "verifyMessage",
     ]);

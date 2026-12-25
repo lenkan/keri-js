@@ -15,7 +15,7 @@ describe(basename(import.meta.url), () => {
     test("should throw for value exceeding length capacity", () => {
       assert.throws(() => {
         encodeBase64Int(64, 1);
-      }, new Error(`value 64 too big for base64 length 1`));
+      }, new Error(`Value 64 too big for base64 length 1`));
     });
 
     test("should decode base64 to integers", () => {

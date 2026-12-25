@@ -15,6 +15,7 @@ import {
   type KeyEventLog,
   type KeyPair,
   type Registry,
+  revoke,
   type Verification,
   verify,
 } from "keri";
@@ -45,8 +46,9 @@ class Verifier {
     const result = await verify([this.#known, stream]);
 
     const message = result.messages.find(({ route }) => route === "/ipex/grant");
-    const presented = message && readGrant(message, result);
-    if (!message || !presented?.issuance) {
+    const presented = message && readGrant(message);
+    const issuance = presented && result.issuances.get(presented.credentialSaid);
+    if (!message || !presented || !issuance) {
       return result.problems.map(({ kind, subject, detail }) => `${kind} ${subject}: ${detail}`).join("\n");
     }
 
@@ -61,7 +63,7 @@ class Verifier {
     }
 
     // Before anything is kept. Otherwise anyone can fill the memory with identifiers of their own.
-    const { credential, status } = presented.issuance;
+    const { credential, status } = issuance;
     if (!this.#known.logs.has(credential.issuer)) {
       return "The issuer is not trusted";
     }
@@ -86,28 +88,19 @@ class Verifier {
 /** The issuer, a registry and a credential issued to the holder */
 function issued(holder: KeyEventLog) {
   let issuer = createLog(issuerKey);
-  const creating = createRegistry({ issuer });
-  issuer = issuer
-    .interact({ anchors: [creating.seal] })
-    .sign(issuerKey)
-    .commit();
+  const creating = createRegistry(issuer);
+  issuer = issuer.interact([creating.seal]).sign(issuerKey).commit();
   const registry = creating.anchor(issuer).commit();
 
   const credential = createCredential({ registry, schema: SCHEMA, issuee: holder.identifier, claims: { LEI: "1" } });
   const issuing = issue(credential);
-  issuer = issuer
-    .interact({ anchors: [issuing.seal] })
-    .sign(issuerKey)
-    .commit();
+  issuer = issuer.interact([issuing.seal]).sign(issuerKey).commit();
   return { issuer, registry, issuance: issuing.anchor(issuer).commit() };
 }
 
-function revoke(issuer: KeyEventLog, issuance: Issuance): { issuer: KeyEventLog; issuance: Issuance } {
-  const revoking = issuance.revoke();
-  const anchoring = issuer
-    .interact({ anchors: [revoking.seal] })
-    .sign(issuerKey)
-    .commit();
+function revokeIssuance(issuer: KeyEventLog, issuance: Issuance): { issuer: KeyEventLog; issuance: Issuance } {
+  const revoking = revoke(issuance);
+  const anchoring = issuer.interact([revoking.seal]).sign(issuerKey).commit();
   return { issuer: anchoring, issuance: revoking.anchor(anchoring).commit() };
 }
 
@@ -135,7 +128,7 @@ describe("verifier", () => {
   test("should refuse a credential that it knows is revoked, when the holder leaves out the revocation", async () => {
     const holder = createLog(holderKey);
     const { issuer, registry, issuance } = issued(holder);
-    const revoked = revoke(issuer, issuance);
+    const revoked = revokeIssuance(issuer, issuance);
     const verifier = new Verifier(await verify([encode([revoked.issuer, registry, revoked.issuance])]));
 
     const answer = await verifier.present(encode(present(holder, issuance, verifier.identifier)));
@@ -201,9 +194,8 @@ describe("verifier", () => {
 
     const result = await verify([encode(present(holder, issuance, HOLDER))]);
 
-    const presented = readGrant(result.messages[0], result);
-    assert.equal(presented?.issuance, null);
-    assert.equal(presented?.credentialSaid, issuance.credential.said);
+    assert.equal(readGrant(result.messages[0])?.credentialSaid, issuance.credential.said);
+    assert.equal(result.issuances.size, 0);
   });
 
   test("should admit a grant, as KERIpy does", async () => {
@@ -212,7 +204,7 @@ describe("verifier", () => {
     const message = issuer.exchange(grant({ issuance, recipient: holder.identifier }));
     const signed = message.sign(issuerKey).commit();
 
-    const admitting = holder.exchange(admit({ grant: signed }));
+    const admitting = holder.exchange(admit(signed.said));
 
     const { r, p, rp, a } = admitting.message.body as Record<string, unknown>;
     assert.deepEqual({ r, p, rp, a }, { r: "/ipex/admit", p: signed.said, rp: "", a: { m: "" } });
@@ -224,13 +216,18 @@ describe("verifier", () => {
     const granting = issuer.exchange(grant({ issuance, recipient: holder.identifier, note: "Your LEI" }));
     const granted = granting.sign(issuerKey).commit();
     const admitted = holder
-      .exchange(admit({ grant: granted, note: "Thanks" }))
+      .exchange(admit(granted.said, { note: "Thanks" }))
       .sign(holderKey)
       .commit();
 
     const { messages } = await verify([encode([holder, admitted])]);
 
-    assert.deepEqual(readAdmit(messages[0]), { sender: holder.identifier, grantSaid: granted.said, note: "Thanks" });
+    assert.deepEqual(readAdmit(messages[0]), {
+      said: admitted.said,
+      sender: holder.identifier,
+      grantSaid: granted.said,
+      note: "Thanks",
+    });
     assert.equal(readAdmit(granted), null);
   });
 });

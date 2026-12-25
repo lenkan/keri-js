@@ -2,9 +2,17 @@ import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { decodePrimitive, encodePrimitive, indexedSignatures, signatures } from "../cesr/main.ts";
-import { nextKeyDigest } from "./digest.ts";
+import { digest } from "./digest.ts";
 import { generateKeyPair } from "./keys.ts";
-import { ed25519Signer, encodePublicKey, encodeSignature, indexSignature, type PublicKeyOptions } from "./signer.ts";
+import {
+  ed25519Signer,
+  encodePublicKey,
+  encodeSignature,
+  indexSignature,
+  type PublicKeyOptions,
+  type Signer,
+  signWith,
+} from "./signer.ts";
 import { verifySignature } from "./verify.ts";
 
 describe(basename(import.meta.url), () => {
@@ -18,8 +26,8 @@ describe(basename(import.meta.url), () => {
 
     test("should produce a signature that verifies against the key", () => {
       const { publicKey, privateKey } = generateKeyPair();
-      const signature = ed25519Signer(privateKey).sign(payload);
-      assert.deepEqual(verifySignature(payload, publicKey, signature.signature), { ok: true });
+      const { signature } = ed25519Signer(privateKey).sign(payload);
+      assert.doesNotThrow(() => verifySignature(payload, publicKey, signature));
     });
 
     test("should produce different signatures for different payloads", () => {
@@ -27,6 +35,31 @@ describe(basename(import.meta.url), () => {
       const signer = ed25519Signer(privateKey);
       const other = new TextEncoder().encode("other message");
       assert.notDeepEqual(signer.sign(payload), signer.sign(other));
+    });
+  });
+
+  describe("signWith", () => {
+    test("should give the signature of a signer", () => {
+      const key = generateKeyPair();
+      assert.deepEqual(signWith(key, payload), key.sign(payload));
+    });
+
+    test("should encode a signature that is plain bytes", () => {
+      const key = generateKeyPair();
+      const { publicKey, signature } = key.sign(payload);
+      const { value } = decodePrimitive(signatures, signature);
+      assert.deepEqual(signWith({ publicKey, signature: value }, payload), { publicKey, signature });
+    });
+
+    test("should throw on a signature of something else", () => {
+      const signature = generateKeyPair().sign(new TextEncoder().encode("other message"));
+      assert.throws(() => signWith(signature, payload), /Invalid signature by/);
+    });
+
+    test("should throw on what an async signer gives before it is awaited", () => {
+      const key = generateKeyPair();
+      const signer = { publicKey: key.publicKey, sign: async () => key.sign(payload) } as unknown as Signer;
+      assert.throws(() => signWith(signer, payload), /has to be awaited/);
     });
   });
 
@@ -77,26 +110,26 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should name where the key sits in the prior next keys", () => {
-      const priorNext = [nextKeyDigest("key-1"), nextKeyDigest("key-0")];
+      const priorNext = [digest("key-1"), digest("key-0")];
       const indexed = indexSignature({ publicKey: "key-0", signature }, keys, priorNext);
 
       assert.deepEqual(decodePrimitive(indexedSignatures, indexed), { code: "2A", value, index: 0, ondex: 1 });
     });
 
     test("should use the small code when the key sits at the same place in the prior next keys", () => {
-      const indexed = indexSignature({ publicKey: "key-0", signature }, keys, [nextKeyDigest("key-0")]);
+      const indexed = indexSignature({ publicKey: "key-0", signature }, keys, [digest("key-0")]);
 
       assert.deepEqual(decodePrimitive(indexedSignatures, indexed), { code: "A", value, index: 0, ondex: 0 });
     });
 
     test("should sign for the current keys only when the key is not in the prior next keys", () => {
-      const indexed = indexSignature({ publicKey: "key-0", signature }, keys, [nextKeyDigest("key-1")]);
+      const indexed = indexSignature({ publicKey: "key-0", signature }, keys, [digest("key-1")]);
 
       assert.deepEqual(decodePrimitive(indexedSignatures, indexed), { code: "B", value, index: 0 });
     });
 
     test("should use a larger code for an index above 63 and a key that is not in the prior next keys", () => {
-      const indexed = indexSignature({ publicKey: "key-64", signature }, keys, [nextKeyDigest("key-1")]);
+      const indexed = indexSignature({ publicKey: "key-64", signature }, keys, [digest("key-1")]);
 
       assert.deepEqual(decodePrimitive(indexedSignatures, indexed), { code: "2B", value, index: 64 });
     });

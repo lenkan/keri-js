@@ -42,11 +42,3 @@ export function indexOfCommitment(digests: readonly string[], publicKey: string)
   // biome-ignore lint/complexity/useIndexOf: what is searched for differs per entry
   return digests.findIndex((committed) => committed === digestWith(digestCode(committed), publicKey));
 }
-
-/**
- * The digest committing to a next public key, for the `n` field of an
- * establishment event. Takes the CESR-encoded public key, not raw bytes.
- */
-export function nextKeyDigest(publicKey: string): string {
-  return digest(publicKey);
-}

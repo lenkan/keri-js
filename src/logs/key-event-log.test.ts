@@ -133,7 +133,7 @@ describe(basename(import.meta.url), () => {
 
     test("should describe the first event that is incomplete, and name it", () => {
       const alice = signedInception().commit();
-      const interaction = alice.interact({ anchors: [] });
+      const interaction = alice.interact([]);
       const signed = interaction.sign(first);
       const unsigned = incept({ keys: [first.publicKey], next: [second.publicKeyDigest] });
 
@@ -286,7 +286,7 @@ describe(basename(import.meta.url), () => {
 
       assert.throws(
         () => inception.receipt({ ...forged, nonTransferableSignatures: [{ publicKey: w1.publicKey, signature }] }),
-        /Invalid receipt/,
+        /Invalid signature by/,
       );
     });
 
@@ -308,7 +308,7 @@ describe(basename(import.meta.url), () => {
         witnessSignatures: [moved],
       };
 
-      assert.throws(() => inception.receipt(receipt), /Invalid signature by witness/);
+      assert.throws(() => inception.receipt(receipt), /Invalid signature by/);
     });
 
     test("should throw on a receipt of an event that is not in the log", () => {
@@ -336,7 +336,7 @@ describe(basename(import.meta.url), () => {
     test("should throw while an event before this one is missing something", () => {
       const inception = witnessedInception();
       const alice = inception.receipt(createReceipt(inception, w1)).receipt(createReceipt(inception, w2)).commit();
-      const interaction = alice.interact({ anchors: [] });
+      const interaction = alice.interact([]);
       const signed = interaction.sign(first);
       const witnessed = signed.receipt(createReceipt(signed, w1)).receipt(createReceipt(signed, w2));
 
@@ -354,7 +354,7 @@ describe(basename(import.meta.url), () => {
     test("should tell what happened in a log", () => {
       const inception = signedInception();
       const anchors: Seal[] = [{ kind: "digest", digest: first.publicKeyDigest }];
-      const interaction = inception.commit().interact({ anchors }).sign(first);
+      const interaction = inception.commit().interact(anchors).sign(first);
       const rotation = interaction
         .commit()
         .rotate({ keys: [second.publicKey], next: [] })
@@ -380,7 +380,7 @@ describe(basename(import.meta.url), () => {
       const inception = witnessedInception();
       const unreceipted = inception.receipt(createReceipt(inception, w2));
       const receipted = unreceipted.receipt(createReceipt(inception, w1)).commit();
-      const interaction = receipted.interact({ anchors: [] });
+      const interaction = receipted.interact([]);
 
       const { events } = propose(interaction.message, unreceipted);
 
@@ -415,7 +415,7 @@ describe(basename(import.meta.url), () => {
     test("should throw on an event that does not follow the log", () => {
       const alice = signedInception().commit();
       const bob = incept({ keys: [second.publicKey], next: [third.publicKeyDigest] });
-      const interaction = bob.sign(second).commit().interact({ anchors: [] });
+      const interaction = bob.sign(second).commit().interact([]);
 
       assert.throws(() => propose(interaction.message, alice), /belongs to/);
     });
@@ -470,7 +470,7 @@ describe(basename(import.meta.url), () => {
 
     test("should throw on an interaction without the log it follows", () => {
       const alice = signedInception().commit();
-      const interaction = alice.interact({ anchors: [] });
+      const interaction = alice.interact([]);
 
       assert.throws(() => propose(interaction.message), /needs the log that it follows/);
     });
@@ -502,7 +502,7 @@ describe(basename(import.meta.url), () => {
 
     test("should throw on a log that keri did not make", () => {
       const alice = signedInception().commit();
-      const interaction = alice.interact({ anchors: [] });
+      const interaction = alice.interact([]);
       const fake = { ...alice, state: alice.state } as KeyEventLog;
 
       assert.throws(() => propose(interaction.message, fake), /Not a log or pending event made by keri/);
@@ -603,19 +603,19 @@ describe(basename(import.meta.url), () => {
     test("should give back each kind of seal", () => {
       const alice = signedInception().commit();
       const anchors: Seal[] = [
-        alice.interact({ anchors: [] }).seal,
+        alice.interact([]).seal,
         { kind: "digest", digest: alice.identifier },
         { kind: "unknown", data: { rd: alice.identifier } },
         { kind: "unknown", data: { d: alice.identifier, msg: "hello" } },
       ];
 
-      assert.deepEqual(alice.interact({ anchors }).anchors, anchors);
+      assert.deepEqual(alice.interact(anchors).anchors, anchors);
     });
 
     test("should not change when an unknown seal that it gave is changed", () => {
       const interaction = signedInception()
         .commit()
-        .interact({ anchors: [{ kind: "unknown", data: { msg: "hello" } }] });
+        .interact([{ kind: "unknown", data: { msg: "hello" } }]);
 
       const [seal] = interaction.anchors;
       assert.ok(seal.kind === "unknown");
@@ -627,17 +627,11 @@ describe(basename(import.meta.url), () => {
     test("should throw on something that is not a seal", () => {
       const seal = { digest: "E" } as unknown as Seal;
 
-      assert.throws(
-        () =>
-          signedInception()
-            .commit()
-            .interact({ anchors: [seal] }),
-        TypeError,
-      );
+      assert.throws(() => signedInception().commit().interact([seal]), TypeError);
     });
 
     test("should throw on a log that is establishment only", () => {
-      assert.throws(() => establishmentOnly().interact({ anchors: [] }), /establishment only/);
+      assert.throws(() => establishmentOnly().interact([]), /establishment only/);
     });
   });
 
@@ -650,7 +644,7 @@ describe(basename(import.meta.url), () => {
         next: [third.publicKeyDigest],
         delegator: company.identifier,
       });
-      const anchoring = company.interact({ anchors: [inception.seal] });
+      const anchoring = company.interact([inception.seal]);
       const anchored = anchoring.sign(first).commit();
 
       assert.throws(() => inception.anchor(anchored), /does not delegate/);
@@ -675,10 +669,7 @@ describe(basename(import.meta.url), () => {
         delegator: company.identifier,
       });
       const other = incept({ keys: [third.publicKey], next: [first.publicKeyDigest] });
-      const anchoring = other
-        .sign(third)
-        .commit()
-        .interact({ anchors: [inception.seal] });
+      const anchoring = other.sign(third).commit().interact([inception.seal]);
       const impostor = anchoring.sign(third).commit();
 
       assert.throws(() => inception.anchor(impostor), /has not anchored/);

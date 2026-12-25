@@ -65,5 +65,6 @@ export {
 } from "./message.ts";
 export { parse } from "./read.ts";
 export { saidify } from "./said.ts";
+export { isFieldMap } from "./versions/field.ts";
 export { isMessageType } from "./versions/resolve.ts";
 export { type Encodable, encode, encodeAttachments } from "./write.ts";

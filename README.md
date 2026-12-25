@@ -42,7 +42,7 @@ log = log
   .sign(next)
   .commit();
 log = log
-  .interact({ anchors: [{ kind: "digest", digest: digest(document) }] })
+  .interact([{ kind: "digest", digest: digest(document) }])
   .sign(next)
   .commit();
 ```
@@ -98,10 +98,7 @@ const log = event.commit();
 ```ts
 const event = incept({ keys, next, delegator: company.identifier }).sign(key);
 
-company = company
-  .interact({ anchors: [event.seal] })
-  .sign(companyKey)
-  .commit();
+company = company.interact([event.seal]).sign(companyKey).commit();
 const team = event.anchor(company).commit();
 ```
 
@@ -110,22 +107,16 @@ const team = event.anchor(company).commit();
 A registry and an issuance are not signed. The issuer anchors them in its log instead.
 
 ```ts
-import { createCredential, createRegistry, encode, issue } from "keri";
+import { createCredential, createRegistry, encode, issue, revoke } from "keri";
 import { grant } from "keri/ipex";
 
-const creating = createRegistry({ issuer });
-issuer = issuer
-  .interact({ anchors: [creating.seal] })
-  .sign(key)
-  .commit();
+const creating = createRegistry(issuer);
+issuer = issuer.interact([creating.seal]).sign(key).commit();
 const registry = creating.anchor(issuer).commit();
 
 const credential = createCredential({ registry, schema, issuee: holder, claims: { LEI: "5493001KJTIIGC8Y1R17" } });
 const issuing = issue(credential);
-issuer = issuer
-  .interact({ anchors: [issuing.seal] })
-  .sign(key)
-  .commit();
+issuer = issuer.interact([issuing.seal]).sign(key).commit();
 const issuance = issuing.anchor(issuer).commit();
 
 const message = issuer
@@ -134,15 +125,12 @@ const message = issuer
   .commit();
 send(encode([issuer, registry, message]));
 
-const revoking = issuance.revoke();
-issuer = issuer
-  .interact({ anchors: [revoking.seal] })
-  .sign(key)
-  .commit();
+const revoking = revoke(issuance);
+issuer = issuer.interact([revoking.seal]).sign(key).commit();
 const revoked = revoking.anchor(issuer).commit();
 ```
 
-`log.exchange`, `log.reply` and `log.query` make any other signed message.
+The holder answers with `holder.exchange(admit(message.said))`. `log.exchange`, `log.reply` and `log.query` make any other signed message.
 
 ### Verify what you receive
 
@@ -160,8 +148,9 @@ result.changed; // the keys of what to store
 result.problems; // what did not verify, as { kind, subject, detail }
 
 const message = result.messages.find(({ route }) => route === "/ipex/grant");
-const presented = message && readGrant(message, result);
-presented?.issuance?.status; // "issued", and no issuance when the credential did not verify
+const presented = message && readGrant(message);
+const issuance = presented && result.issuances.get(presented.credentialSaid);
+issuance?.status; // "issued", and no issuance when the credential did not verify
 ```
 
 Then check what `verify` cannot know:

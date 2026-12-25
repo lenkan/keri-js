@@ -22,7 +22,7 @@ import {
   propose,
   settle,
 } from "./key-event-log.ts";
-import { type SignedMessage, verifyMessage } from "./routed-message.ts";
+import type { SignedMessage } from "./routed-message.ts";
 import {
   type Issuance,
   isIssuance,
@@ -33,6 +33,7 @@ import {
   type Registry,
   readEdges,
 } from "./transaction-log.ts";
+import { verifyMessage } from "./verify-message.ts";
 
 export interface Verification {
   readonly logs: ReadonlyMap<string, KeyEventLog>;
@@ -77,7 +78,7 @@ export type VerifyInput = ParseInput | Encodable | Verification;
  */
 export async function verify(input: readonly VerifyInput[]): Promise<Verification> {
   if (!Array.isArray(input)) {
-    throw new TypeError("verify takes a list, such as verify([stream])");
+    throw new TypeError("Expected a list, such as verify([stream])");
   }
 
   const known = new Known();
@@ -87,7 +88,7 @@ export async function verify(input: readonly VerifyInput[]): Promise<Verificatio
   for (const item of input) {
     if (!isInput(item)) {
       throw new TypeError(
-        `verify takes streams, bytes, messages, logs and results, and not ${Object.prototype.toString.call(item)}`,
+        `Expected a list of streams, bytes, messages, logs and results, got ${Object.prototype.toString.call(item)}`,
       );
     }
 

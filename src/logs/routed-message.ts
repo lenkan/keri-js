@@ -1,31 +1,34 @@
-import {
-  type Endorsement,
-  isRouted,
-  type KeriMessage,
-  type RoutedMessage,
-  saidify,
-  signedBody,
-  verifyEventSaid,
-} from "../events/main.ts";
+import { type Endorsement, type KeriMessage, type RoutedMessage, signedBody } from "../events/main.ts";
 import type { EventSeal } from "../key-events/main.ts";
 import {
-  digestCode,
   indexSignature,
   isTransferable,
   type Signature,
   type Signer,
-  toSignature,
+  signWith,
+  type Threshold,
+  verifyIndexedSignature,
   verifySignature,
 } from "../keys/main.ts";
-import { findSpeaker, type KeyEventLog, type PendingEvent, type Speaker } from "./key-event-log.ts";
-import { addIndexed, signatureIndex, unsigned, verifyIndexed } from "./signatures.ts";
+import { addIndexed, signatureIndex, unsigned } from "./signatures.ts";
+
+/** Who speaks in a routed message, with the keys of one establishment event of a log */
+export interface Speaker {
+  readonly identifier: string;
+  readonly keys: readonly string[];
+  readonly threshold: Threshold;
+  /** The establishment event whose keys these are, which an endorsement names */
+  readonly establishment: { readonly sequence: number; readonly digest: string };
+  /** Whether it is the latest establishment event */
+  readonly current: boolean;
+}
 
 export interface PendingMessage {
   readonly raw: Uint8Array<ArrayBuffer>;
   readonly message: RoutedMessage;
   readonly messages: readonly KeriMessage[];
   /** Keys that can still sign. Empty when the threshold is met. */
-  readonly missing: { signatures: string[] };
+  readonly missing: { readonly signatures: readonly string[] };
   /**
    * With a signer, or with a signature of `raw` made somewhere else. Throws when it is not valid, or not by one of
    * the keys.
@@ -66,45 +69,6 @@ export function pendingMessage(speaker: Speaker, message: RoutedMessage): Pendin
   return new Pending(speaker, message);
 }
 
-/**
- * Throws if it is not signed by the keys of `sender` at the establishment event that its signatures name, or at
- * the latest one when they name none. `current` says whether those keys are the latest.
- */
-export function verifyMessage(message: RoutedMessage, sender: KeyEventLog | PendingEvent): SignedMessage {
-  if (!isRouted(message)) {
-    throw new Error(`A ${(message as KeriMessage).kind} message is not a query, a reply or an exchange`);
-  }
-
-  const named = message.endorsements.find(({ identifier }) => identifier === sender.identifier)?.establishment;
-  const speaker = findSpeaker(sender, named);
-  const body = signedBody(message);
-  const said = verifyEventSaid(body);
-  if (!said.ok) {
-    throw new Error(said.error);
-  }
-
-  if ("i" in body && body.i !== "" && body.i !== speaker.identifier) {
-    throw new Error(`The message is from ${body.i}, not ${speaker.identifier}`);
-  }
-
-  const signed = ("e" in body ? body.e : {}) as Record<string, unknown>;
-  if (Object.keys(signed).length > 0 && saidify(signed, ["d"], { d: digestCode(signed.d) }).d !== signed.d) {
-    throw new Error("The SAID of the embedded messages is wrong");
-  }
-  for (const [label, embed] of Object.entries(message.kind === "exchange" ? message.embeds : {})) {
-    if (JSON.stringify(signedBody(embed)) !== JSON.stringify(signed[label])) {
-      throw new Error(`The embedded ${label} is not the one that is signed`);
-    }
-  }
-
-  const pending = new Pending(speaker, { ...message, endorsements: [], nonTransferableSignatures: [] }).merge(message);
-  if (pending.missing.signatures.length > 0) {
-    throw new Error(`The message is not signed by enough keys of ${speaker.identifier}`);
-  }
-
-  return pending.commit();
-}
-
 class Pending implements PendingMessage {
   readonly #speaker: Speaker;
   readonly message: RoutedMessage;
@@ -122,7 +86,7 @@ class Pending implements PendingMessage {
     return [this.message];
   }
 
-  get missing(): { signatures: string[] } {
+  get missing(): PendingMessage["missing"] {
     const { identifier, keys, threshold } = this.#speaker;
 
     if (!isTransferable(identifier)) {
@@ -135,15 +99,10 @@ class Pending implements PendingMessage {
 
   sign(by: Signer | Signature): PendingMessage {
     const { identifier, keys } = this.#speaker;
-    const signed = toSignature(this.raw, by);
+    const signed = signWith(by, this.raw);
 
     if (!keys.includes(signed.publicKey)) {
       throw new Error(`${signed.publicKey} is not a signing key of ${identifier}`);
-    }
-
-    const result = verifySignature(this.raw, signed.publicKey, signed.signature);
-    if (!result.ok) {
-      throw new Error(`Invalid signature by ${signed.publicKey}: ${result.error}`);
     }
 
     if (!isTransferable(identifier)) {
@@ -165,10 +124,7 @@ class Pending implements PendingMessage {
       if (publicKey !== identifier) {
         continue;
       }
-      const result = verifySignature(this.raw, publicKey, signature);
-      if (!result.ok) {
-        throw new Error(`Invalid signature by ${identifier}: ${result.error}`);
-      }
+      verifySignature(this.raw, publicKey, signature);
       merged = merged.#withNonTransferable(signature);
     }
 
@@ -184,7 +140,7 @@ class Pending implements PendingMessage {
       }
 
       for (const signature of endorsement.signatures) {
-        verifyIndexed(this.raw, keys, signature, "signing key");
+        verifyIndexedSignature(this.raw, keys, signature);
         merged = merged.#withSignatures(addIndexed(merged.#endorsement().signatures, signature));
       }
     }

@@ -30,34 +30,34 @@ export class KERIPy {
   readonly name: string;
   readonly base: string | undefined;
   readonly passcode: string | undefined;
-  private readonly debug: Debugger;
+  readonly #debug: Debugger;
 
   constructor(opts: { base?: string; passcode?: string } = {}) {
     if (!existsSync(KLI)) {
-      throw new Error(`kli not found at ${KLI}, make sure to set up the .venv and install keripy`);
+      throw new Error(`No kli at ${KLI}, make sure to set up the .venv and install keripy`);
     }
 
     this.name = `test_${randomBytes(4).toString("hex")}`;
     this.base = opts.base;
     this.passcode = opts.passcode;
-    this.debug = debug(`keripy:${this.name}`);
+    this.#debug = debug(`keripy:${this.name}`);
 
     ensureConfigDir(this.base);
   }
 
-  private get baseArgs(): string[] {
+  get #baseArgs(): string[] {
     return [...(this.base ? ["--base", this.base] : []), ...(this.passcode ? ["--passcode", this.passcode] : [])];
   }
 
-  private log(message: string): void {
+  #log(message: string): void {
     for (const line of message.split("\n").filter(Boolean)) {
-      this.debug(line);
+      this.#debug(line);
     }
   }
 
-  private run(args: string[], timeout = TIMEOUT): Promise<string> {
+  #run(args: string[], timeout = TIMEOUT): Promise<string> {
     const command = format(args);
-    this.log(command);
+    this.#log(command);
     return new Promise((resolve, reject) => {
       const child = spawn(KLI, args, { timeout });
       // `output` is what callers parse, so it stays stdout-only; `tail` is both streams, for the
@@ -70,12 +70,12 @@ export class KERIPy {
 
       child.stdout.on("data", (d: Buffer) => {
         const message = d.toString();
-        this.log(message);
+        this.#log(message);
         output += message;
         append(d);
       });
       child.stderr.on("data", (d: Buffer) => {
-        this.log(d.toString());
+        this.#log(d.toString());
         append(d);
       });
       child.on("error", (err) => {
@@ -96,25 +96,25 @@ export class KERIPy {
 
   async init(opts: { salt?: string } = {}): Promise<void> {
     // baseArgs already carries --passcode when one is configured.
-    const args = ["init", "--name", this.name, ...this.baseArgs, ...(this.passcode ? [] : ["--nopasscode"])];
+    const args = ["init", "--name", this.name, ...this.#baseArgs, ...(this.passcode ? [] : ["--nopasscode"])];
     if (opts.salt) {
       args.push("--salt", opts.salt);
     }
-    await this.run(args);
+    await this.#run(args);
   }
 
   async status(): Promise<void> {
-    await this.run(["status", "--name", this.name, ...this.baseArgs]);
+    await this.#run(["status", "--name", this.name, ...this.#baseArgs]);
   }
 
   oobi = {
     resolve: async (oobi: string, alias?: string): Promise<void> => {
-      const args = ["oobi", "resolve", "--name", this.name, ...this.baseArgs];
+      const args = ["oobi", "resolve", "--name", this.name, ...this.#baseArgs];
       if (alias) {
         args.push("--oobi-alias", alias);
       }
       args.push("--oobi", oobi);
-      await this.run(args);
+      await this.#run(args);
     },
   };
 
@@ -137,7 +137,7 @@ export class KERIPy {
       this.name,
       "--alias",
       opts.alias ?? this.name,
-      ...this.baseArgs,
+      ...this.#baseArgs,
       "--icount",
       "1",
       "--isith",
@@ -162,19 +162,19 @@ export class KERIPy {
       args.push("--receipt-endpoint");
     }
 
-    await this.run(args);
+    await this.#run(args);
   }
 
   ends = {
     add: async (opts: { alias?: string; eid: string; role?: string }): Promise<void> => {
-      await this.run([
+      await this.#run([
         "ends",
         "add",
         "--name",
         this.name,
         "--alias",
         opts.alias ?? this.name,
-        ...this.baseArgs,
+        ...this.#baseArgs,
         "--role",
         opts.role ?? "mailbox",
         "--eid",
@@ -185,19 +185,19 @@ export class KERIPy {
 
   challenge = {
     generate: async (): Promise<string[]> => {
-      return JSON.parse(await this.run(["challenge", "generate", "--out", "json"])) as string[];
+      return JSON.parse(await this.#run(["challenge", "generate", "--out", "json"])) as string[];
     },
 
     /** `recipient` is a contact alias, so resolve the recipient's OOBI under that alias first. */
     respond: async (opts: { alias?: string; words: string[]; recipient: string }): Promise<void> => {
-      await this.run([
+      await this.#run([
         "challenge",
         "respond",
         "--name",
         this.name,
         "--alias",
         opts.alias ?? this.name,
-        ...this.baseArgs,
+        ...this.#baseArgs,
         "--words",
         opts.words.join(" "),
         "--recipient",
@@ -206,14 +206,14 @@ export class KERIPy {
     },
 
     verify: async (opts: { alias?: string; words: string[]; signer: string }): Promise<void> => {
-      await this.run([
+      await this.#run([
         "challenge",
         "verify",
         "--name",
         this.name,
         "--alias",
         opts.alias ?? this.name,
-        ...this.baseArgs,
+        ...this.#baseArgs,
         "--words",
         opts.words.join(" "),
         "--signer",
@@ -225,7 +225,7 @@ export class KERIPy {
   async rotate(
     opts: { alias?: string; addWitness?: string; toad?: number; receiptEndpoint?: boolean } = {},
   ): Promise<void> {
-    const args = ["rotate", "--name", this.name, "--alias", opts.alias ?? this.name, ...this.baseArgs];
+    const args = ["rotate", "--name", this.name, "--alias", opts.alias ?? this.name, ...this.#baseArgs];
     if (opts.addWitness) {
       args.push("--witness-add", opts.addWitness);
     }
@@ -235,29 +235,29 @@ export class KERIPy {
     if (opts.receiptEndpoint) {
       args.push("--receipt-endpoint");
     }
-    await this.run(args);
+    await this.#run(args);
   }
 
   async interact(opts: { alias?: string; data?: unknown } = {}): Promise<void> {
-    const args = ["interact", "--name", this.name, "--alias", opts.alias ?? this.name, ...this.baseArgs];
+    const args = ["interact", "--name", this.name, "--alias", opts.alias ?? this.name, ...this.#baseArgs];
     if (opts.data !== undefined) {
       args.push("--data", JSON.stringify(opts.data));
     }
-    await this.run(args);
+    await this.#run(args);
   }
 
   async aid(opts: { alias?: string } = {}): Promise<string> {
-    return this.run(["aid", "--name", this.name, "--alias", opts.alias ?? this.name, ...this.baseArgs]);
+    return this.#run(["aid", "--name", this.name, "--alias", opts.alias ?? this.name, ...this.#baseArgs]);
   }
 
   /** The alias' KEL as a CESR stream. */
   async export(opts: { alias?: string } = {}): Promise<string> {
-    return this.run(["export", "--name", this.name, "--alias", opts.alias ?? this.name, ...this.baseArgs]);
+    return this.#run(["export", "--name", this.name, "--alias", opts.alias ?? this.name, ...this.#baseArgs]);
   }
 
   registry = {
     incept: async (opts: { registryName: string }): Promise<void> => {
-      await this.run([
+      await this.#run([
         "vc",
         "registry",
         "incept",
@@ -265,7 +265,7 @@ export class KERIPy {
         this.name,
         "--alias",
         this.name,
-        ...this.baseArgs,
+        ...this.#baseArgs,
         "--registry-name",
         opts.registryName,
       ]);
@@ -274,14 +274,14 @@ export class KERIPy {
 
   vc = {
     list: async (opts: { said?: boolean; issued?: boolean } = {}): Promise<string> => {
-      const args = ["vc", "list", "--name", this.name, "--alias", this.name, ...this.baseArgs];
+      const args = ["vc", "list", "--name", this.name, "--alias", this.name, ...this.#baseArgs];
       if (opts.said) {
         args.push("--said");
       }
       if (opts.issued) {
         args.push("--issued");
       }
-      return this.run(args);
+      return this.#run(args);
     },
     /** SAIDs of the issued credentials — order is NOT chronological. */
     saids: async (): Promise<string[]> => {
@@ -289,14 +289,14 @@ export class KERIPy {
       return output.split("\n").filter((line) => line.trim().length > 0);
     },
     export: async (opts: { said: string }): Promise<string> => {
-      return this.run([
+      return this.#run([
         "vc",
         "export",
         "--name",
         this.name,
         "--alias",
         this.name,
-        ...this.baseArgs,
+        ...this.#baseArgs,
         "--said",
         opts.said,
         "--full",
@@ -308,14 +308,14 @@ export class KERIPy {
       recipient: string;
       data: Record<string, unknown>;
     }): Promise<void> => {
-      await this.run([
+      await this.#run([
         "vc",
         "create",
         "--name",
         this.name,
         "--alias",
         this.name,
-        ...this.baseArgs,
+        ...this.#baseArgs,
         "--registry-name",
         opts.registryName,
         "--schema",

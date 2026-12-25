@@ -1,6 +1,6 @@
 import assert from "node:assert";
 import { test } from "node:test";
-import { createCredential, createRegistry, encode, generateKeyPair, incept, issue, verify } from "keri";
+import { createCredential, createRegistry, encode, generateKeyPair, incept, issue, revoke, verify } from "keri";
 import { grant, readGrant } from "keri/ipex";
 
 const SCHEMA = "EBfdlu8R27Fbx-ehrqwImnK-8Cm79sqbAQ4MmvEAYqao";
@@ -16,11 +16,8 @@ test("issues, grants, stores, loads and revokes a credential", async () => {
     .commit();
 
   // A registry is a log of its own. The issuer only anchors its seal.
-  const creating = createRegistry({ issuer });
-  issuer = issuer
-    .interact({ anchors: [creating.seal] })
-    .sign(key)
-    .commit();
+  const creating = createRegistry(issuer);
+  issuer = issuer.interact([creating.seal]).sign(key).commit();
   const registry = creating.anchor(issuer).commit();
 
   // A credential is a document, and its issuance is a log of its own
@@ -31,10 +28,7 @@ test("issues, grants, stores, loads and revokes a credential", async () => {
     claims: { LEI: "5493001KJTIIGC8Y1R17" },
   });
   const issuing = issue(credential);
-  issuer = issuer
-    .interact({ anchors: [issuing.seal] })
-    .sign(key)
-    .commit();
+  issuer = issuer.interact([issuing.seal]).sign(key).commit();
   const issuance = issuing.anchor(issuer).commit();
 
   // Send it to the holder, with everything that proves it
@@ -46,8 +40,9 @@ test("issues, grants, stores, loads and revokes a credential", async () => {
 
   assert.deepEqual(received.problems, []);
   const message = received.messages.find(({ route }) => route === "/ipex/grant");
-  const granted = message && readGrant(message, received);
-  assert.equal(granted?.issuance?.credential.issuee, HOLDER);
+  const granted = message && readGrant(message);
+  assert.ok(granted);
+  assert.equal(received.issuances.get(granted.credentialSaid)?.credential.issuee, HOLDER);
 
   // Revoke it, a year later and in another process
   const stored = encode([issuer, registry, issuance]);
@@ -56,11 +51,8 @@ test("issues, grants, stores, loads and revokes a credential", async () => {
   const loadedIssuance = issuances.get(credential.said);
   assert.ok(loadedIssuer && loadedIssuance);
 
-  const revoking = loadedIssuance.revoke();
-  const laterIssuer = loadedIssuer
-    .interact({ anchors: [revoking.seal] })
-    .sign(key)
-    .commit();
+  const revoking = revoke(loadedIssuance);
+  const laterIssuer = loadedIssuer.interact([revoking.seal]).sign(key).commit();
   const revoked = revoking.anchor(laterIssuer).commit();
   assert.equal(revoked.status, "revoked");
 

@@ -16,6 +16,7 @@ import {
   type KeyEventLog,
   type PendingEvent,
   type Registry,
+  revoke,
   type Verification,
   verify,
 } from "./main.ts";
@@ -33,7 +34,7 @@ function createLog(version: 1 | 2 = 1): KeyEventLog {
 }
 
 function anchor(log: KeyEventLog, seal: Seal): KeyEventLog {
-  return sign(log.interact({ anchors: [seal] }));
+  return sign(log.interact([seal]));
 }
 
 function witnessed(): PendingEvent {
@@ -59,7 +60,7 @@ function forged(message: KeyEventMessage): KeyEventMessage {
 
 function issued() {
   let issuer = createLog();
-  const creating = createRegistry({ issuer });
+  const creating = createRegistry(issuer);
   issuer = anchor(issuer, creating.seal);
   const registry = creating.anchor(issuer).commit();
 
@@ -149,7 +150,7 @@ describe(basename(import.meta.url), () => {
 
     test("should say that a log has changed when only its pending event got a signature", async () => {
       const log = receipted(witnessed()).commit();
-      const interaction = log.interact({ anchors: [] });
+      const interaction = log.interact([]);
       const earlier = await verify([log, encode([interaction.message])]);
 
       const signed = interaction.sign(first);
@@ -193,7 +194,7 @@ describe(basename(import.meta.url), () => {
 
     test("should replace a pending event that is not signed with one that is", async () => {
       const log = createLog();
-      const unsigned = log.interact({ anchors: [{ kind: "digest", digest: SCHEMA }] });
+      const unsigned = log.interact([{ kind: "digest", digest: SCHEMA }]);
       const signed = anchor(log, { kind: "digest", digest: log.state.digest });
       const earlier = await verify([log, encode([unsigned.message])]);
 
@@ -206,7 +207,7 @@ describe(basename(import.meta.url), () => {
 
     test("should replace an unsigned event that comes first in the same stream", async () => {
       const log = createLog();
-      const unsigned = log.interact({ anchors: [{ kind: "digest", digest: SCHEMA }] });
+      const unsigned = log.interact([{ kind: "digest", digest: SCHEMA }]);
       const signed = anchor(log, { kind: "digest", digest: log.state.digest });
 
       const result = await verify([log, encode([unsigned.message, signed.messages[1]])]);
@@ -217,8 +218,8 @@ describe(basename(import.meta.url), () => {
 
     test("should replace a pending event that lacks receipts with one that is complete", async () => {
       const log = receipted(witnessed()).commit();
-      const one = log.interact({ anchors: [{ kind: "digest", digest: SCHEMA }] });
-      const other = log.interact({ anchors: [] });
+      const one = log.interact([{ kind: "digest", digest: SCHEMA }]);
+      const other = log.interact([]);
       const earlier = await verify([log, encode([one.sign(first)])]);
 
       const result = await verify([earlier, encode([receipted(other.sign(first))])]);
@@ -229,8 +230,8 @@ describe(basename(import.meta.url), () => {
 
     test("should keep a pending event that is signed against one that is not", async () => {
       const log = receipted(witnessed()).commit();
-      const one = log.interact({ anchors: [{ kind: "digest", digest: SCHEMA }] });
-      const other = log.interact({ anchors: [] });
+      const one = log.interact([{ kind: "digest", digest: SCHEMA }]);
+      const other = log.interact([]);
 
       const result = await verify([log, encode([one.sign(first), other.message])]);
 
@@ -259,7 +260,7 @@ describe(basename(import.meta.url), () => {
 
     test("should give an event that lacks a receipt as pending, and the log before it", async () => {
       const log = receipted(witnessed()).commit();
-      const interaction = log.interact({ anchors: [] });
+      const interaction = log.interact([]);
       const signed = interaction.sign(first);
 
       const result = await verify([encode([signed])]);
@@ -304,7 +305,7 @@ describe(basename(import.meta.url), () => {
       });
       const inception = dip.sign(second);
       const delegator = anchor(createLog(), inception.seal);
-      const interaction = inception.anchor(delegator).commit().interact({ anchors: [] });
+      const interaction = inception.anchor(delegator).commit().interact([]);
       const delegate = interaction.sign(second).commit();
 
       const result = await verify([encode([delegate, delegator])]);
@@ -357,7 +358,7 @@ describe(basename(import.meta.url), () => {
     test("should revoke an issuance from an earlier result", async () => {
       const { issuer, registry, credential, issuance } = issued();
       const earlier = await verify([encode([issuer, registry, issuance])]);
-      const revoking = issuance.revoke();
+      const revoking = revoke(issuance);
       const revoked = revoking.anchor(anchor(issuer, revoking.seal)).commit();
 
       const result = await verify([earlier, encode([anchor(issuer, revoking.seal), revoked])]);
@@ -379,7 +380,7 @@ describe(basename(import.meta.url), () => {
 
     test("should report a revocation that the issuer has not anchored, and keep it issued", async () => {
       const { issuer, registry, credential, issuance } = issued();
-      const revoking = issuance.revoke();
+      const revoking = revoke(issuance);
       const revoked = revoking.anchor(anchor(issuer, revoking.seal)).commit();
 
       const result = await verify([encode([issuer, registry, revoked])]);

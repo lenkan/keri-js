@@ -1,6 +1,6 @@
 import { blake3 } from "@noble/hashes/blake3.js";
 import { decodePrimitive, prefixes } from "../cesr/main.ts";
-import { nextKeyDigest } from "./digest.ts";
+import { digest } from "./digest.ts";
 import { type Ed25519Signer, ed25519Signer } from "./signer.ts";
 
 /** A generated key, usable as its own signer. */
@@ -34,7 +34,7 @@ export function generateKeyPair(options?: GenerateKeyPairOptions): KeyPair {
   return {
     ...signer,
     privateKey,
-    publicKeyDigest: nextKeyDigest(signer.publicKey),
+    publicKeyDigest: digest(signer.publicKey),
   };
 }
 

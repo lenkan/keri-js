@@ -55,6 +55,7 @@ export { encode, encodeAttachments, parse } from "./events/main.ts";
 export type { DigestSeal, EventSeal, InceptArgs, RotateArgs, Seal, UnknownSeal } from "./key-events/main.ts";
 export type {
   Ed25519Signer,
+  Ed25519SignerOptions,
   GenerateKeyPairOptions,
   KeyPair,
   PublicKeyOptions,
@@ -67,6 +68,7 @@ export type {
   Credential,
   CredentialArgs,
   Issuance,
+  IssueOptions,
   KeyEventLog,
   KeyState,
   LogEvent,
@@ -75,6 +77,8 @@ export type {
   PendingTransaction,
   Problem,
   Registry,
+  RegistryOptions,
+  RevokeOptions,
   SignedMessage,
   Verification,
   VerifyInput,
@@ -86,6 +90,7 @@ export {
   incept,
   issue,
   propose,
+  revoke,
   verify,
   verifyMessage,
 } from "./logs/main.ts";

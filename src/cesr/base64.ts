@@ -31,7 +31,7 @@ export function decodeBase64Int(str: string): number {
 
 export function encodeBase64Int(value: number, length?: number): string {
   if (length !== undefined && value >= 64 ** length) {
-    throw new Error(`value ${value} too big for base64 length ${length}`);
+    throw new Error(`Value ${value} too big for base64 length ${length}`);
   }
 
   let remainder = value;
@@ -73,7 +73,7 @@ export function encodeBase64Url(uint8: Uint8Array): string {
 
 export function decodeBase64Url(input: string): Uint8Array {
   if (typeof input !== "string") {
-    throw new Error(`input must be a string`);
+    throw new Error("Input must be a string");
   }
 
   if (input.length === 0) {

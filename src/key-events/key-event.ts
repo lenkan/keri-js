@@ -44,7 +44,7 @@ export interface RotateArgs {
   /** The whole new set. Unchanged when left out. */
   witnesses?: readonly string[];
   witnessThreshold?: number;
-  anchors?: Seal[];
+  anchors?: readonly Seal[];
 }
 
 /** What an event needs of the key state it follows */

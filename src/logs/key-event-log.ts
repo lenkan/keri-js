@@ -25,8 +25,9 @@ import {
   indexSignature,
   type Signature,
   type Signer,
+  signWith,
   type Threshold,
-  toSignature,
+  verifyIndexedSignature,
   verifySignature,
 } from "../keys/main.ts";
 import {
@@ -38,8 +39,8 @@ import {
   type ReplyArgs,
 } from "../routed-events/main.ts";
 import { applyEvent, type KeyState } from "./key-state.ts";
-import { type PendingMessage, pendingMessage } from "./routed-message.ts";
-import { addIndexed, signatureIndex, unsigned, verifyIndexed } from "./signatures.ts";
+import { type PendingMessage, pendingMessage, type Speaker } from "./routed-message.ts";
+import { addIndexed, signatureIndex, unsigned } from "./signatures.ts";
 
 /** One event of a log, for showing its history */
 export interface LogEvent {
@@ -67,7 +68,7 @@ export interface KeyEventLog {
   readonly events: readonly LogEvent[];
 
   rotate(args: RotateArgs): PendingEvent;
-  interact(args: { anchors: Seal[] }): PendingEvent;
+  interact(anchors: readonly Seal[]): PendingEvent;
 
   exchange(args: ExchangeArgs): PendingMessage;
   reply(args: ReplyArgs): PendingMessage;
@@ -100,13 +101,13 @@ export interface PendingEvent {
   /** What the first incomplete event lacks, or this event when they are all complete */
   readonly missing: {
     /** The SAID of that event */
-    event: string;
+    readonly event: string;
     /** Keys that can still sign. Empty when the threshold is met. */
-    signatures: string[];
+    readonly signatures: readonly string[];
     /** Witnesses that can still sign. Empty when the threshold is met. */
-    receipts: string[];
+    readonly receipts: readonly string[];
     /** The delegator, until it has anchored this */
-    anchor: string | null;
+    readonly anchor: string | null;
   };
 
   // Each of them throws when what is added is not valid, or does not belong here.
@@ -139,18 +140,6 @@ type Entries = readonly Entry[];
 // Logs and pending events are only made here, so one that is not in this map was not verified.
 const chains = new WeakMap<object, Entries>();
 
-/** Who speaks in a routed message, with the keys of one establishment event of a log */
-export interface Speaker {
-  readonly identifier: string;
-  readonly version: 1 | 2;
-  readonly keys: readonly string[];
-  readonly threshold: Threshold;
-  /** The establishment event whose keys these are, which an endorsement names */
-  readonly establishment: { readonly sequence: number; readonly digest: string };
-  /** Whether it is the latest establishment event */
-  readonly current: boolean;
-}
-
 /**
  * With the keys of the latest establishment event, or of the one that `at` names. Throws when that event, or
  * one before it, is not signed. Receipts and an anchor may be missing.
@@ -175,7 +164,6 @@ export function findSpeaker(log: KeyEventLog | PendingEvent, at?: Speaker["estab
 
   return {
     identifier: state.identifier,
-    version: state.version,
     keys: entry.state.keys,
     threshold: entry.state.threshold,
     establishment: { sequence: entry.state.sequence, digest: entry.state.digest },
@@ -256,16 +244,9 @@ export function settle(event: PendingEvent): { log: KeyEventLog | null; pending:
 
 /** A receipt of an event, for a witness to send back */
 export function createReceipt(event: PendingEvent, by: Signer | Signature): ReceiptMessage {
-  const entry = lastEntry(getEntries(event));
-  const signed = toSignature(entry.message.raw, by);
-
-  const result = verifySignature(entry.message.raw, signed.publicKey, signed.signature);
-  if (!result.ok) {
-    throw new Error(`Invalid signature by ${signed.publicKey}: ${result.error}`);
-  }
-
+  const { message } = lastEntry(getEntries(event));
   // Not a signature indexed by the witnesses, since KERIpy sends it with the key and expects that back.
-  return receipt(entry.message, [signed]);
+  return receipt(message, [signWith(by, message.raw)]);
 }
 
 class Log implements KeyEventLog {
@@ -297,8 +278,8 @@ class Log implements KeyEventLog {
     return new Pending(follow(getEntries(this), createRotation(this.state, args)));
   }
 
-  interact(args: { anchors: Seal[] }): PendingEvent {
-    return new Pending(follow(getEntries(this), createInteraction(this.state, args.anchors)));
+  interact(anchors: readonly Seal[]): PendingEvent {
+    return new Pending(follow(getEntries(this), createInteraction(this.state, anchors)));
   }
 
   exchange(args: ExchangeArgs): PendingMessage {
@@ -445,15 +426,10 @@ function findSigned(members: readonly string[], signatures: readonly string[]): 
 function withSignature(entries: Entries, by: Signer | Signature): Entries {
   const entry = lastEntry(entries);
   const { keys } = entry.state;
-  const signed = toSignature(entry.message.raw, by);
+  const signed = signWith(by, entry.message.raw);
 
   if (!keys.includes(signed.publicKey)) {
     throw new Error(`${signed.publicKey} is not a signing key of this event`);
-  }
-
-  const result = verifySignature(entry.message.raw, signed.publicKey, signed.signature);
-  if (!result.ok) {
-    throw new Error(`Invalid signature by ${signed.publicKey}: ${result.error}`);
   }
 
   const indexed = indexSignature(signed, keys, entry.priorNext?.digests);
@@ -493,7 +469,7 @@ function mergeInto(entries: Entries, message: KeyEventMessage): Entries {
   let { signatures, witnessSignatures } = entry.message;
 
   for (const signature of message.signatures) {
-    verifyIndexed(raw, entry.state.keys, signature, "signing key");
+    verifyIndexedSignature(raw, entry.state.keys, signature);
     if (entry.priorNext) {
       verifyOndex(entry.state.keys, entry.priorNext.digests, signature);
     }
@@ -501,7 +477,7 @@ function mergeInto(entries: Entries, message: KeyEventMessage): Entries {
   }
 
   for (const signature of message.witnessSignatures) {
-    verifyIndexed(raw, entry.state.witnesses, signature, "witness");
+    verifyIndexedSignature(raw, entry.state.witnesses, signature);
     witnessSignatures = addIndexed(witnessSignatures, signature);
   }
 
@@ -525,7 +501,7 @@ function withReceipt(entries: Entries, message: ReceiptMessage): Entries {
   let { witnessSignatures } = entry.message;
 
   for (const signature of message.witnessSignatures) {
-    verifyIndexed(raw, witnesses, signature, "witness");
+    verifyIndexedSignature(raw, witnesses, signature);
     witnessSignatures = addIndexed(witnessSignatures, signature);
   }
 
@@ -538,11 +514,7 @@ function withReceipt(entries: Entries, message: ReceiptMessage): Entries {
   }
 
   for (const signature of signatures) {
-    const result = verifySignature(raw, signature.publicKey, signature.signature);
-    if (!result.ok) {
-      throw new Error(`Invalid receipt by ${signature.publicKey}: ${result.error}`);
-    }
-
+    verifySignature(raw, signature.publicKey, signature.signature);
     witnessSignatures = addIndexed(witnessSignatures, indexSignature(signature, witnesses));
   }
 

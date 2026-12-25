@@ -13,21 +13,21 @@ import { decodeThreshold, indexOfCommitment, isTransferable, parseThreshold, typ
 import { unsigned } from "./signatures.ts";
 
 export interface KeyState {
-  identifier: string;
-  version: 1 | 2;
+  readonly identifier: string;
+  readonly version: 1 | 2;
   /** Exact up to 2^53, as every sequence number here */
-  sequence: number;
+  readonly sequence: number;
   /** The SAID of the last event */
-  digest: string;
-  keys: readonly string[];
-  threshold: Threshold;
-  next: readonly string[];
-  nextThreshold: Threshold;
-  witnesses: readonly string[];
-  witnessThreshold: number;
-  delegator: string | null;
-  establishmentOnly: boolean;
-  doNotDelegate: boolean;
+  readonly digest: string;
+  readonly keys: readonly string[];
+  readonly threshold: Threshold;
+  readonly next: readonly string[];
+  readonly nextThreshold: Threshold;
+  readonly witnesses: readonly string[];
+  readonly witnessThreshold: number;
+  readonly delegator: string | null;
+  readonly establishmentOnly: boolean;
+  readonly doNotDelegate: boolean;
 }
 
 type Inception = InceptEventBody | DipEventBody;
@@ -117,7 +117,7 @@ function verifyInception(body: Inception): void {
   }
 
   // Covers `i` too, unless it is a key.
-  verifySaid(body);
+  verifyEventSaid(body);
 
   if (body.t === "dip" || !Object.hasOwn(keys.codes, decodePrimitive(prefixes, body.i).code)) {
     return;
@@ -133,7 +133,7 @@ function verifyInception(body: Inception): void {
 }
 
 function verifyContinuation(body: Rotation | InteractEventBody, prior: KeyState, version: 1 | 2): void {
-  verifySaid(body);
+  verifyEventSaid(body);
 
   if (body.i !== prior.identifier) {
     throw new Error(`Event belongs to ${body.i}, not ${prior.identifier}`);
@@ -199,13 +199,6 @@ function rotatedWitnesses(body: Rotation, prior: readonly string[]): string[] {
   }
 
   return prior.filter((witness) => !body.br.includes(witness)).concat(body.ba);
-}
-
-function verifySaid(body: KeyEventBody): void {
-  const said = verifyEventSaid(body);
-  if (!said.ok) {
-    throw new Error(said.error);
-  }
 }
 
 function verifyUnique(values: readonly string[], role: string): void {

@@ -1,7 +1,7 @@
 import assert from "node:assert";
 import { basename } from "node:path";
 import test, { describe } from "node:test";
-import { saidify } from "../events/main.ts";
+import { type CredentialSubject, encodeEvent, saidify } from "../events/main.ts";
 import { createCredential, verifyCredentialSaid } from "./credential.ts";
 
 const args = {
@@ -33,7 +33,7 @@ describe(basename(import.meta.url), () => {
       r: { usageDisclaimer: { l: "Usage disclaimer" } },
     });
     assert.deepStrictEqual(Object.keys(body.a), ["d", "i", "dt", "name"]);
-    assert.deepStrictEqual(verifyCredentialSaid(body), { body: { ok: true }, sections: { ok: true } });
+    assert.doesNotThrow(() => verifyCredentialSaid(body));
   });
 
   test("should write a claim that is a date with microseconds", () => {
@@ -46,6 +46,33 @@ describe(basename(import.meta.url), () => {
     const { body } = createCredential({ ...args, claims: {} });
     const a = saidify({ d: "", name: "John Doe" }, ["d"], { d: "H" });
 
-    assert.deepEqual(verifyCredentialSaid({ ...body, a }).sections, { ok: true });
+    assert.doesNotThrow(() => verifyCredentialSaid(encodeEvent({ ...body, a })));
+  });
+
+  test("should name the section whose SAID is wrong", () => {
+    const { body } = createCredential({ ...args, claims: { name: "John Doe" } });
+    const a = { ...(body.a as CredentialSubject), name: "Jane Doe" };
+
+    assert.throws(() => verifyCredentialSaid(encodeEvent({ ...body, a })), /SAID mismatch on section 'a'/);
+  });
+
+  test("should throw on a section without a SAID", () => {
+    const { body } = createCredential({ ...args, claims: {} });
+    const a = { name: "John Doe" } as unknown as CredentialSubject;
+
+    assert.throws(() => verifyCredentialSaid(encodeEvent({ ...body, a })), /Section 'a' has no SAID/);
+  });
+
+  test("should accept a section that is only its SAID", () => {
+    const { body } = createCredential({ ...args, claims: { name: "John Doe" } });
+    const { d: a } = body.a as CredentialSubject;
+
+    assert.doesNotThrow(() => verifyCredentialSaid(encodeEvent({ ...body, a })));
+  });
+
+  test("should throw on a body that was changed outside its sections", () => {
+    const { body } = createCredential({ ...args, claims: {} });
+
+    assert.throws(() => verifyCredentialSaid({ ...body, i: args.registry }), /SAID mismatch on 'd'/);
   });
 });

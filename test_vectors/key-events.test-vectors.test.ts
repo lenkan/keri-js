@@ -214,7 +214,7 @@ function build(entry: Case, current: KeyEventLog | null): PendingEvent {
       });
     case "ixn":
       assert.ok(current, `${entry.name} has no log to follow`);
-      return current.interact({ anchors: (sad.a ?? []).map(seal) });
+      return current.interact((sad.a ?? []).map(seal));
     case "rot":
     case "drt": {
       assert.ok(current, `${entry.name} has no log to follow`);
