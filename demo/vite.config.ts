@@ -1,6 +1,5 @@
 import { defineConfig } from "vite";
 
-// biome-ignore lint/style/noDefaultExport: Vite requires it
 export default defineConfig({
   // Relative, since GitHub Pages serves the page from a path
   base: "./",
