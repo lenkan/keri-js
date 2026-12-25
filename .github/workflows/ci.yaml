@@ -38,6 +38,12 @@ jobs:
       - name: Run vector test
         run: npm run test:vector
 
+      - name: Test demo
+        run: npm run test:demo
+
+      - name: Build demo
+        run: npm run build:demo
+
   consumer:
     runs-on: ubuntu-26.04
 

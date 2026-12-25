@@ -4,6 +4,8 @@ KERI (Key Event Receipt Infrastructure) for JavaScript: key event logs, ACDC cre
 
 It does no I/O. You bring the network and the storage.
 
+[Try it in your browser](https://lenkan.dev/keri-js/). The page is in [`demo`](demo).
+
 ## Install
 
 ```sh
@@ -249,6 +251,8 @@ npm run test:vector     # vectors made by KERIpy
 npm run test:consumer   # the package, as a dependent sees it
 npm run test:deno
 npm run test:interop    # against a running KERIpy, in .venv
+npm run demo            # the demo page, on a local server
+npm run test:demo
 ```
 
 [`fixtures/README.md`](fixtures/README.md) says how to set up `.venv` and make the vectors.

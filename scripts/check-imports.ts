@@ -28,10 +28,10 @@ function isEntryPoint(path: string): boolean {
   return path === "main.ts" || path === `${submodule(path)}/main.ts` || path === `${submodule(path)}/internal.ts`;
 }
 
-// `test_consumer` is the one place that must reach the library the way a dependent does, through the
-// package name, so it resolves the `exports` map and `dist`. Everything else outside `src` may
-// import the source directly — but still only through a `main.ts`, never a submodule's internals.
-const PACKAGE_NAME_REQUIRED = "test_consumer/";
+// `test_consumer` and `demo` must reach the library the way a dependent does, through the package
+// name, so they resolve the `exports` map and `dist`. Everything else outside `src` may import the
+// source directly — but still only through a `main.ts`, never a submodule's internals.
+const PACKAGE_NAME_REQUIRED = ["test_consumer/", "demo/"];
 
 const files = glob(
   [
@@ -39,6 +39,7 @@ const files = glob(
     "test_vectors/**/*.ts",
     "scripts/**/*.ts",
     "test_consumer/**/*.ts",
+    "demo/**/*.{ts,tsx}",
     "test_interop/**/*.ts",
     "test_utils/**/*.ts",
   ],
@@ -82,7 +83,7 @@ for await (const file of files) {
         continue;
       }
 
-      if (file.startsWith(PACKAGE_NAME_REQUIRED)) {
+      if (PACKAGE_NAME_REQUIRED.some((directory) => file.startsWith(directory))) {
         violations.push(`${file}: imports "${spec}" — reach the library through "${NAME}"`);
       } else if (!isEntryPoint(to)) {
         violations.push(`${file}: imports "${spec}" — must target src/main.ts or src/${submodule(to)}/main.ts`);

@@ -57,10 +57,16 @@
     "test:deno": "deno test --allow-read src/ test_vectors/",
     "pretest:consumer": "npm run build",
     "test:consumer": "node --test 'test_consumer/**/*.test.ts'",
+    "predemo": "npm run build",
+    "demo": "vite demo",
+    "prebuild:demo": "npm run build",
+    "build:demo": "vite build demo",
+    "pretest:demo": "npm run build",
+    "test:demo": "node --test 'demo/**/*.test.ts'",
     "lint": "biome check . && node scripts/check-imports.ts",
     "lint:fix": "biome check --write . && node scripts/check-imports.ts",
     "precheck": "npm run build",
-    "check": "tsc --noEmit",
+    "check": "tsc --noEmit && tsc --noEmit -p demo",
     "clean": "node scripts/clean.ts",
     "format": "biome format --write .",
     "knip": "knip",
@@ -72,11 +78,18 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
+    "@mantine/core": "^9.9.2",
+    "@mantine/hooks": "^9.9.2",
     "@types/debug": "^4.1.13",
     "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "debug": "^4.4.3",
     "knip": "^6.56.2",
     "npm-check-updates": "^23.1.1",
-    "typescript": "^7.1.2"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
   }
 }
