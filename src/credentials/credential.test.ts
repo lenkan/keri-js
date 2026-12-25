@@ -1,4 +1,4 @@
-import assert from "node:assert";
+import assert from "node:assert/strict";
 import { basename } from "node:path";
 import test, { describe } from "node:test";
 import { type CredentialSubject, encodeEvent, saidify } from "../events/main.ts";

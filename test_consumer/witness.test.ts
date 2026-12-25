@@ -12,7 +12,7 @@ let receiptor: Receiptor;
 async function fetch(request: Request): Promise<Response> {
   const witness = witnesses.get(new URL(request.url).origin);
   if (!witness) {
-    throw new TypeError("fetch failed");
+    throw new TypeError("Fetch failed");
   }
   return witness.fetch(request);
 }
@@ -86,7 +86,7 @@ describe("keri/witness", () => {
     }
     const log = rotation.commit();
 
-    assert.deepEqual(failures, [{ witness: wan, reason: "fetch failed" }]);
+    assert.deepEqual(failures, [{ witness: wan, reason: "Fetch failed" }]);
     assert.deepEqual((await resolve(`${urls[2]}/oobi/${log.identifier}`))?.state, log.state);
   });
 

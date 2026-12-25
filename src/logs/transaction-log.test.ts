@@ -96,27 +96,30 @@ describe(basename(import.meta.url), () => {
       const issuer = createIssuer();
       const creating = createRegistry(issuer);
       const registry = creating.anchor(anchor(issuer, creating.seal)).commit();
-      const create = () => createCredential({ registry, schema: SCHEMA, claims: { revenue: { "2024": 1 } } });
+      const claims = { revenue: { "2024": 1 } };
 
-      assert.throws(create, /claims\.revenue has the key "2024"/);
+      assert.throws(() => createCredential({ registry, schema: SCHEMA, claims }), /claims\.revenue has the key "2024"/);
     });
 
     test("should throw on a whole number as a key in a list of rules", () => {
       const issuer = createIssuer();
       const creating = createRegistry(issuer);
       const registry = creating.anchor(anchor(issuer, creating.seal)).commit();
-      const create = () => createCredential({ registry, schema: SCHEMA, claims: {}, rules: { terms: [{ "1": "" }] } });
+      const rules = { terms: [{ "1": "" }] };
 
-      assert.throws(create, /rules\.terms\.0 has the key "1"/);
+      assert.throws(
+        () => createCredential({ registry, schema: SCHEMA, claims: {}, rules }),
+        /rules\.terms\.0 has the key "1"/,
+      );
     });
 
     test("should throw on an edge that is named a whole number", () => {
       const issuer = createIssuer();
       const creating = createRegistry(issuer);
       const registry = creating.anchor(anchor(issuer, creating.seal)).commit();
-      const create = () => createCredential({ registry, schema: SCHEMA, claims: {}, edges: { "0": {} } });
+      const edges = { "0": {} };
 
-      assert.throws(create, /edges has the key "0"/);
+      assert.throws(() => createCredential({ registry, schema: SCHEMA, claims: {}, edges }), /edges has the key "0"/);
     });
 
     test("should take claims that are any JSON, and give them back when they are verified", async () => {

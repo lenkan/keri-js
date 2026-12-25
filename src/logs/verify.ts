@@ -124,11 +124,21 @@ class Known {
   readonly referenced = new Set<string>();
 
   addResult(result: Verification): void {
-    for (const log of result.logs.values()) this.add(log);
-    for (const pending of result.pending.values()) this.add(pending);
-    for (const registry of result.registries.values()) this.add(registry);
-    for (const issuance of result.issuances.values()) this.add(issuance);
-    for (const reference of result.referenced) this.referenced.add(reference);
+    for (const log of result.logs.values()) {
+      this.add(log);
+    }
+    for (const pending of result.pending.values()) {
+      this.add(pending);
+    }
+    for (const registry of result.registries.values()) {
+      this.add(registry);
+    }
+    for (const issuance of result.issuances.values()) {
+      this.add(issuance);
+    }
+    for (const reference of result.referenced) {
+      this.referenced.add(reference);
+    }
   }
 
   add(item: KeyEventLog | PendingEvent | Registry | Issuance): void {

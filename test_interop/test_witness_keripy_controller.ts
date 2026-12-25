@@ -1,4 +1,4 @@
-import assert from "node:assert";
+import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { parse, verify } from "../src/main.ts";
 import { KERIPy } from "../test_utils/keripy.ts";

@@ -1,4 +1,4 @@
-import assert from "node:assert";
+import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, mock, test } from "node:test";
 import { signRaw } from "../../test_utils/signing.ts";

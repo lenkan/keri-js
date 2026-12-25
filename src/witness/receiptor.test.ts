@@ -38,7 +38,7 @@ class Network {
     const { hostname, pathname } = new URL(request.url);
     const witness = this.#witnesses.get(hostname.split(".")[0]);
     if (!witness || this.down.has(witness.identifier)) {
-      throw new TypeError("fetch failed");
+      throw new TypeError("Fetch failed");
     }
     this.requests.push(pathname);
     return witness.fetch(request);
@@ -89,7 +89,7 @@ describe(basename(import.meta.url), () => {
 
     const first = await receiptor.collect(event);
     assert.equal(first.receipts.length, 1);
-    assert.deepEqual(first.failures, [{ witness: witnesses[1], reason: "fetch failed" }]);
+    assert.deepEqual(first.failures, [{ witness: witnesses[1], reason: "Fetch failed" }]);
 
     network.down.clear();
     const second = await receiptor.collect(add(event, first));

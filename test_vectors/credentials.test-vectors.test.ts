@@ -1,4 +1,4 @@
-import assert from "node:assert";
+import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -148,7 +148,7 @@ function rebuild(log: Log): Rebuilt[] {
 
   return log.events.map((entry) => {
     const sad = entry.sad;
-    const sign = (event: PendingEvent) => {
+    function sign(event: PendingEvent) {
       const signed = signers(entry, event.state.keys, available).reduce(
         (pending, signer) => pending.sign(signer),
         event,
@@ -156,7 +156,7 @@ function rebuild(log: Log): Rebuilt[] {
       const committed = signed.commit();
       logs.set(committed.identifier, committed);
       return signed.message;
-    };
+    }
 
     try {
       switch (sad.t) {

@@ -14,15 +14,22 @@
       }
     }
   },
+  "plugins": ["./scripts/style.grit"],
   "linter": {
     "enabled": true,
     "rules": {
       "preset": "recommended",
       "suspicious": {
-        "noConsole": "error"
+        "noConsole": "error",
+        "noImportCycles": { "level": "error", "options": { "ignoreTypes": true } }
       },
       "style": {
-        "noInferrableTypes": "error"
+        "noDefaultExport": "error",
+        "noEnum": "error",
+        "noInferrableTypes": "error",
+        "useBlockStatements": "error",
+        "useConsistentMemberAccessibility": { "level": "error", "options": { "accessibility": "none" } },
+        "useNodeAssertStrict": "error"
       }
     }
   },

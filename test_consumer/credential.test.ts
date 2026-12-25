@@ -1,4 +1,4 @@
-import assert from "node:assert";
+import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createCredential, createRegistry, encode, generateKeyPair, incept, issue, revoke, verify } from "keri";
 import { grant, readGrant } from "keri/ipex";

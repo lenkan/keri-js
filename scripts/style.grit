@@ -1,0 +1,19 @@
+language js
+
+or {
+  `const $name = ($args) => $body` as $function where {
+    register_diagnostic(span=$function, message="Declare it with `function name() {}`. Arrows are for callbacks.")
+  },
+  `new $class($message)` where {
+    $class <: r"[A-Za-z]*Error",
+    $message <: or {
+      r"[\"'`][a-z][\s\S]*",
+      r"[\s\S]*[^.]\.[\"'`]"
+    },
+    register_diagnostic(span=$message, message="Start an error message with a capital, and leave out the period at the end.")
+  },
+  JsFunctionDeclaration(id=$id) where {
+    $id <: r".+Of",
+    register_diagnostic(span=$id, message="Name a function for what it does, like `readEdges` and not `edgesOf`.")
+  }
+}

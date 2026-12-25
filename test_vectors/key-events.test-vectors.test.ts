@@ -1,4 +1,4 @@
-import assert from "node:assert";
+import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -103,7 +103,7 @@ function message(entry: Case): string {
   return entry.raw + entry.attachments;
 }
 
-function indexOf(signature: string): number {
+function readIndex(signature: string): number {
   return decodePrimitive(indexedSignatures, signature).index;
 }
 
@@ -135,7 +135,7 @@ function signers(entry: Case, keys: readonly string[], available: ReadonlyMap<st
   assert.ok(event.kind === "key-event", `${entry.name} is not a key event`);
 
   return event.signatures.map((sig) => {
-    const key = keys[indexOf(sig)];
+    const key = keys[readIndex(sig)];
     const signer = available.get(key);
     assert.ok(signer, `${entry.name} is signed by ${key}, which the log declares no seed for`);
     return signer;
@@ -151,7 +151,7 @@ function receiptors(entry: Case, backers: readonly string[], available: Readonly
   const keys =
     wire.kind === "key-event" || wire.kind === "receipt"
       ? [
-          ...wire.witnessSignatures.map((sig) => backers[indexOf(sig)]),
+          ...wire.witnessSignatures.map((sig) => backers[readIndex(sig)]),
           ...(wire.kind === "receipt" ? wire.nonTransferableSignatures.map(({ publicKey }) => publicKey) : []),
         ]
       : [];
@@ -275,7 +275,7 @@ function rebuild(log: Log): Rebuilt[] {
     const identifier = entry.sad.i as string;
     const stalled = blocked.get(identifier);
     if (stalled) {
-      results.push({ entry, error: new Error(`not reached: ${stalled} failed earlier in the KEL`) });
+      results.push({ entry, error: new Error(`Not reached: ${stalled} failed earlier in the KEL`) });
       continue;
     }
 

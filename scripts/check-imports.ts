@@ -9,11 +9,7 @@ const NAME: string = manifest.name;
 const dependencies = new Set(Object.keys({ ...manifest.dependencies, ...manifest.peerDependencies }));
 
 const importRegex = /(?:from|import)\s+["']([^"']+)["']/g;
-/** What comes before the `from` of an `import type` or `export type` */
-const typeOnlyRegex = /(?:import|export) type [^"';]*$/;
 const violations: string[] = [];
-/** What each file in `src` imports at run time */
-const imports = new Map<string, string[]>();
 
 /** Path relative to `src`, or null when the file lives outside the published source. */
 function locate(absFile: string): string | null {
@@ -105,11 +101,6 @@ for await (const file of files) {
       continue;
     }
 
-    // A type is gone at run time, so two files may refer to the types of each other.
-    if (!typeOnlyRegex.test(content.slice(0, match.index))) {
-      imports.set(from, [...(imports.get(from) ?? []), to]);
-    }
-
     if (submodule(to) === submodule(from)) {
       continue;
     }
@@ -126,33 +117,6 @@ for await (const file of files) {
     if (from === "main.ts" && to.endsWith("/internal.ts")) {
       violations.push(`${file}: imports "${spec}" — the public surface is built from main.ts only`);
     }
-  }
-}
-
-/** The files of an import cycle that `file` leads to, or null */
-function findCycle(file: string, path: readonly string[] = []): string[] | null {
-  if (path.includes(file)) {
-    return [...path.slice(path.indexOf(file)), file];
-  }
-  if (acyclic.has(file)) {
-    return null;
-  }
-  for (const next of imports.get(file) ?? []) {
-    const cycle = findCycle(next, [...path, file]);
-    if (cycle) {
-      return cycle;
-    }
-  }
-  acyclic.add(file);
-  return null;
-}
-
-const acyclic = new Set<string>();
-for (const file of imports.keys()) {
-  const cycle = findCycle(file);
-  if (cycle) {
-    violations.push(`${cycle.join(" → ")} — a circular import`);
-    break;
   }
 }
 
