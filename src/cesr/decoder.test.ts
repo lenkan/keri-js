@@ -153,6 +153,10 @@ describe(basename(import.meta.url), () => {
       assert.deepEqual(decoder.decode(decodeBase64Url(`-dAL${DIGEST}`)), [{ type: "unknown", code: "d", raw }]);
     });
 
+    test("should throw on padding in a group that it does not interpret", () => {
+      assert.throws(() => new Decoder({ table: v2 }).decode("-DABAAA="), /Malformed content in group -D/);
+    });
+
     test("should throw on a value of the wrong type", () => {
       const decoder = new Decoder();
       assert.throws(() => decoder.decode(`-GAB${DIGEST}${DIGEST}`), /Expected number, got EEXV/);

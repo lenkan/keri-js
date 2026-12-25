@@ -399,6 +399,33 @@ describe(basename(import.meta.url), () => {
       assert.ok(result.problems.some(({ kind, subject }) => kind === "issuance" && subject === credential.said));
     });
 
+    test("should report an issuance without its credential", async () => {
+      const { issuer, registry, issuance } = issued();
+
+      const result = await verify([encode([issuer, registry, ...issuance.messages.slice(1)])]);
+
+      assert.equal(result.issuances.size, 0);
+      assert.match(result.problems[0].detail, /The credential is not in the input/);
+    });
+
+    test("should report a credential without its issuance", async () => {
+      const { issuer, registry, credential } = issued();
+
+      const result = await verify([encode([issuer, registry, credential])]);
+
+      assert.equal(result.issuances.size, 0);
+      assert.match(result.problems[0].detail, /Its issuance is not in the input/);
+    });
+
+    test("should report an issuance in a registry that it does not know", async () => {
+      const { issuer, issuance } = issued();
+
+      const result = await verify([encode([issuer, issuance])]);
+
+      assert.equal(result.issuances.size, 0);
+      assert.match(result.problems[0].detail, /Registry .* is not known/);
+    });
+
     test("should refer to the issuer of a registry that it does not know", async () => {
       const { issuer, registry } = issued();
 

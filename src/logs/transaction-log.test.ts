@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { decodeUtf8, encodeUtf8 } from "../cesr/main.ts";
-import { encode } from "../events/main.ts";
+import { type CredentialMessage, encode, type RegistryMessage } from "../events/main.ts";
 import type { Seal } from "../key-events/main.ts";
 import { generateKeyPair } from "../keys/main.ts";
 import * as Registries from "../registries/main.ts";
@@ -16,6 +16,7 @@ import {
   revoke,
   verify,
 } from "./main.ts";
+import { loadIssuance, loadRegistry, loadRevocation } from "./transaction-log.ts";
 
 const SCHEMA = "EBfdlu8R27Fbx-ehrqwImnK-8Cm79sqbAQ4MmvEAYqao";
 const HOLDER = "EK6sRsUxUa4baTVYf_e2ketpucvddhhKHStYA7ho4foC";
@@ -34,8 +35,28 @@ function anchor(issuer: KeyEventLog, seal: Seal): KeyEventLog {
   return sign(issuer.interact([seal]));
 }
 
+function issued(claims: Record<string, unknown> = {}) {
+  let issuer = createIssuer();
+  const creating = createRegistry(issuer);
+  issuer = anchor(issuer, creating.seal);
+  const registry = creating.anchor(issuer).commit();
+  const issuing = issue(createCredential({ registry, schema: SCHEMA, claims }));
+  issuer = anchor(issuer, issuing.seal);
+  return { issuer, registry, issuance: issuing.anchor(issuer).commit() };
+}
+
 describe(basename(import.meta.url), () => {
   describe("createRegistry", () => {
+    test("should have the same identifier when it has the same nonce", () => {
+      const nonce = "0AAUiJMii_rPXXCiLTEEaDT7";
+      const issuer = createIssuer();
+
+      const [one, same] = [createRegistry(issuer, { nonce }), createRegistry(issuer, { nonce })];
+
+      assert.equal(one.seal.identifier, same.seal.identifier);
+      assert.notEqual(one.seal.identifier, createRegistry(issuer).seal.identifier);
+    });
+
     test("should be committed when the issuer has anchored it", () => {
       const creating = createRegistry(createIssuer());
       const issuer = anchor(createIssuer(), creating.seal);
@@ -124,6 +145,19 @@ describe(basename(import.meta.url), () => {
       assert.equal(credential.issuee, HOLDER);
       assert.equal(credential.issuer, issuer.identifier);
       assert.equal(credential.registry, registry.identifier);
+    });
+
+    test("should read back the time, the rules and the edges", () => {
+      const { registry } = issued();
+      const timestamp = new Date("2026-01-01T00:00:00.000Z");
+      const rules = { usageDisclaimer: { l: "None" } };
+      const edges = { qvi: { n: HOLDER, s: SCHEMA } };
+
+      const credential = createCredential({ registry, schema: SCHEMA, claims: {}, rules, edges, timestamp });
+
+      assert.deepEqual(credential.timestamp, timestamp);
+      assert.deepEqual(credential.rules, rules);
+      assert.deepEqual(credential.edges, { qvi: HOLDER });
     });
 
     test("should make the same rules and edges whatever SAID they are given with", () => {
@@ -251,6 +285,98 @@ describe(basename(import.meta.url), () => {
       const credential = { ...createCredential({ registry, schema: SCHEMA, claims: {} }), messages: [] };
 
       assert.throws(() => issue(credential), /has no credential message/);
+    });
+  });
+
+  describe("revoke", () => {
+    test("should say when it was issued and when it was revoked", async () => {
+      const [issuedAt, revokedAt] = [new Date("2026-01-01T00:00:00.000Z"), new Date("2026-02-01T00:00:00.000Z")];
+      const { registry, issuer } = issued();
+      const credential = createCredential({ registry, schema: SCHEMA, claims: { LEI: "1" } });
+
+      const issuing = issue(credential, { timestamp: issuedAt });
+      const afterIssue = anchor(issuer, issuing.seal);
+      const issuance = issuing.anchor(afterIssue).commit();
+      assert.deepEqual(issuance.issuedAt, issuedAt);
+      assert.equal(issuance.revokedAt, null);
+
+      const revoking = revoke(issuance, { timestamp: revokedAt });
+      const afterRevoke = anchor(afterIssue, revoking.seal);
+      const { issuances } = await verify([encode([afterRevoke, registry, revoking.anchor(afterRevoke).commit()])]);
+      assert.deepEqual(issuances.get(credential.said)?.issuedAt, issuedAt);
+      assert.deepEqual(issuances.get(credential.said)?.revokedAt, revokedAt);
+    });
+
+    test("should throw on an issuance that keri did not make", () => {
+      const { issuance } = issued();
+
+      assert.throws(() => revoke({ ...issuance }), /Not an issuance made by keri/);
+    });
+  });
+
+  describe("loadRegistry", () => {
+    test("should throw on an event that is not an inception", () => {
+      const { issuer, issuance } = issued();
+      const event = issuance.messages[1] as RegistryMessage;
+
+      assert.throws(() => loadRegistry(event, issuer), /A iss is not a registry inception/);
+    });
+
+    test("should throw on the log of someone else than the issuer", () => {
+      const { registry } = issued();
+      const other = sign(incept({ keys: [key.publicKey], next: [generateKeyPair().publicKeyDigest] }));
+
+      assert.throws(() => loadRegistry(registry.messages[0] as RegistryMessage, other), /The issuer is/);
+    });
+  });
+
+  describe("loadIssuance", () => {
+    test("should throw on a registry that keri did not make", () => {
+      const { issuer, registry, issuance } = issued();
+      const [credential, event] = issuance.messages as [CredentialMessage, RegistryMessage];
+
+      assert.throws(() => loadIssuance(credential, event, { ...registry }, issuer), /Not a registry made by keri/);
+    });
+
+    test("should throw on a credential of another registry", () => {
+      const { issuer, issuance } = issued();
+      const { registry } = issued();
+      const [credential, event] = issuance.messages as [CredentialMessage, RegistryMessage];
+
+      assert.throws(() => loadIssuance(credential, event, registry, issuer), /It is not issued in registry/);
+    });
+
+    test("should throw on the issuance of another credential", () => {
+      const { issuer, registry, issuance } = issued();
+      const [credential] = issuance.messages as [CredentialMessage];
+      const event = Registries.issue({ credential: SCHEMA, registry: registry.identifier });
+
+      assert.throws(() => loadIssuance(credential, event, registry, issuer), /is not the issuance of/);
+    });
+
+    test("should throw on an issuance in another registry", () => {
+      const { issuer, registry, issuance } = issued();
+      const [credential] = issuance.messages as [CredentialMessage];
+      const event = Registries.issue({ credential: issuance.credential.said, registry: SCHEMA });
+
+      assert.throws(() => loadIssuance(credential, event, registry, issuer), /is not the issuance of/);
+    });
+  });
+
+  describe("loadRevocation", () => {
+    test("should throw on the revocation of another credential", () => {
+      const { issuer, issuance } = issued();
+      const other = revoke(issued({ LEI: "2" }).issuance).messages.at(-1) as RegistryMessage;
+
+      assert.throws(() => loadRevocation(issuance, other, issuer), /is not the revocation of/);
+    });
+
+    test("should throw on a revocation that follows another issuance", () => {
+      const { issuer, registry, issuance } = issued();
+      const { said } = issuance.credential;
+      const event = Registries.revoke({ credential: said, registry: registry.identifier, issuance: SCHEMA });
+
+      assert.throws(() => loadRevocation(issuance, event, issuer), /is not the revocation of/);
     });
   });
 });

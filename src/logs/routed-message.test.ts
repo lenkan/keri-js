@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
-import { encode, encodeEvent, exchangeMessage, parse, type RoutedMessage } from "../events/main.ts";
+import { signRaw } from "../../test_utils/signing.ts";
 import { generateKeyPair } from "../keys/main.ts";
-import { createReceipt, incept, type KeyEventLog, verifyMessage } from "./main.ts";
+import { incept, type KeyEventLog, propose } from "./main.ts";
 
 const [first, second, third] = [generateKeyPair(), generateKeyPair(), generateKeyPair()];
+const witness = generateKeyPair({ nonTransferable: true });
 const timestamp = new Date("2026-12-20T12:00:00.000Z");
 
 function createLog(version: 1 | 2 = 1): KeyEventLog {
@@ -14,10 +15,18 @@ function createLog(version: 1 | 2 = 1): KeyEventLog {
     .commit();
 }
 
-async function read(stream: Uint8Array): Promise<RoutedMessage> {
-  const [message] = await Array.fromAsync(parse(stream));
-  assert.ok(message.kind === "query" || message.kind === "reply" || message.kind === "exchange");
-  return message;
+/** Both keys have to sign */
+function createGroup(): KeyEventLog {
+  return incept({ keys: [first.publicKey, second.publicKey], next: [third.publicKeyDigest] })
+    .sign(first)
+    .sign(second)
+    .commit();
+}
+
+function createWitness(): KeyEventLog {
+  return incept({ version: 2, keys: [witness.publicKey], next: [] })
+    .sign(witness)
+    .commit();
 }
 
 describe(basename(import.meta.url), () => {
@@ -37,13 +46,12 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should be signed by a non-transferable identifier", () => {
-      const witness = generateKeyPair({ nonTransferable: true });
-      const inception = incept({ version: 2, keys: [witness.publicKey], next: [] });
-      const me = inception.sign(witness).commit();
+      const me = createWitness();
       const pending = me.reply({ route: "/loc/scheme", data: { eid: me.identifier }, timestamp });
 
-      const signed = pending.sign(witness).commit();
+      assert.deepEqual(pending.missing.signatures, [me.identifier]);
 
+      const signed = pending.sign(witness).commit();
       assert.deepEqual(signed.message.nonTransferableSignatures, [witness.sign(pending.raw)]);
       assert.deepEqual(signed.message.endorsements, []);
     });
@@ -59,6 +67,16 @@ describe(basename(import.meta.url), () => {
       const pending = alice.reply({ route: "/end/role/add", data: {} });
 
       assert.throws(() => pending.sign(third), /is not a signing key/);
+    });
+
+    test("should throw on a whole number as a key in what is to be signed", () => {
+      const alice = createLog();
+      const body = { "2024": 1 };
+
+      assert.throws(() => alice.reply({ route: "/r", data: body }), /data has the key "2024"/);
+      assert.throws(() => alice.query({ route: "r", query: body }), /query has the key "2024"/);
+      assert.throws(() => alice.exchange({ route: "/r", data: body }), /data has the key "2024"/);
+      assert.throws(() => alice.exchange({ route: "/r", query: body }), /query has the key "2024"/);
     });
   });
 
@@ -87,137 +105,78 @@ describe(basename(import.meta.url), () => {
     });
   });
 
-  describe("verifyMessage", () => {
-    test("should verify a reply that has been written and read", async () => {
+  describe("merge", () => {
+    test("should add the signature of another key to a copy of the same message", () => {
+      const pending = createGroup().exchange({ route: "/r" });
+      const signed = pending.sign(first);
+
+      assert.deepEqual(signed.missing.signatures, [second.publicKey]);
+
+      const merged = signed.merge(pending.sign(second).message).commit();
+      assert.equal(merged.message.endorsements[0].signatures.length, 2);
+    });
+
+    test("should add the signature of a non-transferable identifier", () => {
+      const pending = createWitness().reply({ route: "/loc/scheme", data: {} });
+
+      const merged = pending.merge(pending.sign(witness).message).commit();
+
+      assert.deepEqual(merged.message.nonTransferableSignatures, [witness.sign(pending.raw)]);
+    });
+
+    test("should leave out the signatures of others", () => {
+      const pending = createLog().exchange({ route: "/r" });
+      const other = createGroup().exchange({ route: "/r" }).sign(first).message;
+      const message = {
+        ...pending.sign(first).message,
+        nonTransferableSignatures: [witness.sign(pending.raw)],
+      };
+      const signed = { ...message, endorsements: [...message.endorsements, ...other.endorsements] };
+
+      const merged = pending.merge(signed).commit();
+
+      assert.equal(merged.message.endorsements.length, 1);
+      assert.deepEqual(merged.message.nonTransferableSignatures, []);
+    });
+
+    test("should throw on another message", () => {
       const alice = createLog();
-      const pending = alice.reply({ route: "/end/role/add", data: { cid: alice.identifier } });
-      const signed = pending.sign(first).commit();
+      const other = alice.exchange({ route: "/other" }).sign(first);
 
-      const verified = verifyMessage(await read(encode(signed.messages)), alice);
-
-      assert.equal(verified.said, signed.said);
-      assert.equal(verified.sender, alice.identifier);
+      assert.throws(() => alice.exchange({ route: "/r" }).merge(other.message), /copy is of another message/);
     });
 
-    test("should verify a query in version 2", async () => {
-      const alice = createLog(2);
-      const pending = alice.query({ route: "mbx", query: { topics: { "/receipt": 0 } } });
-      const signed = pending.sign(first).commit();
+    test("should throw on a signature that names another establishment event", () => {
+      const before = createLog();
+      const after = before
+        .rotate({ keys: [second.publicKey], next: [third.publicKeyDigest] })
+        .sign(second)
+        .commit();
+      const args = { route: "/r", timestamp };
+      const signed = before.exchange(args).sign(first);
 
-      assert.deepEqual(verifyMessage(await read(encode(signed.messages)), alice).query, { topics: { "/receipt": 0 } });
+      assert.throws(() => after.exchange(args).merge(signed.message), /latest establishment is/);
     });
 
-    test("should throw on a message without a signature by the sender", async () => {
-      const alice = createLog();
-      const pending = alice.reply({ route: "/end/role/add", data: {} });
-
-      assert.throws(() => verifyMessage(pending.message, alice), /not signed by enough keys/);
-    });
-
-    test("should throw on a message signed by someone else", async () => {
-      const alice = createLog();
-      const bobInception = incept({ keys: [third.publicKey], next: [second.publicKeyDigest] });
-      const bob = bobInception.sign(third).commit();
-      const pending = bob.reply({ route: "/end/role/add", data: {} });
-      const signed = pending.sign(third).commit();
-
-      assert.throws(() => verifyMessage(signed.message, alice), /not signed by enough keys/);
-    });
-
-    test("should verify a message signed before a rotation, and say that its keys are not current", async () => {
-      let alice = createLog();
-      const pending = alice.exchange({ route: "/ipex/grant", data: {} });
-      const signed = pending.sign(first).commit();
-
-      const rotation = alice.rotate({ keys: [second.publicKey], next: [third.publicKeyDigest] });
-      alice = rotation.sign(second).commit();
-      const verified = verifyMessage(await read(encode(signed.messages)), alice);
-
-      assert.equal(verified.current, false);
-      assert.deepEqual(verified.establishment, {
-        kind: "event",
-        identifier: alice.identifier,
-        sequence: 0,
-        digest: alice.identifier,
-      });
-    });
-
-    test("should say that the keys of a message are current when they are the latest", async () => {
-      const alice = createLog();
-      const pending = alice.exchange({ route: "/ipex/grant", data: {} });
-      const signed = pending.sign(first).commit();
-
-      assert.equal(verifyMessage(await read(encode(signed.messages)), alice).current, true);
-    });
-
-    test("should throw on a message that names an event that is not in the log", async () => {
-      const alice = createLog();
-      const pending = alice.exchange({ route: "/ipex/grant", data: {} });
-      const signed = pending.sign(first).commit();
-      const [endorsement] = signed.message.endorsements;
-      const elsewhere = { ...endorsement, establishment: { sequence: 1, digest: alice.identifier } };
+    test("should throw on a signature by another key", () => {
+      const pending = createLog().exchange({ route: "/r" });
+      const signed = pending.sign(first).message;
+      const [endorsement] = signed.endorsements;
+      const signatures = [signRaw(pending.raw, third.privateKey, 0)];
 
       assert.throws(
-        () => verifyMessage({ ...signed.message, endorsements: [elsewhere] }, alice),
-        /not an establishment event/,
+        () => pending.merge({ ...signed, endorsements: [{ ...endorsement, signatures }] }),
+        /Invalid signature by/,
       );
     });
+  });
 
-    test("should throw on an exchange whose embedded messages have the wrong SAID", () => {
-      const alice = createLog();
-      const { body } = alice.exchange({ route: "/fwd", embeds: { evt: alice.messages[0] } }).message;
-      assert.ok("e" in body);
-      const wrong = encodeEvent({ ...body, d: "", e: { ...body.e, d: alice.identifier } });
+  test("should be readable by someone who only has the log as messages", () => {
+    const alice = createLog();
+    const [inception] = alice.messages;
+    const copy = propose(inception).commit();
+    const message = alice.exchange({ route: "/r", timestamp }).sign(first).message;
 
-      assert.throws(
-        () => verifyMessage(exchangeMessage(wrong, { evt: alice.messages[0] }), alice),
-        /SAID of the embedded/,
-      );
-    });
-
-    test("should throw on a whole number as a key in what is to be signed", () => {
-      const alice = createLog();
-      const body = { "2024": 1 };
-
-      assert.throws(() => alice.reply({ route: "/r", data: body }), /data has the key "2024"/);
-      assert.throws(() => alice.query({ route: "r", query: body }), /query has the key "2024"/);
-      assert.throws(() => alice.exchange({ route: "/r", data: body }), /data has the key "2024"/);
-      assert.throws(() => alice.exchange({ route: "/r", query: body }), /query has the key "2024"/);
-    });
-
-    test("should throw on a sender whose inception is not signed", () => {
-      const alice = createLog();
-      const unsigned = incept({ keys: [first.publicKey], next: [second.publicKeyDigest] });
-      const pending = alice.reply({ route: "/end/role/add", data: {} });
-      const signed = pending.sign(first).commit();
-
-      assert.equal(unsigned.identifier, alice.identifier);
-      assert.throws(() => verifyMessage(signed.message, unsigned), /not signed/);
-    });
-
-    test("should verify a message from a sender that lacks only its receipts", () => {
-      const witness = generateKeyPair({ nonTransferable: true });
-      const inception = incept({
-        keys: [first.publicKey],
-        next: [second.publicKeyDigest],
-        witnesses: [witness.publicKey],
-      });
-      const unwitnessed = inception.sign(first);
-      const alice = unwitnessed.receipt(createReceipt(unwitnessed, witness)).commit();
-      const pending = alice.reply({ route: "/end/role/add", data: {} });
-      const signed = pending.sign(first).commit();
-
-      assert.equal(unwitnessed.complete, false);
-      assert.equal(verifyMessage(signed.message, unwitnessed).sender, alice.identifier);
-    });
-
-    test("should throw on an exchange from another sender", async () => {
-      const alice = createLog();
-      const bobInception = incept({ keys: [third.publicKey], next: [second.publicKeyDigest] });
-      const bob = bobInception.sign(third).commit();
-      const pending = bob.exchange({ route: "/challenge/response", data: {} });
-
-      assert.throws(() => verifyMessage(pending.message, alice), /is from/);
-    });
+    assert.equal(copy.exchange({ route: "/r", timestamp }).merge(message).commit().sender, alice.identifier);
   });
 });

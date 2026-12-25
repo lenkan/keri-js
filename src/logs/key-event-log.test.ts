@@ -3,7 +3,7 @@ import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { decodePrimitive, encodePrimitive, indexedSignatures, signatures } from "../cesr/main.ts";
-import { keyEventMessage } from "../events/main.ts";
+import { type KeyEventMessage, keyEventMessage, type ReceiptMessage } from "../events/main.ts";
 import { createInteraction, createRotation, type Seal } from "../key-events/main.ts";
 import { generateKeyPair, indexSignature, type Signer } from "../keys/main.ts";
 import { createReceipt, incept, type KeyEventLog, type PendingEvent, propose } from "./main.ts";
@@ -318,6 +318,30 @@ describe(basename(import.meta.url), () => {
 
       assert.throws(() => inception.receipt(createReceipt(other, outsider)), /which is not in this log/);
     });
+
+    test("should add a receipt that arrives after the commit", () => {
+      const inception = incept({
+        keys: [first.publicKey],
+        next: [second.publicKeyDigest],
+        witnesses: [w1.publicKey, w2.publicKey],
+        witnessThreshold: 1,
+      });
+      const log = inception.sign(first).receipt(createReceipt(inception, w1)).commit();
+
+      const receipted = log.receipt(createReceipt(inception, w2));
+
+      assert.equal(log.messages[0].witnessSignatures.length, 1);
+      assert.equal(receipted.messages[0].witnessSignatures.length, 2);
+    });
+
+    test("should throw on a message that is not a receipt", () => {
+      const inception = witnessedInception();
+
+      assert.throws(
+        () => inception.receipt(inception.message as unknown as ReceiptMessage),
+        /A key-event message is not a receipt/,
+      );
+    });
   });
 
   describe("commit", () => {
@@ -410,6 +434,12 @@ describe(basename(import.meta.url), () => {
       });
 
       assert.throws(() => propose({ ...inception.message, signatures: [forged] }), /Invalid signature/);
+    });
+
+    test("should throw on a message that is not a key event", () => {
+      const receipt = createReceipt(witnessedInception(), w1);
+
+      assert.throws(() => propose(receipt as unknown as KeyEventMessage), /A receipt message is not a key event/);
     });
 
     test("should throw on an event that does not follow the log", () => {
