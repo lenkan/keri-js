@@ -23,7 +23,7 @@ The public API makes, reads and verifies **KERI v1** and v2 messages with a JSON
 | Body types, derived from those | `src/events/body.ts` |
 | Reading and writing messages with their attachments | `src/events/read.ts`, `src/events/write.ts` |
 | Version string, size and SAID | `src/events/encode.ts`, `src/events/said.ts` |
-| Signing routed messages, and verifying their sender | `src/logs/routed-message.ts` |
+| Signing routed messages, and verifying their sender | `src/logs/routed-message.ts`, `src/logs/verify-message.ts` |
 | Keys and signers | `src/keys/keys.ts`, `src/keys/signer.ts` |
 | Signatures and thresholds | `src/keys/verify.ts`, `src/keys/threshold.ts` |
 | Cross-protocol verification | `src/logs/verify.ts` |

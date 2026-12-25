@@ -45,6 +45,13 @@ One line per paragraph or list item. No manual word wrapping.
 - Cryptography uses `@noble/*` libraries exclusively
 - Name functions for what they do, like `readEdges`, and not `edgesOf`
 - Declare functions with `function name() {}`, not `const name = () => {}`. Arrows are for callbacks.
+- One required value goes first, and what is optional in an object after it, named `…Options`: `revoke(issuance, { timestamp })`. Two or more required values go in one object, named `…Args`. `exchange` takes one object although only `route` is required, so that `log.exchange(grant(…))` works.
+- Take no more than what is needed, and give back everything that is known
+- A check throws, and does not return a result for the caller to turn into an error
+- Error messages start with a capital and have no period at the end
+- `#name` for what is private in a class, and not `private`
+- No circular imports, apart from types. `scripts/check-imports.ts` checks it.
+- A module with functions that others use has its own test file, next to it
 - Tests are written out, one `test()` per case, and not generated in a loop. The vector tests are the exception, since their cases are the fixtures.
 - Keep assertions in the test. A helper builds input or returns a result, like `chunk(bytes, 7)`; it does not assert.
 - The package ships `dist` **and** `src`, and its `exports` carry a `deno` condition pointing at the TypeScript source:
