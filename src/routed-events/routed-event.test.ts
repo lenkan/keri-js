@@ -5,7 +5,7 @@ import { indexedSig, readAll } from "../../test_utils/samples.ts";
 import { createExchange } from "./routed-event.ts";
 
 const identifier = "EFAWQA1ktXrt5BFptVJrx6zKT8n6UIqU1XDP0tSB6yUS";
-const sender = { identifier, version: 1 } as const;
+const sender = { id: identifier, version: 1 } as const;
 
 describe(basename(import.meta.url), () => {
   test("should create exchange event", () => {
@@ -38,7 +38,7 @@ describe(basename(import.meta.url), () => {
   test("should throw on embedded messages in version 2", () => {
     const embeds = { foo: createExchange(sender, { route: "/embedded" }) };
 
-    assert.throws(() => createExchange({ identifier, version: 2 }, { route: "/fwd", embeds }), /not supported yet/);
+    assert.throws(() => createExchange({ id: identifier, version: 2 }, { route: "/fwd", embeds }), /not supported yet/);
   });
 
   test("should keep the embedded messages, with what they carry", () => {

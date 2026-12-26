@@ -15,9 +15,9 @@ import {
 import {
   before,
   getStanding,
+  type Identifier,
   isLog,
   isPending,
-  type KeyEventLog,
   type PendingEvent,
   propose,
   settle,
@@ -36,13 +36,13 @@ import {
 import { verifyMessage } from "./verify-message.ts";
 
 export interface Verification {
-  readonly logs: ReadonlyMap<string, KeyEventLog>;
-  /** Logs with valid events that still lack something. `logs` has the part before them, if there is one. */
+  readonly identifiers: ReadonlyMap<string, Identifier>;
+  /** Logs with valid events that still lack something. `identifiers` has the part before them, if there is one. */
   readonly pending: ReadonlyMap<string, PendingEvent>;
   readonly registries: ReadonlyMap<string, Registry>;
   /** By the SAID of the credential */
   readonly issuances: ReadonlyMap<string, Issuance>;
-  /** Signed by a sender that is in `logs`. Only those that are new in this call. */
+  /** Signed by a sender that is in `identifiers`. Only those that are new in this call. */
   readonly messages: readonly SignedMessage[];
   /**
    * Every identifier, registry and credential that the input mentions, whether it was there or not. For a
@@ -61,7 +61,7 @@ export interface Verification {
 /** Something in the input that did not verify. More kinds may come. */
 export interface Problem {
   /** `stream` when the rest of one cannot be read, and `malformed` when a message is not what it says it is */
-  readonly kind: "stream" | "malformed" | "log" | "registry" | "issuance" | "message";
+  readonly kind: "stream" | "malformed" | "identifier" | "registry" | "issuance" | "message";
   /** The identifier of the log or registry, or the SAID of the credential or message, when it is known */
   readonly subject: string | null;
   /** For people to read. The text can change. */
@@ -117,14 +117,14 @@ export async function verify(input: readonly VerifyInput[]): Promise<Verificatio
 }
 
 class Known {
-  readonly logs = new Map<string, KeyEventLog>();
+  readonly logs = new Map<string, Identifier>();
   readonly pending = new Map<string, PendingEvent>();
   readonly registries = new Map<string, Registry>();
   readonly issuances = new Map<string, Issuance>();
   readonly referenced = new Set<string>();
 
   addResult(result: Verification): void {
-    for (const log of result.logs.values()) {
+    for (const log of result.identifiers.values()) {
       this.add(log);
     }
     for (const pending of result.pending.values()) {
@@ -141,13 +141,13 @@ class Known {
     }
   }
 
-  add(item: KeyEventLog | PendingEvent | Registry | Issuance): void {
+  add(item: Identifier | PendingEvent | Registry | Issuance): void {
     if (isLog(item)) {
-      keep(this.logs, item.identifier, item);
+      keep(this.logs, item.id, item);
     } else if (isPending(item)) {
-      keep(this.pending, item.identifier, item);
+      keep(this.pending, item.id, item);
     } else if (isRegistry(item)) {
-      keep(this.registries, item.identifier, item);
+      keep(this.registries, item.id, item);
     } else if (isIssuance(item)) {
       keep(this.issuances, item.credential.said, item);
     } else {
@@ -158,7 +158,7 @@ class Known {
 
 class Run {
   readonly #known: Known;
-  readonly #logs: Map<string, KeyEventLog>;
+  readonly #logs: Map<string, Identifier>;
   readonly #pending: Map<string, PendingEvent>;
   readonly #registries: Map<string, Registry>;
   readonly #issuances: Map<string, Issuance>;
@@ -203,7 +203,7 @@ class Run {
     }
 
     return {
-      logs: this.#logs,
+      identifiers: this.#logs,
       pending: this.#pending,
       registries: this.#registries,
       issuances: this.#issuances,
@@ -288,21 +288,21 @@ class Run {
     }
   }
 
-  #loadLog(identifier: string): KeyEventLog | null {
+  #loadLog(identifier: string): Identifier | null {
     if (this.#loaded.has(identifier)) {
       return this.#logs.get(identifier) ?? null;
     }
     this.#loaded.add(identifier);
 
     const before = this.#known.pending.get(identifier) ?? this.#known.logs.get(identifier) ?? null;
-    let current: KeyEventLog | PendingEvent | null = before;
+    let current: Identifier | PendingEvent | null = before;
 
     const events = (this.#keyEvents.get(identifier) ?? []).toSorted((a, b) => sequenceNumber(a) - sequenceNumber(b));
     for (const event of events) {
       try {
         current = next(current, event);
       } catch (error) {
-        this.#report("log", identifier, error);
+        this.#report("identifier", identifier, error);
       }
     }
 
@@ -313,7 +313,7 @@ class Run {
         }
         current = current.receipt(receipt);
       } catch (error) {
-        this.#report("log", identifier, error);
+        this.#report("identifier", identifier, error);
       }
     }
 
@@ -321,7 +321,7 @@ class Run {
     if (current && isPending(current) && !current.complete && delegator) {
       const log = this.#loadLog(delegator);
       if (log?.state.doNotDelegate) {
-        this.#report("log", identifier, `Its delegator ${delegator} does not delegate`);
+        this.#report("identifier", identifier, `Its delegator ${delegator} does not delegate`);
       } else if (log) {
         try {
           current = current.anchor(log);
@@ -403,7 +403,7 @@ class Run {
     }
   }
 
-  #issuer(identifier: string): KeyEventLog {
+  #issuer(identifier: string): Identifier {
     const log = this.#logs.get(identifier);
     if (!log) {
       throw new Error(`The log of issuer ${identifier} is not known`);
@@ -456,7 +456,7 @@ function isInput(item: unknown): item is VerifyInput {
 }
 
 /** First seen holds a sequence number only against an event that has come less far. */
-function next(current: KeyEventLog | PendingEvent | null, event: KeyEventMessage): KeyEventLog | PendingEvent {
+function next(current: Identifier | PendingEvent | null, event: KeyEventMessage): Identifier | PendingEvent {
   const { d } = signedBody(event);
   const sequence = sequenceNumber(event);
   const existing = current && sequence <= current.state.sequence ? current.messages[sequence] : undefined;
@@ -476,7 +476,7 @@ function next(current: KeyEventLog | PendingEvent | null, event: KeyEventMessage
 }
 
 /** Changes with every event, signature, receipt and anchor, and when a pending event is replaced */
-function fingerprint(log: KeyEventLog | PendingEvent): string {
+function fingerprint(log: Identifier | PendingEvent): string {
   return log.messages
     .map(
       (message) =>
@@ -491,7 +491,7 @@ function claimedSender(message: RoutedMessage): string | null {
   if ("i" in body && typeof body.i === "string" && body.i !== "") {
     return body.i;
   }
-  return message.endorsements[0]?.identifier ?? message.nonTransferableSignatures[0]?.publicKey ?? null;
+  return message.endorsements[0]?.id ?? message.nonTransferableSignatures[0]?.publicKey ?? null;
 }
 
 /** Null when the bytes are not a message of its kind, which only one written by hand can be */

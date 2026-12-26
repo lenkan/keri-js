@@ -3,27 +3,27 @@ import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { signRaw } from "../../test_utils/signing.ts";
 import { generateKeyPair } from "../keys/main.ts";
-import { incept, type KeyEventLog, propose } from "./main.ts";
+import { type Identifier, incept, propose } from "./main.ts";
 
 const [first, second, third] = [generateKeyPair(), generateKeyPair(), generateKeyPair()];
 const witness = generateKeyPair({ nonTransferable: true });
 const timestamp = new Date("2026-12-20T12:00:00.000Z");
 
-function createLog(version: 1 | 2 = 1): KeyEventLog {
+function createLog(version: 1 | 2 = 1): Identifier {
   return incept({ version, keys: [first.publicKey], next: [second.publicKeyDigest] })
     .sign(first)
     .commit();
 }
 
 /** Both keys have to sign */
-function createGroup(): KeyEventLog {
+function createGroup(): Identifier {
   return incept({ keys: [first.publicKey, second.publicKey], next: [third.publicKeyDigest] })
     .sign(first)
     .sign(second)
     .commit();
 }
 
-function createWitness(): KeyEventLog {
+function createWitness(): Identifier {
   return incept({ version: 2, keys: [witness.publicKey], next: [] })
     .sign(witness)
     .commit();
@@ -33,23 +33,23 @@ describe(basename(import.meta.url), () => {
   describe("reply", () => {
     test("should be signed by the current keys, and read back in words", () => {
       const alice = createLog();
-      const pending = alice.reply({ route: "/end/role/add", data: { cid: alice.identifier }, timestamp });
+      const pending = alice.reply({ route: "/end/role/add", data: { cid: alice.id }, timestamp });
 
       assert.deepEqual(pending.missing.signatures, [first.publicKey]);
 
       const signed = pending.sign(first).commit();
       assert.equal(signed.kind, "reply");
-      assert.equal(signed.sender, alice.identifier);
+      assert.equal(signed.sender, alice.id);
       assert.equal(signed.route, "/end/role/add");
-      assert.deepEqual(signed.data, { cid: alice.identifier });
+      assert.deepEqual(signed.data, { cid: alice.id });
       assert.deepEqual(signed.timestamp, timestamp);
     });
 
     test("should be signed by a non-transferable identifier", () => {
       const me = createWitness();
-      const pending = me.reply({ route: "/loc/scheme", data: { eid: me.identifier }, timestamp });
+      const pending = me.reply({ route: "/loc/scheme", data: { eid: me.id }, timestamp });
 
-      assert.deepEqual(pending.missing.signatures, [me.identifier]);
+      assert.deepEqual(pending.missing.signatures, [me.id]);
 
       const signed = pending.sign(witness).commit();
       assert.deepEqual(signed.message.nonTransferableSignatures, [witness.sign(pending.raw)]);
@@ -177,6 +177,6 @@ describe(basename(import.meta.url), () => {
     const copy = propose(inception).commit();
     const message = alice.exchange({ route: "/r", timestamp }).sign(first).message;
 
-    assert.equal(copy.exchange({ route: "/r", timestamp }).merge(message).commit().sender, alice.identifier);
+    assert.equal(copy.exchange({ route: "/r", timestamp }).merge(message).commit().sender, alice.id);
   });
 });

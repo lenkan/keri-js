@@ -75,10 +75,10 @@ export function createRouter(witness: Witness, options: RouterOptions = {}): (re
     const url = new URL(request.url);
     const aid = url.pathname.split("/")[2];
 
-    if (aid === undefined || aid === witness.identifier) {
+    if (aid === undefined || aid === witness.id) {
       const own = await witness.events();
       log.debug("GET /oobi: serving self", { count: own.length });
-      return withSubject(createResponse(own), witness.identifier);
+      return withSubject(createResponse(own), witness.id);
     }
 
     const events = await Array.fromAsync(witness.getKeyEvents(aid));

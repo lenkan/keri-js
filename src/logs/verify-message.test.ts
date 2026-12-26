@@ -4,18 +4,18 @@ import { describe, test } from "node:test";
 import { signRaw } from "../../test_utils/signing.ts";
 import { encode, encodeEvent, exchangeMessage, parse, type RoutedMessage } from "../events/main.ts";
 import { generateKeyPair } from "../keys/main.ts";
-import { createReceipt, incept, type KeyEventLog, verifyMessage } from "./main.ts";
+import { createReceipt, type Identifier, incept, verifyMessage } from "./main.ts";
 
 const [first, second, third] = [generateKeyPair(), generateKeyPair(), generateKeyPair()];
 const witness = generateKeyPair({ nonTransferable: true });
 
-function createLog(version: 1 | 2 = 1): KeyEventLog {
+function createLog(version: 1 | 2 = 1): Identifier {
   return incept({ version, keys: [first.publicKey], next: [second.publicKeyDigest] })
     .sign(first)
     .commit();
 }
 
-function createOther(): KeyEventLog {
+function createOther(): Identifier {
   return incept({ keys: [third.publicKey], next: [second.publicKeyDigest] })
     .sign(third)
     .commit();
@@ -30,13 +30,13 @@ async function read(stream: Uint8Array): Promise<RoutedMessage> {
 describe(basename(import.meta.url), () => {
   test("should verify a reply that has been written and read", async () => {
     const alice = createLog();
-    const pending = alice.reply({ route: "/end/role/add", data: { cid: alice.identifier } });
+    const pending = alice.reply({ route: "/end/role/add", data: { cid: alice.id } });
     const signed = pending.sign(first).commit();
 
     const verified = verifyMessage(await read(encode(signed.messages)), alice);
 
     assert.equal(verified.said, signed.said);
-    assert.equal(verified.sender, alice.identifier);
+    assert.equal(verified.sender, alice.id);
   });
 
   test("should verify a query in version 2", async () => {
@@ -103,9 +103,9 @@ describe(basename(import.meta.url), () => {
     assert.equal(verified.current, false);
     assert.deepEqual(verified.establishment, {
       kind: "event",
-      identifier: alice.identifier,
+      id: alice.id,
       sequence: 0,
-      digest: alice.identifier,
+      digest: alice.id,
     });
   });
 
@@ -120,7 +120,7 @@ describe(basename(import.meta.url), () => {
     const alice = createLog();
     const signed = alice.exchange({ route: "/ipex/grant", data: {} }).sign(first).commit();
     const [endorsement] = signed.message.endorsements;
-    const elsewhere = { ...endorsement, establishment: { sequence: 1, digest: alice.identifier } };
+    const elsewhere = { ...endorsement, establishment: { sequence: 1, digest: alice.id } };
 
     assert.throws(
       () => verifyMessage({ ...signed.message, endorsements: [elsewhere] }, alice),
@@ -164,7 +164,7 @@ describe(basename(import.meta.url), () => {
     const alice = createLog();
     const { body } = alice.exchange({ route: "/fwd", embeds: { evt: alice.messages[0] } }).message;
     assert.ok("e" in body);
-    const wrong = encodeEvent({ ...body, d: "", e: { ...body.e, d: alice.identifier } });
+    const wrong = encodeEvent({ ...body, d: "", e: { ...body.e, d: alice.id } });
 
     assert.throws(
       () => verifyMessage(exchangeMessage(wrong, { evt: alice.messages[0] }), alice),
@@ -177,7 +177,7 @@ describe(basename(import.meta.url), () => {
     const unsigned = incept({ keys: [first.publicKey], next: [second.publicKeyDigest] });
     const signed = alice.reply({ route: "/end/role/add", data: {} }).sign(first).commit();
 
-    assert.equal(unsigned.identifier, alice.identifier);
+    assert.equal(unsigned.id, alice.id);
     assert.throws(() => verifyMessage(signed.message, unsigned), /not signed/);
   });
 
@@ -192,6 +192,6 @@ describe(basename(import.meta.url), () => {
     const signed = alice.reply({ route: "/end/role/add", data: {} }).sign(first).commit();
 
     assert.equal(unwitnessed.complete, false);
-    assert.equal(verifyMessage(signed.message, unwitnessed).sender, alice.identifier);
+    assert.equal(verifyMessage(signed.message, unwitnessed).sender, alice.id);
   });
 });

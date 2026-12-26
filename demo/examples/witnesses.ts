@@ -16,10 +16,7 @@ const witnesses = urls.map((url) => {
 
 const receiptor = createReceiptor({
   witnesses: Object.fromEntries(
-    witnesses.map(({ identifier }, index) => [
-      identifier,
-      urls[index],
-    ]),
+    witnesses.map(({ id }, index) => [id, urls[index]]),
   ),
   fetch: async (request) => {
     const { origin } = new URL(request.url);
@@ -35,7 +32,7 @@ const key1 = generateKeyPair();
 let event = incept({
   keys: [key0.publicKey],
   next: [key1.publicKeyDigest],
-  witnesses: witnesses.map(({ identifier }) => identifier),
+  witnesses: witnesses.map(({ id }) => id),
   witnessThreshold: 2,
 }).sign(key0);
 
@@ -48,7 +45,7 @@ console.log("Receipts:", receipts.length);
 console.log("Failures:", failures.length);
 
 if (event.complete) {
-  console.log("Committed:", event.commit().identifier);
+  console.log("Committed:", event.commit().id);
 } else {
   console.log("Pending, no receipt from:", event.missing.receipts);
 }

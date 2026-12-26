@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
-import { generateKeyPair, incept, type KeyEventLog, verify } from "keri";
+import { generateKeyPair, type Identifier, incept, verify } from "keri";
 import { createReceiptor, createRequest, MemoryStore, type Receiptor, readMailbox, Witness } from "keri/witness";
 
 const urls = ["https://wan.example.com", "https://wil.example.com", "https://wes.example.com"];
@@ -18,12 +18,12 @@ async function fetch(request: Request): Promise<Response> {
 }
 
 function identifiers(): string[] {
-  return Array.from(witnesses.values(), (witness) => witness.identifier);
+  return Array.from(witnesses.values(), (witness) => witness.id);
 }
 
-async function resolve(oobi: string): Promise<KeyEventLog | undefined> {
+async function resolve(oobi: string): Promise<Identifier | undefined> {
   const response = await fetch(new Request(oobi));
-  const { logs } = await verify([response.body ?? ""]);
+  const { identifiers: logs } = await verify([response.body ?? ""]);
   return logs.get(response.headers.get("Keri-Aid") ?? "");
 }
 
@@ -37,7 +37,7 @@ describe("keri/witness", () => {
     );
     receiptor = createReceiptor({
       fetch,
-      witnesses: Object.fromEntries(Array.from(witnesses, ([url, { identifier }]) => [identifier, url])),
+      witnesses: Object.fromEntries(Array.from(witnesses, ([url, { id }]) => [id, url])),
     });
   });
 
@@ -57,7 +57,7 @@ describe("keri/witness", () => {
     const log = event.commit();
 
     assert.deepEqual(failures, []);
-    const found = await resolve(`${urls[2]}/oobi/${log.identifier}`);
+    const found = await resolve(`${urls[2]}/oobi/${log.id}`);
     assert.deepEqual(found?.state, log.state);
     assert.equal(found?.events[0].receipts.length, 3);
   });
@@ -87,7 +87,7 @@ describe("keri/witness", () => {
     const log = rotation.commit();
 
     assert.deepEqual(failures, [{ witness: wan, reason: "Fetch failed" }]);
-    assert.deepEqual((await resolve(`${urls[2]}/oobi/${log.identifier}`))?.state, log.state);
+    assert.deepEqual((await resolve(`${urls[2]}/oobi/${log.id}`))?.state, log.state);
   });
 
   test("a message waits in the mailbox of its recipient", async () => {
@@ -103,13 +103,13 @@ describe("keri/witness", () => {
       .sign(key)
       .commit();
     const hello = sender
-      .exchange({ route: "/hello", recipient: holder.identifier, data: { text: "Hello" } })
+      .exchange({ route: "/hello", recipient: holder.id, data: { text: "Hello" } })
       .sign(key)
       .commit();
     const forward = sender
       .exchange({
         route: "/fwd",
-        query: { pre: holder.identifier, topic: "credential" },
+        query: { pre: holder.id, topic: "credential" },
         embeds: { evt: hello.message },
       })
       .sign(key)
@@ -117,7 +117,7 @@ describe("keri/witness", () => {
     await fetch(createRequest(urls[0], forward.message));
 
     const query = holder
-      .query({ route: "mbx", query: { src: wan, i: holder.identifier, topics: { "/credential": 0 } } })
+      .query({ route: "mbx", query: { src: wan, i: holder.id, topics: { "/credential": 0 } } })
       .sign(key)
       .commit();
     const response = await fetch(createRequest(urls[0], query.message));

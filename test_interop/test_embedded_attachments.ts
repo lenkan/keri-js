@@ -83,7 +83,7 @@ async function exchangeWithEmbed(signatures: number): Promise<Uint8Array> {
   const body = encodeEvent({ ...bodies().exn, d: "", e: { evt: JSON.parse(decodeUtf8(embedded.raw)) } });
   const exchange = {
     ...(await readOne(body)),
-    endorsements: [{ identifier: AID, establishment: { sequence: 0, digest: SAID }, signatures: [indexedSig(0)] }],
+    endorsements: [{ id: AID, establishment: { sequence: 0, digest: SAID }, signatures: [indexedSig(0)] }],
     nonTransferableSignatures: [],
     embeds: { evt: embedded },
   } as KeriMessage;

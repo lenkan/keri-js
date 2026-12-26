@@ -44,7 +44,7 @@ describe(basename(import.meta.url), () => {
 
   describe("continuation", () => {
     test("should throw on an event of another identifier", () => {
-      const { body } = createInteraction({ ...incepted(), identifier: third.publicKeyDigest }, []);
+      const { body } = createInteraction({ ...incepted(), id: third.publicKeyDigest }, []);
 
       assert.throws(() => applyEvent(body, incepted()), /Event belongs to/);
     });

@@ -9,9 +9,9 @@ import {
   createReceipt,
   ed25519Signer,
   encodeAttachments,
+  type Identifier,
   incept,
   type KeriMessage,
-  type KeyEventLog,
   type KeyEventMessage,
   type KeyState,
   type PendingEvent,
@@ -173,14 +173,14 @@ function seal(anchor: Record<string, unknown>): Seal {
   if (typeof i !== "string" || typeof s !== "string" || typeof d !== "string" || Object.keys(rest).length > 0) {
     return { kind: "unknown", data: anchor };
   }
-  return { kind: "event", identifier: i, sequence: Number.parseInt(s, 16), digest: d };
+  return { kind: "event", id: i, sequence: Number.parseInt(s, 16), digest: d };
 }
 
 /** What the API makes on purpose not to: KERIpy's own message continues the log, and is not compared. */
 class Unwritable extends Error {}
 
 /** The event, made with the API, before it is signed */
-function build(entry: Case, current: KeyEventLog | null): PendingEvent {
+function build(entry: Case, current: Identifier | null): PendingEvent {
   const sad = entry.sad as unknown as Establishment & { i: string; a?: Record<string, unknown>[] };
   const version = entry.raw.startsWith('{"v":"KERI10') ? 1 : 2;
 
@@ -230,7 +230,7 @@ function build(entry: Case, current: KeyEventLog | null): PendingEvent {
 /** `vn`, `f` and `et` have no keri-js counterpart; `ee.br`/`ee.ba` are folded into `witnesses`. */
 function expectedState(state: KeyStateRecord, version: 1 | 2): KeyState {
   return {
-    identifier: state.i,
+    id: state.i,
     version,
     sequence: Number.parseInt(state.s, 16),
     digest: state.d,
@@ -267,7 +267,7 @@ function rebuild(log: Log): Rebuilt[] {
   const available = new Map([...log.controllers, ...log.backers].map((key) => [key.public, signerFor(key)]));
 
   const results: Rebuilt[] = [];
-  const logs = new Map<string, KeyEventLog>();
+  const logs = new Map<string, Identifier>();
   const blocked = new Map<string, string>();
   const built = new Map<string, PendingEvent>();
 
@@ -425,7 +425,7 @@ describe(path.parse(import.meta.url).base, () => {
 
             assert.deepStrictEqual(result.problems, []);
             const version = log.version.endsWith("2.0") ? 2 : 1;
-            assert.deepStrictEqual(result.logs.get(log.state.i)?.state, expectedState(log.state, version));
+            assert.deepStrictEqual(result.identifiers.get(log.state.i)?.state, expectedState(log.state, version));
           });
         });
       }

@@ -104,8 +104,8 @@ test("collects receipts from KERIpy witnesses, also from one that a rotation add
   for (const { url } of [wan, wil, wes]) {
     const found = await eventually(
       async () => {
-        const response = await fetch(`${url}/oobi/${log.identifier}`);
-        return (await verify([response.body ?? ""])).logs.get(log.identifier);
+        const response = await fetch(`${url}/oobi/${log.id}`);
+        return (await verify([response.body ?? ""])).identifiers.get(log.id);
       },
       (value) => value?.events.at(-1)?.receipts.length === 3,
     );
@@ -126,19 +126,19 @@ test("reads a mailbox of a KERIpy witness", async () => {
   const log = add(inception, await receiptor.collect(inception)).commit();
 
   const hello = log
-    .exchange({ route: "/challenge/response", recipient: log.identifier, data: { words: ["hello"] } })
+    .exchange({ route: "/challenge/response", recipient: log.id, data: { words: ["hello"] } })
     .sign(key)
     .commit();
   const forward = log
     .exchange({
       route: "/fwd",
-      query: { pre: log.identifier, topic: "challenge" },
+      query: { pre: log.id, topic: "challenge" },
       embeds: { evt: hello.message },
     })
     .sign(key)
     .commit();
   const query = log
-    .query({ route: "mbx", query: { i: log.identifier, src: wan.aid, topics: { "/challenge": 0 } } })
+    .query({ route: "mbx", query: { i: log.id, src: wan.aid, topics: { "/challenge": 0 } } })
     .sign(key)
     .commit();
   await fetch(createRequest(wan.url, forward.message));

@@ -6,8 +6,8 @@ import {
   digest,
   encode,
   generateKeyPair,
+  type Identifier,
   incept,
-  type KeyEventLog,
   type KeyEventMessage,
   type KeyPair,
   type PendingEvent,
@@ -38,12 +38,12 @@ describe("programs", () => {
       const rotation = alice.rotate({ keys: [second.publicKey], next: [third.publicKeyDigest] });
       alice = rotation.sign(second).commit();
 
-      const { logs } = await verify([encode([alice])]);
-      const loaded = logs.get(alice.identifier);
+      const { identifiers: logs } = await verify([encode([alice])]);
+      const loaded = logs.get(alice.id);
       assert.ok(loaded);
       assert.deepEqual(loaded.state, alice.state);
       assert.deepEqual(alice.state, {
-        identifier: rotation.identifier,
+        id: rotation.id,
         version: 1,
         sequence: 2,
         digest: rotation.seal.digest,
@@ -72,8 +72,8 @@ describe("programs", () => {
         .sign(second)
         .commit();
 
-      const { logs } = await verify([encode([alice])]);
-      const loaded = logs.get(alice.identifier);
+      const { identifiers: logs } = await verify([encode([alice])]);
+      const loaded = logs.get(alice.id);
       assert.ok(loaded);
       assert.deepEqual(loaded.state, alice.state);
       assert.equal(alice.state.version, 2);
@@ -112,7 +112,7 @@ describe("programs", () => {
         .sign(second);
 
       const { pending } = await verify([encode([rotation])]);
-      const loaded = pending.get(rotation.identifier);
+      const loaded = pending.get(rotation.id);
       assert.ok(loaded);
       assert.deepEqual(loaded.missing.receipts, [w2.publicKey, w3.publicKey, w4.publicKey]);
 
@@ -151,7 +151,7 @@ describe("programs", () => {
         .sign(second);
 
       const { pending } = await verify([encode([rotation])]);
-      const loaded = pending.get(rotation.identifier);
+      const loaded = pending.get(rotation.id);
       assert.ok(loaded);
       alice = loaded
         .receipt(createReceipt(loaded, w2))
@@ -168,14 +168,14 @@ describe("programs", () => {
     const nexts = [generateKeyPair(), generateKeyPair(), generateKeyPair()];
 
     /** The server, with its key in a KMS that gives plain bytes */
-    async function approve(proposal: Uint8Array, log: KeyEventLog | null): Promise<Uint8Array> {
+    async function approve(proposal: Uint8Array, log: Identifier | null): Promise<Uint8Array> {
       const [message] = await keyEvents(proposal);
       const pending = propose(message, log);
       const signature = ed25519.sign(pending.raw, server.privateKey);
       return encode([pending.sign({ publicKey: server.publicKey, signature }).message]);
     }
 
-    async function sign(key: KeyPair, proposal: Uint8Array, log: KeyEventLog | null): Promise<Uint8Array> {
+    async function sign(key: KeyPair, proposal: Uint8Array, log: Identifier | null): Promise<Uint8Array> {
       const [message] = await keyEvents(proposal);
       return encode([propose(message, log).sign(key).message]);
     }
@@ -233,7 +233,7 @@ describe("programs", () => {
   describe("a delegated identifier", () => {
     const companyKeys = [generateKeyPair(), generateKeyPair()];
 
-    function createCompany(version: 1 | 2): KeyEventLog {
+    function createCompany(version: 1 | 2): Identifier {
       const [key, next] = companyKeys;
       return incept({ version, keys: [key.publicKey], next: [next.publicKeyDigest] })
         .sign(key)
@@ -241,7 +241,7 @@ describe("programs", () => {
     }
 
     /** The company anchors the event, and gives its log back */
-    function approve(company: KeyEventLog, event: PendingEvent): KeyEventLog {
+    function approve(company: Identifier, event: PendingEvent): Identifier {
       return company.interact([event.seal]).sign(companyKeys[0]).commit();
     }
 
@@ -252,21 +252,21 @@ describe("programs", () => {
       const inception = incept({
         keys: [first.publicKey],
         next: [second.publicKeyDigest],
-        delegator: company.identifier,
+        delegator: company.id,
       }).sign(first);
-      assert.equal(inception.missing.anchor, company.identifier);
+      assert.equal(inception.missing.anchor, company.id);
 
       company = approve(company, inception);
       let team = inception.anchor(company).commit();
 
       const rotation = team.rotate({ keys: [second.publicKey], next: [third.publicKeyDigest] }).sign(second);
-      assert.equal(rotation.missing.anchor, company.identifier);
+      assert.equal(rotation.missing.anchor, company.id);
 
       company = approve(company, rotation);
       team = rotation.anchor(company).commit();
 
       assert.equal(team.delegator, company);
-      assert.equal(team.state.delegator, company.identifier);
+      assert.equal(team.state.delegator, company.id);
       assert.deepEqual(
         team.messages.map((message) => message.sourceSeals),
         [[{ sequence: 1, digest: company.messages[1].body.d }], [{ sequence: 2, digest: company.messages[2].body.d }]],
@@ -281,7 +281,7 @@ describe("programs", () => {
         version: 2,
         keys: [first.publicKey],
         next: [second.publicKeyDigest],
-        delegator: company.identifier,
+        delegator: company.id,
       }).sign(first);
 
       company = approve(company, inception);
@@ -292,8 +292,8 @@ describe("programs", () => {
       company = approve(company, rotation);
       team = rotation.anchor(company).commit();
 
-      const { logs } = await verify([encode([company, team])]);
-      assert.deepEqual(logs.get(team.identifier)?.state, team.state);
+      const { identifiers: logs } = await verify([encode([company, team])]);
+      assert.deepEqual(logs.get(team.id)?.state, team.state);
       assert.equal(team.state.version, 2);
     });
   });

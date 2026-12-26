@@ -49,7 +49,7 @@ export interface RotateArgs {
 
 /** What an event needs of the key state it follows */
 export interface Prior {
-  identifier: string;
+  id: string;
   version: 1 | 2;
   sequence: number;
   digest: string;
@@ -88,10 +88,10 @@ export function attachSourceSeal(
   message: KeyEventMessage | RegistryMessage | CredentialMessage,
   source: KeyEventMessage | RegistryMessage,
 ): KeyEventMessage | RegistryMessage | CredentialMessage {
-  const { i: identifier, s, d: digest } = signedBody(source);
+  const { i: id, s, d: digest } = signedBody(source);
   const sequence = Number.parseInt(s, 16);
   // KERIpy ignores a seal on a credential that does not name the log it points to.
-  const seal = message.kind === "credential" ? { identifier, sequence, digest } : { sequence, digest };
+  const seal = message.kind === "credential" ? { id, sequence, digest } : { sequence, digest };
   return { ...message, sourceSeals: [...message.sourceSeals, seal] };
 }
 
@@ -131,7 +131,7 @@ export function createInception(args: InceptArgs): KeyEventMessage<InceptEventBo
 }
 
 function continuationFields(prior: Prior) {
-  return { i: prior.identifier, s: (prior.sequence + 1).toString(16), p: prior.digest };
+  return { i: prior.id, s: (prior.sequence + 1).toString(16), p: prior.digest };
 }
 
 export function createInteraction(prior: Prior, anchors: readonly Seal[]): KeyEventMessage<InteractEventBody> {

@@ -2,9 +2,9 @@ import {
   createReceipt,
   type ExchangeMessage,
   ed25519Signer,
+  type Identifier,
   incept,
   type KeriMessage,
-  type KeyEventLog,
   type KeyEventMessage,
   type PendingEvent,
   propose,
@@ -92,17 +92,17 @@ export class Witness {
   readonly #logs = new Map<string, Promise<PendingEvent | null>>();
   readonly #signer: Signer;
   readonly #url: string | null;
-  readonly #kel: KeyEventLog;
+  readonly #kel: Identifier;
   readonly #log: Logger;
   #events: Promise<readonly KeriMessage[]> | null = null;
 
-  get identifier(): string {
-    return this.#kel.identifier;
+  get id(): string {
+    return this.#kel.id;
   }
 
   /** Where a controller learns about this witness. Null without a `url`. */
   get oobi(): string | null {
-    return this.#url && `${this.#url}/oobi/${this.identifier}`;
+    return this.#url && `${this.#url}/oobi/${this.id}`;
   }
 
   constructor(options: WitnessOptions) {
@@ -140,7 +140,7 @@ export class Witness {
   }
 
   async #createEvents(): Promise<readonly KeriMessage[]> {
-    const aid = this.identifier;
+    const aid = this.id;
     const url = this.#url;
     const timestamp = await this.#storage.announce(aid, url);
     const inception = { ...this.#kel.messages[0], firstSeen: { ordinal: 0, timestamp: keriTimestamp(timestamp) } };
@@ -184,7 +184,7 @@ export class Witness {
       throw new WitnessError("Failed to append message to KEL: Threshold not met");
     }
 
-    if (!event.state.witnesses.includes(this.identifier)) {
+    if (!event.state.witnesses.includes(this.id)) {
       this.#log.warn("rejecting receipt: not a backer for this AID", { aid: body.i, s: body.s, d: body.d });
       throw new WitnessError("Witness is not a backer for this AID");
     }
@@ -294,7 +294,7 @@ export class Witness {
 
     // Up to the receipted event, since a later rotation can change the witnesses.
     const event = propose(stored, log);
-    if (!event.state.witnesses.includes(this.identifier)) {
+    if (!event.state.witnesses.includes(this.id)) {
       this.#log.debug("ignoring receipt: not a backer", { aid: body.i, d: body.d });
       return;
     }
@@ -352,7 +352,7 @@ export class Witness {
     }
 
     const log = await this.#authority(cid);
-    if (!log?.state.witnesses.includes(this.identifier)) {
+    if (!log?.state.witnesses.includes(this.id)) {
       this.#log.warn("ignoring end role: not a backer for the controller", { cid });
       return;
     }
@@ -364,12 +364,12 @@ export class Witness {
     }
 
     const { eid, role } = signed.data;
-    if (eid !== this.identifier || role !== "mailbox") {
+    if (eid !== this.id || role !== "mailbox") {
       this.#log.debug("ignoring end role: not a mailbox role for this witness", { role, eid });
       return;
     }
 
-    const existing = await this.#storage.getRole(cid, "mailbox", this.identifier);
+    const existing = await this.#storage.getRole(cid, "mailbox", this.id);
     if (existing !== null && existing.body.dt >= message.body.dt) {
       this.#log.debug("ignoring end role: not newer than the stored one", { cid });
       return;
@@ -393,7 +393,7 @@ export class Witness {
     // Open to the controllers this witness already witnesses and to nobody else:
     // otherwise `POST /` is an unauthenticated write into shared storage, which
     // is a spam relay and a storage DoS.
-    if (!(await this.#authority(pre))?.state.witnesses.includes(this.identifier)) {
+    if (!(await this.#authority(pre))?.state.witnesses.includes(this.id)) {
       this.#log.warn("ignoring forward: not a backer for the recipient", { pre, topic });
       return;
     }
@@ -429,7 +429,7 @@ export class Witness {
     }
 
     const log = await this.#authority(i);
-    if (!log?.state.witnesses.includes(this.identifier)) {
+    if (!log?.state.witnesses.includes(this.id)) {
       this.#log.warn("ignoring query: not a backer for the mailbox owner", { aid: i });
       return [];
     }
@@ -523,7 +523,7 @@ export class Witness {
    * trying to reach the controller directly.
    */
   mailboxRole(cid: string): Promise<ReplyMessage | null> {
-    return this.#storage.getRole(cid, "mailbox", this.identifier);
+    return this.#storage.getRole(cid, "mailbox", this.id);
   }
 
   /** This witness's own `/loc/scheme`, which a peer needs to dial the mailbox it just learned about. */

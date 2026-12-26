@@ -92,7 +92,7 @@ function readAttachments(content: readonly Content[]): Attachments {
       case "SealSourceTriples":
         result.sourceSeals.push(
           ...group.items.map((item) => ({
-            identifier: encodePrimitive(prefixes, item.prefix),
+            id: encodePrimitive(prefixes, item.prefix),
             sequence: readNumber(item.snu),
             digest: encodePrimitive(digests, item.digest),
           })),
@@ -101,7 +101,7 @@ function readAttachments(content: readonly Content[]): Attachments {
       case "TransIdxSigGroups":
         result.endorsements.push(
           ...group.items.map((item) => ({
-            identifier: encodePrimitive(prefixes, item.prefix),
+            id: encodePrimitive(prefixes, item.prefix),
             establishment: { sequence: readNumber(item.snu), digest: encodePrimitive(digests, item.digest) },
             signatures: item.sigs.items.map((sig) => encodePrimitive(indexedSignatures, sig.sig)),
           })),
@@ -110,7 +110,7 @@ function readAttachments(content: readonly Content[]): Attachments {
       case "TransLastIdxSigGroups":
         result.endorsements.push(
           ...group.items.map((item) => ({
-            identifier: encodePrimitive(prefixes, item.prefix),
+            id: encodePrimitive(prefixes, item.prefix),
             signatures: item.sigs.items.map((sig) => encodePrimitive(indexedSignatures, sig.sig)),
           })),
         );

@@ -6,7 +6,7 @@ import { decodePrimitive, encodePrimitive, indexedSignatures, signatures } from 
 import { type KeyEventMessage, keyEventMessage, type ReceiptMessage } from "../events/main.ts";
 import { createInteraction, createRotation, type Seal } from "../key-events/main.ts";
 import { generateKeyPair, indexSignature, type Signer } from "../keys/main.ts";
-import { createReceipt, incept, type KeyEventLog, type PendingEvent, propose } from "./main.ts";
+import { createReceipt, type Identifier, incept, type PendingEvent, propose } from "./main.ts";
 
 const [first, second, third] = [generateKeyPair(), generateKeyPair(), generateKeyPair()];
 const [w1, w2] = [generateKeyPair({ nonTransferable: true }), generateKeyPair({ nonTransferable: true })];
@@ -25,7 +25,7 @@ function witnessedInception(): PendingEvent {
   return inception.sign(first);
 }
 
-function establishmentOnly(): KeyEventLog {
+function establishmentOnly(): Identifier {
   const inception = incept({ keys: [first.publicKey], next: [second.publicKeyDigest], establishmentOnly: true });
   return inception.sign(first).commit();
 }
@@ -91,7 +91,7 @@ describe(basename(import.meta.url), () => {
 
       const inception = incept({ keys: [key.publicKey], next: [] });
 
-      assert.equal(inception.identifier, key.publicKey);
+      assert.equal(inception.id, key.publicKey);
     });
 
     test("should write the traits", () => {
@@ -525,7 +525,7 @@ describe(basename(import.meta.url), () => {
     test("should throw on an inception that claims the identifier of someone else", () => {
       const alice = signedInception().commit();
       const bob = incept({ keys: [second.publicKey], next: [third.publicKeyDigest] });
-      const claimed = keyEventMessage({ ...bob.message.body, i: alice.identifier });
+      const claimed = keyEventMessage({ ...bob.message.body, i: alice.id });
 
       assert.throws(() => propose(claimed));
     });
@@ -533,7 +533,7 @@ describe(basename(import.meta.url), () => {
     test("should throw on a log that keri did not make", () => {
       const alice = signedInception().commit();
       const interaction = alice.interact([]);
-      const fake = { ...alice, state: alice.state } as KeyEventLog;
+      const fake = { ...alice, state: alice.state } as Identifier;
 
       assert.throws(() => propose(interaction.message, fake), /Not a log or pending event made by keri/);
     });
@@ -634,9 +634,9 @@ describe(basename(import.meta.url), () => {
       const alice = signedInception().commit();
       const anchors: Seal[] = [
         alice.interact([]).seal,
-        { kind: "digest", digest: alice.identifier },
-        { kind: "unknown", data: { rd: alice.identifier } },
-        { kind: "unknown", data: { d: alice.identifier, msg: "hello" } },
+        { kind: "digest", digest: alice.id },
+        { kind: "unknown", data: { rd: alice.id } },
+        { kind: "unknown", data: { d: alice.id, msg: "hello" } },
       ];
 
       assert.deepEqual(alice.interact(anchors).anchors, anchors);
@@ -672,7 +672,7 @@ describe(basename(import.meta.url), () => {
       const inception = incept({
         keys: [second.publicKey],
         next: [third.publicKeyDigest],
-        delegator: company.identifier,
+        delegator: company.id,
       });
       const anchoring = company.interact([inception.seal]);
       const anchored = anchoring.sign(first).commit();
@@ -685,7 +685,7 @@ describe(basename(import.meta.url), () => {
       const inception = incept({
         keys: [second.publicKey],
         next: [third.publicKeyDigest],
-        delegator: company.identifier,
+        delegator: company.id,
       });
 
       assert.throws(() => inception.anchor(company), /has not anchored/);
@@ -696,7 +696,7 @@ describe(basename(import.meta.url), () => {
       const inception = incept({
         keys: [second.publicKey],
         next: [third.publicKeyDigest],
-        delegator: company.identifier,
+        delegator: company.id,
       });
       const other = incept({ keys: [third.publicKey], next: [first.publicKeyDigest] });
       const anchoring = other.sign(third).commit().interact([inception.seal]);
@@ -716,10 +716,10 @@ describe(basename(import.meta.url), () => {
       const inception = incept({
         keys: [second.publicKey],
         next: [third.publicKeyDigest],
-        delegator: company.identifier,
+        delegator: company.id,
       });
 
-      assert.throws(() => inception.anchor(company as unknown as KeyEventLog), /Not a committed log/);
+      assert.throws(() => inception.anchor(company as unknown as Identifier), /Not a committed log/);
     });
   });
 });

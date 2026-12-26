@@ -11,7 +11,7 @@ let alice = incept({
   .sign(key0)
   .commit();
 
-console.log("Identifier:", alice.identifier);
+console.log("Identifier:", alice.id);
 console.log("Key:", alice.state.keys[0]);
 
 // Rotate to the next key
@@ -27,8 +27,8 @@ alice = alice
 console.log("New key:", alice.state.keys[0]);
 
 // Encode the log, and verify it as someone else would
-const { logs } = await verify([encode([alice])]);
-const verified = logs.get(alice.identifier);
+const { identifiers } = await verify([encode([alice])]);
+const verified = identifiers.get(alice.id);
 
-console.log("Verified:", verified?.identifier);
+console.log("Verified:", verified?.id);
 console.log("Events:", verified?.events.length);

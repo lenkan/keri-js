@@ -19,7 +19,7 @@ let acme = incept({ keys: [key0.publicKey], next })
 const alice = incept({
   keys: [generateKeyPair().publicKey],
   next,
-}).identifier;
+}).id;
 
 // Create a registry, which records what is issued and revoked
 const creating = createRegistry(acme);

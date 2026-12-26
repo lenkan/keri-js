@@ -1,12 +1,12 @@
 import { verify } from "keri";
 import { stream } from "./stream.ts";
 
-const { logs, issuances, messages, problems } = await verify([
+const { identifiers, issuances, messages, problems } = await verify([
   stream,
 ]);
 
-for (const { identifier, events } of logs.values()) {
-  console.log("Identifier:", identifier);
+for (const { id, events } of identifiers.values()) {
+  console.log("Identifier:", id);
   console.log("Events:", events.length);
 }
 

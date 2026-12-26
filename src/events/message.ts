@@ -21,7 +21,7 @@ export interface Message<B = Record<string, unknown>> {
 /** Points at the event that proves a message */
 export interface SourceSeal {
   /** Left out when the event is in the log of the identifier that is implied */
-  readonly identifier?: string;
+  readonly id?: string;
   readonly sequence: number;
   readonly digest: string;
 }
@@ -34,7 +34,7 @@ export interface NonTransferableSignature {
 
 /** Signatures by an identifier that has a log */
 export interface Endorsement {
-  readonly identifier: string;
+  readonly id: string;
   /** Left out when the signatures are of the latest establishment event */
   readonly establishment?: { readonly sequence: number; readonly digest: string };
   readonly signatures: readonly string[];
