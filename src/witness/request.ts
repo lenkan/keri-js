@@ -1,5 +1,5 @@
 import { decodeUtf8 } from "../cesr/main.ts";
-import { encodeAttachments, type KeriMessage } from "../main.ts";
+import { encodeAttachments, type KeriMessage } from "../core/main.ts";
 
 /** Posts one message, the way KERIpy and this witness take it: the attachments are in a header. */
 export function createRequest(url: string, message: KeriMessage): Request {

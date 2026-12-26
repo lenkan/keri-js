@@ -1,5 +1,5 @@
 import { decodeUtf8 } from "../cesr/main.ts";
-import { encode, type KeriMessage, parse } from "../main.ts";
+import { encode, type KeriMessage, parse } from "../core/main.ts";
 import { type Logger, logger } from "./logger.ts";
 import { createMailboxResponse, type MailboxReply } from "./sse.ts";
 import type { Witness } from "./witness.ts";

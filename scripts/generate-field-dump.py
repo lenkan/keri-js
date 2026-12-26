@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Dumps the message fields of the installed KERIpy, to compare src/events/versions with."""
+"""Dumps the message fields of the installed KERIpy, to compare src/core/messages/versions with."""
 
 import importlib.metadata
 import json

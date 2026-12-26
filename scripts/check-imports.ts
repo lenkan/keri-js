@@ -17,15 +17,29 @@ function locate(absFile: string): string | null {
   return path.startsWith("..") ? null : path;
 }
 
+// What each folder may import. Those in `src` are the entry points of the package, and those in `src/core` are
+// internal. Tests may import any of them.
+const USES: Record<string, readonly string[]> = {
+  cesr: [],
+  "core/keys": ["cesr"],
+  "core/messages": ["cesr", "core/keys"],
+  "core/identifiers": ["cesr", "core/keys", "core/messages"],
+  "core/credentials": ["cesr", "core/keys", "core/messages", "core/identifiers"],
+  core: ["cesr", "core/keys", "core/messages", "core/identifiers", "core/credentials"],
+  ipex: ["core"],
+  witness: ["cesr", "core"],
+};
+
 function submodule(path: string): string {
-  return path.split("/")[0];
+  const [first, second, ...rest] = path.split("/");
+  return first === "core" && rest.length > 0 ? `${first}/${second}` : first;
 }
 
 // `main.ts` is what a submodule shows consumers; `internal.ts` is what it shows its siblings. The
-// split keeps the four namespaces the size of their public list, and makes an import of the second
+// split keeps the published namespaces the size of their public list, and makes an import of the second
 // say at its own call site that it is reaching past that.
 function isEntryPoint(path: string): boolean {
-  return path === "main.ts" || path === `${submodule(path)}/main.ts` || path === `${submodule(path)}/internal.ts`;
+  return path === `${submodule(path)}/main.ts` || path === `${submodule(path)}/internal.ts`;
 }
 
 // `test_consumer` and `demo` must reach the library the way a dependent does, through the package
@@ -86,7 +100,7 @@ for await (const file of files) {
       if (PACKAGE_NAME_REQUIRED.some((directory) => file.startsWith(directory))) {
         violations.push(`${file}: imports "${spec}" — reach the library through "${NAME}"`);
       } else if (!isEntryPoint(to)) {
-        violations.push(`${file}: imports "${spec}" — must target src/main.ts or src/${submodule(to)}/main.ts`);
+        violations.push(`${file}: imports "${spec}" — must target src/${submodule(to)}/main.ts`);
       }
       continue;
     }
@@ -108,14 +122,19 @@ for await (const file of files) {
 
     if (!isEntryPoint(to)) {
       violations.push(
-        `${file}: imports "${spec}" — must target src/main.ts, ../${submodule(to)}/main.ts or ../${submodule(to)}/internal.ts`,
+        `${file}: imports "${spec}" — must target src/${submodule(to)}/main.ts or src/${submodule(to)}/internal.ts`,
       );
+      continue;
+    }
+
+    if (!file.endsWith(".test.ts") && !USES[submodule(from)]?.includes(submodule(to))) {
+      violations.push(`${file}: imports "${spec}" — src/${submodule(from)} may not use src/${submodule(to)}`);
       continue;
     }
 
     // The package surface is assembled from what each submodule publishes, never from what it
     // keeps for its siblings.
-    if (from === "main.ts" && to.endsWith("/internal.ts")) {
+    if (from === "core/main.ts" && to.endsWith("/internal.ts")) {
       violations.push(`${file}: imports "${spec}" — the public surface is built from main.ts only`);
     }
   }

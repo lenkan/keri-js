@@ -10,23 +10,23 @@ The public API makes, reads and verifies **KERI v1** and v2 messages with a JSON
 
 | Concern | File(s) |
 | --- | --- |
-| Event construction (`icp`/`rot`/`ixn`/`dip`/`drt`) | `src/key-events/key-event.ts` |
-| Receipts (`rct`) | `src/key-events/receipt-event.ts` |
-| Seals | `src/key-events/seal.ts` |
-| What may follow in a log, and the key state after it | `src/logs/key-state.ts` |
-| Logs, pending events, their evidence, delegator anchors | `src/logs/identifier.ts` |
-| Routed messages (`qry`/`rpy`/`exn`) | `src/routed-events/routed-event.ts` |
-| Registry events (`vcp`/`iss`/`rev`) | `src/registries/` |
-| Credentials (ACDC) | `src/credentials/credential.ts` |
-| Message types | `src/events/message.ts` |
-| Fields of each message: order, values, which are the SAID | `src/events/versions/` |
-| Body types, derived from those | `src/events/body.ts` |
-| Reading and writing messages with their attachments | `src/events/parse.ts`, `src/events/encode.ts` |
-| Version string, size and SAID | `src/events/encode-event.ts`, `src/events/said.ts` |
-| Signing routed messages, and verifying their sender | `src/logs/signed-message.ts`, `src/logs/verify-message.ts` |
-| Keys and signers | `src/keys/key-pair.ts`, `src/keys/signer.ts` |
-| Signatures and thresholds | `src/keys/verify-signature.ts`, `src/keys/threshold.ts` |
-| Cross-protocol verification | `src/logs/verify.ts` |
+| Event construction (`icp`/`rot`/`ixn`/`dip`/`drt`) | `src/core/identifiers/key-event.ts` |
+| Receipts (`rct`) | `src/core/identifiers/receipt-event.ts` |
+| Seals | `src/core/identifiers/seal.ts` |
+| What may follow in a log, and the key state after it | `src/core/identifiers/key-state.ts` |
+| Logs, pending events, their evidence, delegator anchors | `src/core/identifiers/identifier.ts` |
+| Routed messages (`qry`/`rpy`/`exn`) | `src/core/identifiers/routed-event.ts` |
+| Registry events (`vcp`/`iss`/`rev`) | `src/core/credentials/registry-event.ts`, `src/core/credentials/issuance-event.ts` |
+| Credentials (ACDC) | `src/core/credentials/credential-message.ts` |
+| Message types | `src/core/messages/message.ts` |
+| Fields of each message: order, values, which are the SAID | `src/core/messages/versions/` |
+| Body types, derived from those | `src/core/messages/body.ts` |
+| Reading and writing messages with their attachments | `src/core/messages/parse.ts`, `src/core/messages/encode.ts` |
+| Version string, size and SAID | `src/core/messages/encode-event.ts`, `src/core/messages/said.ts` |
+| Signing routed messages, and verifying their sender | `src/core/identifiers/signed-message.ts`, `src/core/identifiers/verify-message.ts` |
+| Keys and signers | `src/core/keys/key-pair.ts`, `src/core/keys/signer.ts` |
+| Signatures and thresholds | `src/core/keys/verify-signature.ts`, `src/core/keys/threshold.ts` |
+| Cross-protocol verification | `src/core/verify.ts` |
 
 **Not supported:**
 
@@ -187,7 +187,7 @@ They are in no log, so a signature has to say whose keys it is made with. That i
 | `PathedMaterialCouples` | `-L` | `-P` | the attachments of an embedded message, in `embeds` |
 | `AttachmentGroup` | `-V` | `-C` | holds the others |
 
-A source seal points at the event that proves the message: a couple on a delegated event or a registry event names the key event that anchors it, and a triple on a credential names its issuance. KERIpy ignores a couple on a credential. `attachSourceSeal` in `src/key-events/` writes the right one.
+A source seal points at the event that proves the message: a couple on a delegated event or a registry event names the key event that anchors it, and a triple on a credential names its issuance. KERIpy ignores a couple on a credential. `attachSourceSeal` in `src/core/identifiers/key-event.ts` writes the right one.
 
 ## 4. SAID
 
@@ -199,7 +199,7 @@ A SAID is a digest of the very block it lives in. Computation:
 4. CESR-encode the digest.
 5. Substitute back.
 
-The version string `v` carries the body length, so it must also be size-stable before hashing. `encodeEvent` in `src/events/encode-event.ts` handles this by sizing fields with `"#"` placeholders before calling `saidify`. Recomputing a SAID uses the version string of the body as it is, since it is part of what was hashed.
+The version string `v` carries the body length, so it must also be size-stable before hashing. `encodeEvent` in `src/core/messages/encode-event.ts` handles this by sizing fields with `"#"` placeholders before calling `saidify`. Recomputing a SAID uses the version string of the body as it is, since it is part of what was hashed.
 
 ## 5. Seals
 
@@ -217,7 +217,7 @@ Seals appear in the `a` field of events and bind external data into the KEL.
 
 ## 6. Per-event processing
 
-Replaying a KEL from `icp` forward yields deterministic state. Steps 1–4 and 7 are `applyEvent` in `src/logs/key-state.ts`, and the evidence of 5 and 6 is `src/logs/identifier.ts`:
+Replaying a KEL from `icp` forward yields deterministic state. Steps 1–4 and 7 are `applyEvent` in `src/core/identifiers/key-state.ts`, and the evidence of 5 and 6 is `src/core/identifiers/identifier.ts`:
 
 1. Validate structure and event type (`icp`/`ixn`/`rot`/`dip`/`drt`).
 2. Verify SAID — recompute and compare `d`. For an inception, `i` must be either that same SAID or the event's only signing key.

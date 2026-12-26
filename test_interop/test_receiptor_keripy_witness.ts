@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import test, { after } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { generateKeyPair, Identifier, incept, type PendingEvent, SignedMessage, verify } from "../src/main.ts";
+import { generateKeyPair, Identifier, incept, type PendingEvent, SignedMessage, verify } from "../src/core/main.ts";
 import {
   type CollectedReceipts,
   createReceiptor,

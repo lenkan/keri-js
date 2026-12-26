@@ -4,7 +4,7 @@ import { ReadableStream } from "node:stream/web";
 import { describe, test } from "node:test";
 import { chunk } from "../../test_utils/chunk.ts";
 import { decodeUtf8, encodeUtf8 } from "../cesr/main.ts";
-import { encode, generateKeyPair, incept, type KeriMessage } from "../main.ts";
+import { encode, generateKeyPair, incept, type KeriMessage } from "../core/main.ts";
 import { createMailboxResponse, readMailbox } from "./sse.ts";
 
 function message(): KeriMessage {

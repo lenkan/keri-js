@@ -1,5 +1,5 @@
 import { encodeBase64Int } from "../src/cesr/main.ts";
-import { type KeriMessage, type ParseInput, parse, serialize } from "../src/events/main.ts";
+import { type KeriMessage, type ParseInput, parse, serialize } from "../src/core/messages/main.ts";
 
 export const AID = `D${"B".repeat(43)}`;
 export const KEY = `B${"C".repeat(43)}`;

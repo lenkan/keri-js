@@ -12,7 +12,7 @@ import {
   type KeyEventMessage,
   type PendingEvent,
   parse,
-} from "../main.ts";
+} from "../core/main.ts";
 import { MemoryStore } from "./memory-store.ts";
 import { Witness } from "./witness.ts";
 

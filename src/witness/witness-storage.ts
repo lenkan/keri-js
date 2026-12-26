@@ -1,5 +1,5 @@
 import { decodePrimitive, decodeUtf8, indexedSignatures } from "../cesr/main.ts";
-import { encode, type KeriMessage, type KeyEventMessage, parse, type ReplyMessage } from "../main.ts";
+import { encode, type KeriMessage, type KeyEventMessage, parse, type ReplyMessage } from "../core/main.ts";
 import type { Store } from "./store.ts";
 import { keriTimestamp } from "./timestamp.ts";
 

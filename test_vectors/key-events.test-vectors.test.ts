@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test, { describe } from "node:test";
 import { decodePrimitive, decodeUtf8, indexedSignatures } from "../src/cesr/main.ts";
-import { digestCode } from "../src/keys/main.ts";
+import { digestCode } from "../src/core/keys/main.ts";
 import {
   createReceipt,
   ed25519Signer,
@@ -21,7 +21,7 @@ import {
   type Signer,
   type Threshold,
   verify,
-} from "../src/main.ts";
+} from "../src/core/main.ts";
 import { streamDifference } from "../test_utils/stream-difference.ts";
 
 /** A seed and the one of its two derivable public keys that this log uses. */

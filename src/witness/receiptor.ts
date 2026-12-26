@@ -1,4 +1,4 @@
-import { type KeyEventMessage, type PendingEvent, parse, type ReceiptMessage } from "../main.ts";
+import { type KeyEventMessage, type PendingEvent, parse, type ReceiptMessage } from "../core/main.ts";
 import { createRequest, readRejection } from "./request.ts";
 
 export interface ReceiptorOptions {

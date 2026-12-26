@@ -14,7 +14,7 @@ import {
   parse,
   SignedMessage,
   verify,
-} from "../src/main.ts";
+} from "../src/core/main.ts";
 
 interface Vector {
   // biome-ignore lint/suspicious/noExplicitAny: whatever KERIpy wrote

@@ -15,7 +15,7 @@ import {
   SignedMessage,
   type Signer,
   verifyMessage,
-} from "../main.ts";
+} from "../core/main.ts";
 import { type Logger, logger } from "./logger.ts";
 import type { MailboxReply } from "./sse.ts";
 import type { Store } from "./store.ts";

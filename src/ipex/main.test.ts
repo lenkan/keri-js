@@ -11,7 +11,7 @@ import {
   Registry,
   type Seal,
   SignedMessage,
-} from "../main.ts";
+} from "../core/main.ts";
 import { admit, grant, readAdmit, readGrant } from "./main.ts";
 
 const SCHEMA = "EBfdlu8R27Fbx-ehrqwImnK-8Cm79sqbAQ4MmvEAYqao";
