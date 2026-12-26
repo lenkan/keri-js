@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
-import { generateKeyPair, incept } from "../main.ts";
+import { generateKeyPair, incept } from "../core/main.ts";
 import { MemoryStore } from "./memory-store.ts";
 import { WitnessStorage } from "./witness-storage.ts";
 

@@ -1,5 +1,5 @@
 import { decodeUtf8, encodeUtf8 } from "../cesr/main.ts";
-import { encode, type KeriMessage, parse } from "../main.ts";
+import { encode, type KeriMessage, parse } from "../core/main.ts";
 import { readRejection } from "./request.ts";
 
 export interface MailboxReply {

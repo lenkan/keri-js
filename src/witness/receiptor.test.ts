@@ -9,7 +9,7 @@ import {
   type KeyPair,
   type PendingEvent,
   verify,
-} from "../main.ts";
+} from "../core/main.ts";
 import { MemoryStore } from "./memory-store.ts";
 import { type CollectedReceipts, createReceiptor, type Receiptor } from "./receiptor.ts";
 import { Witness } from "./witness.ts";

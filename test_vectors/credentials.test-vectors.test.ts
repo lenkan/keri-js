@@ -19,7 +19,7 @@ import {
   Registry,
   type Signer,
   verify,
-} from "../src/main.ts";
+} from "../src/core/main.ts";
 import { streamDifference } from "../test_utils/stream-difference.ts";
 
 interface Key {

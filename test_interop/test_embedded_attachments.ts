@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import test, { describe } from "node:test";
 import { fileURLToPath } from "node:url";
 import { decodeUtf8, encodeUtf8 } from "../src/cesr/main.ts";
-import { encode, encodeEvent, type KeriMessage } from "../src/events/main.ts";
+import { encode, encodeEvent, type KeriMessage } from "../src/core/messages/main.ts";
 import { AID, bodies, indexedSig, readOne, SAID } from "../test_utils/samples.ts";
 
 /**

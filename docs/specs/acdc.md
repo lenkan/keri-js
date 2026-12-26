@@ -4,7 +4,7 @@
 
 **Upstream:** https://github.com/trustoverip/kswg-acdc-specification ([spec body](https://github.com/trustoverip/kswg-acdc-specification/blob/main/spec/spec-body.md))
 
-This codebase implements **ACDC v1** (legacy version strings, `vcp`/`iss`/`rev` TEL events). The v2 spec changes several field labels (`rd`/`ri`, `A` aggregate, `bup` blindable updates, `rip`/`upd` TEL types) and adds selective disclosure — those features are **not implemented**, and an ACDC v2 message is read as `unknown`. The fields of v1 are declared in `src/events/versions/acdc-v1.ts`. Where this doc references v2 it is flagged.
+This codebase implements **ACDC v1** (legacy version strings, `vcp`/`iss`/`rev` TEL events). The v2 spec changes several field labels (`rd`/`ri`, `A` aggregate, `bup` blindable updates, `rip`/`upd` TEL types) and adds selective disclosure — those features are **not implemented**, and an ACDC v2 message is read as `unknown`. The fields of v1 are declared in `src/core/messages/versions/acdc-v1.ts`. Where this doc references v2 it is flagged.
 
 Builds on [`./cesr.md`](./cesr.md) (encoding) and [`./keri.md`](./keri.md) (KELs, AIDs, seals).
 
@@ -12,13 +12,13 @@ Builds on [`./cesr.md`](./cesr.md) (encoding) and [`./keri.md`](./keri.md) (KELs
 
 | Concern | File(s) |
 | --- | --- |
-| ACDC construction (`issue`) | `src/logs/issuance.ts`, `src/credentials/credential.ts` |
-| Credential events (`iss` / `rev`) | `src/registries/issuance-event.ts` |
-| TEL registry events (`vcp`) | `src/registries/registry-event.ts` |
-| Routed `exn` envelopes (IPEX carriers) | `src/routed-events/routed-event.ts` |
-| SAID computation | `src/events/said.ts` |
-| Registries, and issuing and revoking in them | `src/logs/registry.ts`, `src/logs/issuance.ts` |
-| Credential verification | `src/logs/credential.ts`, `src/logs/issuance.ts`, `src/logs/verify.ts` |
+| ACDC construction (`issue`) | `src/core/credentials/issuance.ts`, `src/core/credentials/credential-message.ts` |
+| Credential events (`iss` / `rev`) | `src/core/credentials/issuance-event.ts` |
+| TEL registry events (`vcp`) | `src/core/credentials/registry-event.ts` |
+| Routed `exn` envelopes (IPEX carriers) | `src/core/identifiers/routed-event.ts` |
+| SAID computation | `src/core/messages/said.ts` |
+| Registries, and issuing and revoking in them | `src/core/credentials/registry.ts`, `src/core/credentials/issuance.ts` |
+| Credential verification | `src/core/credentials/credential.ts`, `src/core/credentials/issuance.ts`, `src/core/verify.ts` |
 | KERI seals | see [`./keri.md`](./keri.md) §5 |
 
 ## 2. What an ACDC is
@@ -33,7 +33,7 @@ ACDCs may be chained via **edges** (each edge points to another ACDC's SAID), fo
 
 ## 3. ACDC body (this implementation)
 
-`createCredential` (`src/credentials/credential.ts`, behind `issue` in `src/logs/`) emits:
+`createCredential` (`src/core/credentials/credential-message.ts`, behind `issue` in `src/core/credentials/issuance.ts`) emits:
 
 ```ts
 {
@@ -123,9 +123,9 @@ ACDC dynamic state lives in a **Transaction Event Log** (TEL) — a hash-chained
 
 | Type | Purpose | File |
 | :-: | --- | --- |
-| `vcp` | Registry inception | `src/registries/registry-event.ts` |
-| `iss` | Credential issuance | `src/registries/issuance-event.ts` |
-| `rev` | Credential revocation | `src/registries/issuance-event.ts` |
+| `vcp` | Registry inception | `src/core/credentials/registry-event.ts` |
+| `iss` | Credential issuance | `src/core/credentials/issuance-event.ts` |
+| `rev` | Credential revocation | `src/core/credentials/issuance-event.ts` |
 
 ### Registry inception (`vcp`)
 
@@ -167,7 +167,7 @@ ACDC dynamic state lives in a **Transaction Event Log** (TEL) — a hash-chained
 
 ## 6. IPEX (Issuance and Presentation Exchange)
 
-A uniform exchange protocol for both issuance and presentation, modeled as **disclosure from a Discloser to a Disclosee**. Carried over KERI **routed exchange (`exn`) messages** (`src/routed-events/routed-event.ts`); the `r` route field selects the IPEX message type.
+A uniform exchange protocol for both issuance and presentation, modeled as **disclosure from a Discloser to a Disclosee**. Carried over KERI **routed exchange (`exn`) messages** (`src/core/identifiers/routed-event.ts`); the `r` route field selects the IPEX message type.
 
 | Sender | Route | Purpose |
 | :-: | :-: | --- |

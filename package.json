@@ -21,9 +21,9 @@
   },
   "exports": {
     ".": {
-      "deno": "./src/main.ts",
-      "types": "./dist/main.d.ts",
-      "default": "./dist/main.js"
+      "deno": "./src/core/main.ts",
+      "types": "./dist/core/main.d.ts",
+      "default": "./dist/core/main.js"
     },
     "./cesr": {
       "deno": "./src/cesr/main.ts",

@@ -2,7 +2,7 @@
  * IPEX: exchanges with fixed routes and contents. `grant` and `admit` make the arguments of `exchange` on
  * the log of the sender, so that it is signed like any other. `readGrant` and `readAdmit` read them back.
  */
-import type { ExchangeArgs, Issuance, SignedMessage } from "../main.ts";
+import type { ExchangeArgs, Issuance, SignedMessage } from "../core/main.ts";
 
 export interface GrantArgs {
   issuance: Issuance;
