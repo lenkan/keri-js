@@ -4,10 +4,6 @@ import type { Entry, ScanOptions, Store } from "./store.ts";
  * A `Store` held in a `Map`, for tests and for trying a witness out. Nothing
  * survives the process, and a witness that loses its stored KEL stops being able
  * to prove what it receipted, so back a real deployment with something durable.
- *
- * `scan` sorts the whole key set per call rather than keeping an ordered index:
- * the sizes this is meant for do not notice, and the sizes that would are the
- * ones that should not be using it.
  */
 export class MemoryStore implements Store {
   readonly #entries = new Map<string, string>();

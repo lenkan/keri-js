@@ -83,12 +83,7 @@ export class Witness {
 
   readonly #storage: WitnessStorage;
 
-  /**
-   * The load, not its result. A write only has to delete the entry, and doing so
-   * mid-flight drops the pending load with it rather than letting it settle into
-   * a value that predates the write. Concurrent reads of one identifier also share a
-   * single replay, which caching the resolved value could not do.
-   */
+  /** Holds the promise, so that a write also drops a load in flight. */
   readonly #logs = new Map<string, Promise<PendingEvent | null>>();
   readonly #signer: Signer;
   readonly #url: string | null;
@@ -212,9 +207,6 @@ export class Witness {
    * The intake dispatch. In KERIpy a witness is also a mailbox, so `POST /`
    * carries different things: earlier key events, cross-witness receipts, `exn
    * /fwd` deposits, and `qry mbx` polls. Only the poll produces a response body.
-   *
-   * Eager, not a generator: the receipt and deposit branches are side effects,
-   * and a lazy result would skip them for any caller that ignores the return.
    */
   async handleMessage(message: KeriMessage): Promise<MailboxReply[]> {
     if (message.kind === "key-event") {
@@ -461,10 +453,7 @@ export class Witness {
     return perTopic.flat();
   }
 
-  /**
-   * Everything this witness has stored is pending by construction: it saves an event the moment it
-   * receipts it, long before the other witnesses have. So it is never an `Identifier`.
-   */
+  /** Always pending, since an event is stored before the other witnesses have receipted it. */
   async #loadLog(id: string): Promise<PendingEvent | null> {
     let log: PendingEvent | null = null;
     for await (const message of this.#storage.getKeyEvents(id)) {

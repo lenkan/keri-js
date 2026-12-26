@@ -156,13 +156,7 @@ export class WitnessStorage {
     return (await this.#store.create(key, digest)) || (await this.#store.get(key)) === digest;
   }
 
-  /**
-   * The body under its own digest, each signature under its own index, and the
-   * first-seen stamp beside them — never one blob. Every write is therefore an
-   * idempotent put at a key nothing else claims, so re-receipting an event or
-   * two witnesses reporting at once cannot lose anything: there is no state to
-   * read, modify and write back.
-   */
+  /** Each part has its own key, so that concurrent writes lose nothing. */
   async saveEvent(message: KeyEventMessage, firstSeen: Date): Promise<void> {
     const { i, s, d } = message.body;
     const prefix = eventPrefix(i, s, d);

@@ -1,11 +1,7 @@
 import type { IncomingMessage, RequestListener } from "node:http";
 import { Readable } from "node:stream";
 
-/**
- * Node's `http` server in terms of the Web `Request`/`Response` a `Witness`
- * speaks. Lives in `test_utils` rather than in the package: it is `node:http`
- * glue, and `src/` may not import a `node:` builtin.
- */
+/** Node's `http` server in terms of the Web `Request`/`Response` a `Witness` speaks. */
 function toWebRequest(req: IncomingMessage): Request {
   const host = req.headers.host ?? "0.0.0.0";
   const protocol = req.headers["x-forwarded-proto"] ?? "http";
