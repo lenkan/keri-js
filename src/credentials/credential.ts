@@ -43,7 +43,7 @@ export function disclosedAttributes(body: CredentialBody): [string, unknown][] {
   return Object.entries(attributes(body) ?? {}).filter(([key]) => !ATTRIBUTE_METADATA.includes(key));
 }
 
-/** The AID the credential was issued to, when the attribute section names one. */
+/** The identifier the credential was issued to, when the attribute section names one. */
 export function credentialIssuee(body: CredentialBody): string | null {
   const value = attributes(body)?.i;
   return typeof value === "string" ? value : null;

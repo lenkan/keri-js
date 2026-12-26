@@ -1,5 +1,5 @@
 import { blake3 } from "@noble/hashes/blake3.js";
-import { decodePrimitive, prefixes } from "../cesr/main.ts";
+import { decodePrimitive, identifiers } from "../cesr/main.ts";
 import { digest } from "./digest.ts";
 import { type Ed25519Signer, ed25519Signer } from "./signer.ts";
 
@@ -14,7 +14,7 @@ export interface KeyPair extends Ed25519Signer {
 export interface GenerateKeyPairOptions {
   /**
    * Derive the private key from this string instead of the CSPRNG, so a test
-   * gets the same AID every run.
+   * gets the same identifier every run.
    *
    * Not a passphrase: a bare blake3 of the UTF-8 bytes, with no salt, no KDF
    * and no work factor. Anything reachable from outside a test suite must use
@@ -41,6 +41,6 @@ export function generateKeyPair(options?: GenerateKeyPairOptions): KeyPair {
 /** The codes whose name ends with an `N` */
 const NON_TRANSFERABLE: ReadonlySet<string> = new Set(["B", "1AAA", "1AAC", "1AAI"]);
 
-export function isTransferable(prefix: string): boolean {
-  return !NON_TRANSFERABLE.has(decodePrimitive(prefixes, prefix).code);
+export function isTransferable(id: string): boolean {
+  return !NON_TRANSFERABLE.has(decodePrimitive(identifiers, id).code);
 }

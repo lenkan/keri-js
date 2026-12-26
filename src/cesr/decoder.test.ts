@@ -180,7 +180,7 @@ describe(basename(import.meta.url), () => {
         const snu: Primitive<bigint> = frame.items[0].snu;
         assert.equal(snu.value, 1n);
         // @ts-expect-error
-        assert.equal(frame.items[0].prefix, undefined);
+        assert.equal(frame.items[0].id, undefined);
       }
     }
   });

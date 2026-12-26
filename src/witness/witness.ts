@@ -25,7 +25,7 @@ import { createRouter } from "./witness-router.ts";
 import { normalizeTopic, WitnessStorage } from "./witness-storage.ts";
 
 export interface WitnessOptions {
-  /** Seed for the witness's own key. Its AID is the non-transferable public key derived from this. */
+  /** Seed for the witness's own key. Its identifier is the non-transferable public key derived from this. */
   privateKey: Uint8Array;
   url?: string;
   store: Store;
@@ -38,7 +38,7 @@ const MAILBOX_ROLE_ROUTE = "/end/role/add";
 const LOG_CACHE = 512;
 
 /**
- * KERIpy's topic set, normalized. Retention is per-(pre, topic) and `q.topic` on
+ * KERIpy's topic set, normalized. Retention is per-(id, topic) and `q.topic` on
  * a deposit is sender-chosen, so accepting an open-ended topic space hands the
  * sender a fresh retention budget per invented name — the cap would bound no
  * amount of storage at all.
@@ -86,7 +86,7 @@ export class Witness {
   /**
    * The load, not its result. A write only has to delete the entry, and doing so
    * mid-flight drops the pending load with it rather than letting it settle into
-   * a value that predates the write. Concurrent reads of one AID also share a
+   * a value that predates the write. Concurrent reads of one identifier also share a
    * single replay, which caching the resolved value could not do.
    */
   readonly #logs = new Map<string, Promise<PendingEvent | null>>();
@@ -138,9 +138,9 @@ export class Witness {
   }
 
   async #createEvents(): Promise<readonly KeriMessage[]> {
-    const aid = this.id;
+    const id = this.id;
     const url = this.#url;
-    const timestamp = await this.#storage.announce(aid, url);
+    const timestamp = await this.#storage.announce(id, url);
     const inception = { ...this.#kel.messages[0], firstSeen: { ordinal: 0, timestamp: keriTimestamp(timestamp) } };
 
     if (!url) {
@@ -148,10 +148,10 @@ export class Witness {
     }
 
     const scheme = new URL(url).protocol.replace(":", "");
-    const location = this.#kel.reply({ route: "/loc/scheme", data: { eid: aid, scheme, url }, timestamp });
+    const location = this.#kel.reply({ route: "/loc/scheme", data: { eid: id, scheme, url }, timestamp });
     const role = this.#kel.reply({
       route: "/end/role/add",
-      data: { cid: aid, role: "controller", eid: aid },
+      data: { cid: id, role: "controller", eid: id },
       timestamp,
     });
 
@@ -162,7 +162,7 @@ export class Witness {
     const body = message.body;
 
     if (message.signatures.length === 0) {
-      this.#log.warn("rejecting receipt: no controller signatures", { aid: body.i, s: body.s, d: body.d });
+      this.#log.warn("rejecting receipt: no controller signatures", { id: body.i, s: body.s, d: body.d });
       throw new WitnessError("Missing controller signatures");
     }
 
@@ -172,33 +172,33 @@ export class Witness {
       event = propose(message, await this.#loadLog(body.i));
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
-      this.#log.warn("rejecting receipt: KEL append failed", { aid: body.i, s: body.s, d: body.d, error: reason });
+      this.#log.warn("rejecting receipt: KEL append failed", { id: body.i, s: body.s, d: body.d, error: reason });
       throw new WitnessError(`Failed to append message to KEL: ${reason}`);
     }
 
     // Not `event.missing`, which is about the first incomplete event: often an earlier one, that lacks receipts.
     if (event.events.some(({ missing }) => missing.signatures.length > 0)) {
-      this.#log.warn("rejecting receipt: signing threshold not met", { aid: body.i, s: body.s, d: body.d });
+      this.#log.warn("rejecting receipt: signing threshold not met", { id: body.i, s: body.s, d: body.d });
       throw new WitnessError("Failed to append message to KEL: Threshold not met");
     }
 
     if (!event.state.witnesses.includes(this.id)) {
-      this.#log.warn("rejecting receipt: not a backer for this AID", { aid: body.i, s: body.s, d: body.d });
-      throw new WitnessError("Witness is not a backer for this AID");
+      this.#log.warn("rejecting receipt: not a backer for this identifier", { id: body.i, s: body.s, d: body.d });
+      throw new WitnessError("Witness is not a backer for this identifier");
     }
 
     // Another worker can have loaded the same log, and be about to receipt a different event. Claimed only
     // now, since the claim is permanent and must not be given to an event that is not valid.
     if (!(await this.#storage.claimSequenceNumber(body.i, body.s, body.d))) {
       this.#log.warn("rejecting receipt: another event has this sequence number", {
-        aid: body.i,
+        id: body.i,
         s: body.s,
         d: body.d,
       });
       throw new WitnessError(`Another event is already receipted at sequence number ${body.s}`);
     }
 
-    this.#log.debug("issuing receipt", { aid: body.i, s: body.s, d: body.d });
+    this.#log.debug("issuing receipt", { id: body.i, s: body.s, d: body.d });
 
     const receipt = createReceipt(event, this.#signer);
     const stored = { ...event.attach(receipt).message, sourceSeals: [] };
@@ -251,32 +251,32 @@ export class Witness {
    * what is stored claims its sequence number for good.
    */
   async #handleKeyEvent(message: KeyEventMessage): Promise<void> {
-    const { i: aid, s, d } = message.body;
+    const { i: id, s, d } = message.body;
 
     let log: PendingEvent | null;
     let event: PendingEvent;
     try {
-      log = await this.#loadLog(aid);
+      log = await this.#loadLog(id);
       event = propose(message, log);
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
-      this.#log.warn("ignoring key event: KEL append failed", { aid, s, d, error: reason });
+      this.#log.warn("ignoring key event: KEL append failed", { id, s, d, error: reason });
       return;
     }
 
     const stored = log?.events.some(({ digest }) => digest === d) ?? false;
     const missing = event.events.at(-1)?.missing;
     if (!stored && (!missing || missing.signatures.length > 0 || missing.receipts.length > 0)) {
-      this.#log.debug("ignoring key event: it lacks signatures or receipts", { aid, s, d });
+      this.#log.debug("ignoring key event: it lacks signatures or receipts", { id, s, d });
       return;
     }
 
-    if (!(await this.#storage.claimSequenceNumber(aid, s, d))) {
-      this.#log.warn("ignoring key event: another event has this sequence number", { aid, s, d });
+    if (!(await this.#storage.claimSequenceNumber(id, s, d))) {
+      this.#log.warn("ignoring key event: another event has this sequence number", { id, s, d });
       return;
     }
 
-    this.#log.debug("storing key event", { aid, s, d });
+    this.#log.debug("storing key event", { id, s, d });
     await this.#save({ ...event.message, sourceSeals: [] });
   }
 
@@ -286,14 +286,14 @@ export class Witness {
     const log = await this.#loadLog(body.i);
     const stored = log?.messages.find((event) => event.body.d === body.d);
     if (!log || !stored) {
-      this.#log.debug("ignoring receipt: no matching stored event", { aid: body.i, d: body.d });
+      this.#log.debug("ignoring receipt: no matching stored event", { id: body.i, d: body.d });
       return;
     }
 
     // Up to the receipted event, since a later rotation can change the witnesses.
     const event = propose(stored, log);
     if (!event.state.witnesses.includes(this.id)) {
-      this.#log.debug("ignoring receipt: not a backer", { aid: body.i, d: body.d });
+      this.#log.debug("ignoring receipt: not a backer", { id: body.i, d: body.d });
       return;
     }
 
@@ -317,7 +317,7 @@ export class Witness {
         receipted = receipted.attach(part);
       } catch (error) {
         this.#log.warn("ignoring witness signature: verification failed", {
-          aid: body.i,
+          id: body.i,
           d: body.d,
           error: error instanceof Error ? error.message : String(error),
         });
@@ -328,7 +328,7 @@ export class Witness {
     // event. Two witnesses reporting at the same moment write different keys and neither can lose the other's.
     await this.#storage.saveEvent(receipted.message, new Date());
 
-    this.#log.debug("stored witness sigs", { aid: body.i, d: body.d });
+    this.#log.debug("stored witness sigs", { id: body.i, d: body.d });
     this.#invalidate(body.i);
   }
 
@@ -380,10 +380,10 @@ export class Witness {
   /** Stores the inner message of an `exn /fwd` under the recipient and topic it names. */
   async #storeForward(message: ExchangeMessage): Promise<void> {
     const { q } = message.body;
-    const pre = q.pre as string | undefined;
+    const id = q.pre as string | undefined;
     const topic = q.topic as string | undefined;
 
-    if (!pre || !topic) {
+    if (!id || !topic) {
       this.#log.warn("ignoring forward: missing q.pre or q.topic");
       return;
     }
@@ -391,30 +391,30 @@ export class Witness {
     // Open to the controllers this witness already witnesses and to nobody else:
     // otherwise `POST /` is an unauthenticated write into shared storage, which
     // is a spam relay and a storage DoS.
-    if (!(await this.#authority(pre))?.state.witnesses.includes(this.id)) {
-      this.#log.warn("ignoring forward: not a backer for the recipient", { pre, topic });
+    if (!(await this.#authority(id))?.state.witnesses.includes(this.id)) {
+      this.#log.warn("ignoring forward: not a backer for the recipient", { id, topic });
       return;
     }
 
     if (!MAILBOX_TOPICS.has(normalizeTopic(topic))) {
-      this.#log.warn("ignoring forward: unknown topic", { pre, topic });
+      this.#log.warn("ignoring forward: unknown topic", { id, topic });
       return;
     }
 
     const innerMessage = message.embeds.evt;
     if (!innerMessage) {
-      this.#log.warn("ignoring forward: missing e.evt", { pre, topic });
+      this.#log.warn("ignoring forward: missing e.evt", { id, topic });
       return;
     }
 
-    this.#log.debug("saving mailbox entry", { pre, topic });
-    await this.#storage.saveMailboxEntry(pre, topic, innerMessage);
+    this.#log.debug("saving mailbox entry", { id, topic });
+    await this.#storage.saveMailboxEntry(id, topic, innerMessage);
   }
 
   /**
    * Answers a `qry mbx`: entries per queried topic from the given inclusive
-   * offset. The signature is verified against the KEL of the AID whose mailbox
-   * the query names — the prefix on the signature group is a claim, so trusting
+   * offset. The signature is verified against the KEL of the identifier whose mailbox
+   * the query names — the one on the signature group is a claim, so trusting
    * it leaves every mailbox on the host readable by anyone willing to rewrite
    * that one field, and these carry IPEX credential delivery.
    */
@@ -428,13 +428,13 @@ export class Witness {
 
     const log = await this.#authority(i);
     if (!log?.state.witnesses.includes(this.id)) {
-      this.#log.warn("ignoring query: not a backer for the mailbox owner", { aid: i });
+      this.#log.warn("ignoring query: not a backer for the mailbox owner", { id: i });
       return [];
     }
 
     const signed = verified(message, log);
     if (signed instanceof Error) {
-      this.#log.warn("ignoring query: not signed by the mailbox owner", { aid: i, error: signed.message });
+      this.#log.warn("ignoring query: not signed by the mailbox owner", { id: i, error: signed.message });
       return [];
     }
 
@@ -444,7 +444,7 @@ export class Witness {
       return [];
     }
 
-    this.#log.debug("querying mailbox", { aid: i, topics });
+    this.#log.debug("querying mailbox", { id: i, topics });
 
     // Each topic is its own key range, so the scans are independent — and a poll
     // routinely names every topic KERIpy subscribes to, which is nine.
@@ -465,9 +465,9 @@ export class Witness {
    * Everything this witness has stored is pending by construction: it saves an event the moment it
    * receipts it, long before the other witnesses have. So it is never an `Identifier`.
    */
-  async #loadLog(pre: string): Promise<PendingEvent | null> {
+  async #loadLog(id: string): Promise<PendingEvent | null> {
     let log: PendingEvent | null = null;
-    for await (const message of this.#storage.getKeyEvents(pre)) {
+    for await (const message of this.#storage.getKeyEvents(id)) {
       log = propose(message, log);
     }
     return log;
@@ -481,13 +481,13 @@ export class Witness {
    * Only for authorizing: `#handleReceipt` adds to the event it reads back, and a
    * cached log would hand it a copy that predates the last write.
    */
-  #authority(pre: string): Promise<PendingEvent | null> {
-    const cached = this.#logs.get(pre);
+  #authority(id: string): Promise<PendingEvent | null> {
+    const cached = this.#logs.get(id);
     if (cached !== undefined) {
       return cached;
     }
 
-    const load = this.#loadLog(pre).catch(() => null);
+    const load = this.#loadLog(id).catch(() => null);
 
     // Bounded because a witness backs an unbounded number of controllers.
     // Evicting costs a replay, never correctness.
@@ -497,13 +497,13 @@ export class Witness {
         this.#logs.delete(oldest.value);
       }
     }
-    this.#logs.set(pre, load);
+    this.#logs.set(id, load);
     return load;
   }
 
   /** A stored event can change the state later reads are authorized against, so every write ends here. */
-  #invalidate(aid: string): void {
-    this.#logs.delete(aid);
+  #invalidate(id: string): void {
+    this.#logs.delete(id);
   }
 
   async #save(message: KeyEventMessage): Promise<void> {
@@ -511,8 +511,8 @@ export class Witness {
     this.#invalidate(message.body.i);
   }
 
-  async *getKeyEvents(aid: string): AsyncGenerator<KeyEventMessage> {
-    yield* this.#storage.getKeyEvents(aid);
+  async *getKeyEvents(id: string): AsyncGenerator<KeyEventMessage> {
+    yield* this.#storage.getKeyEvents(id);
   }
 
   /**

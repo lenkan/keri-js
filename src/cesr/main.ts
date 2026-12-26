@@ -21,10 +21,10 @@ export { v2 } from "./tables/keri-acdc-v2.ts";
 export {
   dates,
   digests,
+  identifiers,
   keys,
   numbers,
   paths,
-  prefixes,
   salts,
   seeds,
   signatures,

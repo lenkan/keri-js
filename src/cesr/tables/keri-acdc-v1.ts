@@ -1,5 +1,5 @@
 import { indexedSignatures } from "./indexed-signatures.ts";
-import { dates, digests, keys, numbers, paths, prefixes, signatures } from "./primitives.ts";
+import { dates, digests, identifiers, keys, numbers, paths, signatures } from "./primitives.ts";
 import type { Table } from "./table.ts";
 
 const controllerIdxSigs = { code: "A", count: "items", item: [{ name: "sig", table: indexedSignatures }] } as const;
@@ -17,7 +17,7 @@ export const v1 = {
       code: "C",
       count: "items",
       item: [
-        { name: "prefix", table: keys },
+        { name: "id", table: keys },
         { name: "sig", table: signatures },
       ],
     },
@@ -25,7 +25,7 @@ export const v1 = {
       code: "D",
       count: "items",
       item: [
-        { name: "prefix", table: prefixes },
+        { name: "id", table: identifiers },
         { name: "snu", table: numbers },
         { name: "digest", table: digests },
         { name: "sig", table: indexedSignatures },
@@ -43,7 +43,7 @@ export const v1 = {
       code: "F",
       count: "items",
       item: [
-        { name: "prefix", table: prefixes },
+        { name: "id", table: identifiers },
         { name: "snu", table: numbers },
         { name: "digest", table: digests },
         { name: "sigs", group: controllerIdxSigs },
@@ -61,7 +61,7 @@ export const v1 = {
       code: "H",
       count: "items",
       item: [
-        { name: "prefix", table: prefixes },
+        { name: "id", table: identifiers },
         { name: "sigs", group: controllerIdxSigs },
       ],
     },
@@ -69,7 +69,7 @@ export const v1 = {
       code: "I",
       count: "items",
       item: [
-        { name: "prefix", table: prefixes },
+        { name: "id", table: identifiers },
         { name: "snu", table: numbers },
         { name: "digest", table: digests },
       ],

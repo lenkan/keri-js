@@ -44,7 +44,7 @@ export interface Ed25519Signer extends Signer {
 export interface PublicKeyOptions {
   /** Ed25519 when left out, which is the only one so far */
   algorithm?: "Ed25519";
-  /** Emit the public key under `Ed25519N`, committing the AID to never rotate. */
+  /** Emit the public key under `Ed25519N`, committing the identifier to never rotate. */
   nonTransferable?: boolean;
 }
 

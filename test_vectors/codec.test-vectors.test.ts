@@ -10,18 +10,18 @@ import {
   decodePrimitive,
   digests,
   encodePrimitive,
+  identifiers,
   indexedSignatures,
   keys,
   numbers,
   paths,
-  prefixes,
   salts,
   seeds,
   signatures,
   tags,
 } from "../src/cesr/main.ts";
 
-const PRIMITIVES: CodeTable[] = [prefixes, keys, digests, signatures, seeds, salts, numbers, dates, tags, paths];
+const PRIMITIVES: CodeTable[] = [identifiers, keys, digests, signatures, seeds, salts, numbers, dates, tags, paths];
 
 /** The text vectors hold random bytes, and not all of those are text. */
 function isText(code: string, raw: Buffer): boolean {

@@ -8,11 +8,11 @@ import { v2 } from "./keri-acdc-v2.ts";
 import {
   dates,
   digests,
+  identifiers,
   keys,
   numbers,
   others,
   paths,
-  prefixes,
   salts,
   seeds,
   signatures,
@@ -115,7 +115,7 @@ function diffCodes(table: CodeTable, dump: CodeDump): string[] {
 
 function diffTypes(dump: Dump): string[] {
   const types: Record<string, CodeTable> = {
-    aid: prefixes,
+    aid: identifiers,
     key: keys,
     digest: digests,
     number: numbers,

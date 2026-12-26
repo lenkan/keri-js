@@ -17,14 +17,14 @@ function createResponse(messages: readonly KeriMessage[]): Response {
 }
 
 /**
- * Names who the OOBI is *about*. KERIpy prefers this header over the AID in the
+ * Names who the OOBI is *about*. KERIpy prefers this header over the identifier in the
  * URL and binds the contact alias to it, so answering a controller's OOBI with
- * the witness's own AID makes the resolver treat the controller as the witness
+ * the witness's own identifier makes the resolver treat the controller as the witness
  * — and peer traffic then goes to the witness's controller endpoint instead of
  * into the controller's mailbox.
  */
-function withSubject(response: Response, aid: string): Response {
-  response.headers.set("Keri-Aid", aid);
+function withSubject(response: Response, id: string): Response {
+  response.headers.set("Keri-Aid", id);
   return response;
 }
 
@@ -73,28 +73,28 @@ export function createRouter(witness: Witness, options: RouterOptions = {}): (re
 
   async function handleOobiRequest(request: Request): Promise<Response> {
     const url = new URL(request.url);
-    const aid = url.pathname.split("/")[2];
+    const id = url.pathname.split("/")[2];
 
-    if (aid === undefined || aid === witness.id) {
+    if (id === undefined || id === witness.id) {
       const own = await witness.events();
       log.debug("GET /oobi: serving self", { count: own.length });
       return withSubject(createResponse(own), witness.id);
     }
 
-    const events = await Array.fromAsync(witness.getKeyEvents(aid));
+    const events = await Array.fromAsync(witness.getKeyEvents(id));
 
     if (events.length === 0) {
-      log.debug("GET /oobi: not found", { aid });
+      log.debug("GET /oobi: not found", { id });
       return new Response("Not Found", { status: 404 });
     }
 
     // KERIpy's emit order: the KEL, then this witness's location, then the
     // role that points at it. The location is pointless without the role.
-    const role = await witness.mailboxRole(aid);
+    const role = await witness.mailboxRole(id);
     const location = role && (await witness.location());
     const trailing = [location, role].filter((message) => message !== null);
-    log.debug("GET /oobi: serving events", { aid, count: events.length, mailbox: role !== null });
-    return withSubject(createResponse([...events, ...trailing]), aid);
+    log.debug("GET /oobi: serving events", { id, count: events.length, mailbox: role !== null });
+    return withSubject(createResponse([...events, ...trailing]), id);
   }
 
   async function handleMessageRequest(request: Request): Promise<Response> {

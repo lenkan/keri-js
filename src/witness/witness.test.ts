@@ -40,7 +40,7 @@ function makeController(witnesses: string[] = []) {
   const pending = inception.sign(key);
 
   return {
-    aid: pending.id,
+    id: pending.id,
     pending,
     message: pending.message,
     signer: key,
@@ -81,13 +81,12 @@ function committed(controller: Controller): Identifier {
 
 /** Unsigned, since the witness does not check who forwards */
 function forwardTo(controller: Controller, topic: string, payload: KeriMessage): RoutedMessage {
-  const { aid } = controller;
-  return committed(controller).exchange({ route: "/fwd", query: { pre: aid, topic }, embeds: { evt: payload } })
-    .message;
+  const { id } = controller;
+  return committed(controller).exchange({ route: "/fwd", query: { pre: id, topic }, embeds: { evt: payload } }).message;
 }
 
 function pollFor(controller: Controller, src: string, topics: Record<string, number>, as: Controller = controller) {
-  const query = committed(as).query({ route: "mbx", query: { src, i: controller.aid, topics } });
+  const query = committed(as).query({ route: "mbx", query: { src, i: controller.id, topics } });
   return SignedMessage.from(query.sign(as.signer)).message;
 }
 
@@ -96,25 +95,25 @@ function payload() {
   return makeController().message;
 }
 
-/** Rewrites the AID a signature group claims to belong to, leaving the signature itself alone. */
-function claimPrefix<M extends RoutedMessage>(message: M, prefix: string): M {
-  const endorsements = message.endorsements.map((endorsement) => ({ ...endorsement, id: prefix }));
+/** Rewrites the identifier a signature group claims to belong to, leaving the signature itself alone. */
+function claimIdentifier<M extends RoutedMessage>(message: M, id: string): M {
+  const endorsements = message.endorsements.map((endorsement) => ({ ...endorsement, id }));
   return { ...message, endorsements };
 }
 
 function roleReply(controller: Controller, witness: Witness, timestamp: Date) {
   const reply = committed(controller).reply({
     route: "/end/role/add",
-    data: { cid: controller.aid, role: "mailbox", eid: witness.id },
+    data: { cid: controller.id, role: "mailbox", eid: witness.id },
     timestamp,
   });
   return SignedMessage.from(reply.sign(controller.signer)).message;
 }
 
 describe(basename(import.meta.url), () => {
-  test("should have a stable AID after construction", async () => {
+  test("should have a stable identifier after construction", async () => {
     const w1 = makeWitness();
-    const w2 = makeWitness(); // same seed → same key → same AID
+    const w2 = makeWitness(); // same seed → same key → same identifier
     assert.strictEqual(w1.id, w2.id);
     assert(w1.id.length > 0);
   });
@@ -197,7 +196,7 @@ describe(basename(import.meta.url), () => {
       assert.doesNotThrow(() => verifySignature(msg.raw, witness.id, signature));
     });
 
-    test("should reject when witness is not a backer for the AID", async () => {
+    test("should reject when witness is not a backer for the identifier", async () => {
       const witness = makeWitness();
       const msg = makeController().message; // no witnesses listed
 
@@ -274,7 +273,7 @@ describe(basename(import.meta.url), () => {
       const store = new MemoryStore();
       const witness = makeWitness(store);
       const otherWorker = makeWitness(store);
-      const { aid, log, signer } = await backedBy(witness);
+      const { id, log, signer } = await backedBy(witness);
       const first = interaction(log, signer, "first");
       const second = interaction(log, signer, "second");
 
@@ -285,7 +284,7 @@ describe(basename(import.meta.url), () => {
       assert.strictEqual(receipts.length, 1);
       assert.strictEqual(failures.length, 1);
       assert.ok(failures[0] instanceof WitnessError);
-      const stored = await Array.fromAsync(new WitnessStorage(store).getKeyEvents(aid));
+      const stored = await Array.fromAsync(new WitnessStorage(store).getKeyEvents(id));
       assert.deepStrictEqual(
         stored.map(({ body }) => body.d),
         [log.state.digest, receipts[0].body.d],
@@ -306,7 +305,7 @@ describe(basename(import.meta.url), () => {
     test("should receipt an event again when the first attempt failed to store it", async () => {
       const store = new MemoryStore();
       const witness = makeWitness(store);
-      const { aid, message } = makeController([witness.id]);
+      const { id, message } = makeController([witness.id]);
 
       const put = mock.method(store, "put", async () => {
         throw new Error("Out of space");
@@ -315,14 +314,14 @@ describe(basename(import.meta.url), () => {
       put.mock.restore();
 
       await witness.receipt(message);
-      assert.strictEqual((await Array.fromAsync(witness.getKeyEvents(aid))).length, 1);
+      assert.strictEqual((await Array.fromAsync(witness.getKeyEvents(id))).length, 1);
     });
 
     test("should reject an identifier that belongs to someone else", async () => {
       const witness = makeWitness();
       const victim = await backedBy(witness);
       const stranger = makeController([witness.id]);
-      const unsigned = keyEventMessage({ ...stranger.message.body, i: victim.aid });
+      const unsigned = keyEventMessage({ ...stranger.message.body, i: victim.id });
       const forged = { ...unsigned, signatures: [signRaw(unsigned.raw, stranger.signer.privateKey, 0)] };
 
       await assert.rejects(() => witness.receipt(forged), WitnessError);
@@ -367,9 +366,9 @@ describe(basename(import.meta.url), () => {
   });
 
   describe("getKeyEvents()", () => {
-    test("should return empty for unknown AID", async () => {
+    test("should return empty for unknown identifier", async () => {
       const witness = makeWitness();
-      const stored = await Array.fromAsync(witness.getKeyEvents("unknown-aid"));
+      const stored = await Array.fromAsync(witness.getKeyEvents("unknown-id"));
       assert.strictEqual(stored.length, 0);
     });
   });
@@ -400,20 +399,20 @@ describe(basename(import.meta.url), () => {
     test("should not store an event that lacks receipts", async () => {
       const witness = makeWitness();
       const other = generateKeyPair({ nonTransferable: true });
-      const { aid, message } = makeController([other.publicKey]);
+      const { id, message } = makeController([other.publicKey]);
 
       await witness.handleMessage(message);
 
-      assert.deepEqual(await Array.fromAsync(witness.getKeyEvents(aid)), []);
+      assert.deepEqual(await Array.fromAsync(witness.getKeyEvents(id)), []);
     });
 
     test("should not store an event that lacks signatures", async () => {
       const witness = makeWitness();
-      const { aid, message } = makeController();
+      const { id, message } = makeController();
 
       await witness.handleMessage({ ...message, signatures: [] });
 
-      assert.deepEqual(await Array.fromAsync(witness.getKeyEvents(aid)), []);
+      assert.deepEqual(await Array.fromAsync(witness.getKeyEvents(id)), []);
     });
 
     test("should not store an event without the ones before it", async () => {
@@ -422,7 +421,7 @@ describe(basename(import.meta.url), () => {
 
       await witness.handleMessage(interaction(committed(controller), controller.signer));
 
-      assert.deepEqual(await Array.fromAsync(witness.getKeyEvents(controller.aid)), []);
+      assert.deepEqual(await Array.fromAsync(witness.getKeyEvents(controller.id)), []);
     });
 
     test("should keep the event that it has when it gets another with the same sequence number", async () => {
@@ -434,7 +433,7 @@ describe(basename(import.meta.url), () => {
 
       await witness.handleMessage(other.message);
 
-      const stored = await Array.fromAsync(witness.getKeyEvents(controller.aid));
+      const stored = await Array.fromAsync(witness.getKeyEvents(controller.id));
       assert.deepEqual(
         stored.map((event) => event.body.d),
         [controller.message.body.d, kept.body.d],
@@ -443,7 +442,7 @@ describe(basename(import.meta.url), () => {
   });
 
   describe("rct", () => {
-    test("should be a no-op for rct when no event is stored for that AID", async () => {
+    test("should be a no-op for rct when no event is stored for that identifier", async () => {
       const witness = makeWitness();
       const { privateKey: otherKey, publicKey: otherPub } = generateKeyPair({
         insecureSeed: "other-witness",
@@ -455,11 +454,11 @@ describe(basename(import.meta.url), () => {
 
       await witness.handleMessage(rctMsg);
 
-      const stored = await Array.fromAsync(witness.getKeyEvents(controller.aid));
+      const stored = await Array.fromAsync(witness.getKeyEvents(controller.id));
       assert.strictEqual(stored.length, 0);
     });
 
-    test("should be a no-op for rct when witness is not in the AID's backer list", async () => {
+    test("should be a no-op for rct when witness is not in the identifier's backer list", async () => {
       const store = new MemoryStore();
       const { privateKey: otherKey, publicKey: otherPub } = generateKeyPair({
         insecureSeed: "other-witness",
@@ -634,14 +633,14 @@ describe(basename(import.meta.url), () => {
 
     // A stranger's poll is refused too, so the store is the only place that can
     // show the deposit never landed.
-    test("should refuse a deposit for an AID the witness does not back", async () => {
+    test("should refuse a deposit for an identifier the witness does not back", async () => {
       const store = new MemoryStore();
       const witness = makeWitness(store);
       const stranger = makeController(); // never receipted, so never backed
 
       await witness.handleMessage(forwardTo(stranger, "/credential", payload()));
 
-      const stored = new WitnessStorage(store).getMailboxEntries(stranger.aid, "credential", 0);
+      const stored = new WitnessStorage(store).getMailboxEntries(stranger.id, "credential", 0);
       assert.strictEqual((await Array.fromAsync(stored)).length, 0);
     });
 
@@ -679,7 +678,7 @@ describe(basename(import.meta.url), () => {
 
       const unsigned = controller.log.query({
         route: "mbx",
-        query: { src: witness.id, i: controller.aid, topics: { "/credential": 0 } },
+        query: { src: witness.id, i: controller.id, topics: { "/credential": 0 } },
       }).message;
 
       assert.deepStrictEqual(await witness.handleMessage(unsigned), []);
@@ -696,19 +695,23 @@ describe(basename(import.meta.url), () => {
       assert.deepStrictEqual(await witness.handleMessage(stolen), []);
     });
 
-    test("should refuse a query signed by someone else but claiming the owner's prefix", async () => {
+    test("should refuse a query signed by someone else but claiming the owner's identifier", async () => {
       const witness = makeWitness();
       const controller = await backedBy(witness);
       const eavesdropper = await backedBy(witness);
       await witness.handleMessage(forwardTo(controller, "/credential", payload()));
 
       const stolen = pollFor(controller, witness.id, { "/credential": 0 }, eavesdropper);
-      const forged = claimPrefix(stolen, controller.aid);
+      const forged = claimIdentifier(stolen, controller.id);
 
-      assert.deepStrictEqual(await witness.handleMessage(forged), [], "the prefix on the group is a claim, not proof");
+      assert.deepStrictEqual(
+        await witness.handleMessage(forged),
+        [],
+        "the identifier on the group is a claim, not proof",
+      );
     });
 
-    test("should refuse a query for an AID the witness does not back", async () => {
+    test("should refuse a query for an identifier the witness does not back", async () => {
       const witness = makeWitness();
       const stranger = makeController();
 
@@ -728,7 +731,7 @@ describe(basename(import.meta.url), () => {
       await witness.handleMessage(first);
       await witness.handleMessage(second);
 
-      assert.strictEqual((await witness.mailboxRole(controller.aid))?.body.d, second.body.d);
+      assert.strictEqual((await witness.mailboxRole(controller.id))?.body.d, second.body.d);
     });
 
     test("should ignore a registration signed with keys that have been rotated away", async () => {
@@ -740,7 +743,7 @@ describe(basename(import.meta.url), () => {
 
       await witness.handleMessage(stale);
 
-      assert.strictEqual(await witness.mailboxRole(controller.aid), null);
+      assert.strictEqual(await witness.mailboxRole(controller.id), null);
     });
 
     test("should not let a replayed older registration displace the current one", async () => {
@@ -752,7 +755,7 @@ describe(basename(import.meta.url), () => {
       await witness.handleMessage(newer);
       await witness.handleMessage(older);
 
-      assert.strictEqual((await witness.mailboxRole(controller.aid))?.body.d, newer.body.d);
+      assert.strictEqual((await witness.mailboxRole(controller.id))?.body.d, newer.body.d);
     });
   });
 });

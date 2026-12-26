@@ -1,5 +1,5 @@
 import { indexedSignatures } from "./indexed-signatures.ts";
-import { dates, digests, keys, numbers, paths, prefixes, signatures } from "./primitives.ts";
+import { dates, digests, identifiers, keys, numbers, paths, signatures } from "./primitives.ts";
 import type { Table } from "./table.ts";
 
 const controllerIdxSigs = { code: "K", count: "quadlets", item: [{ name: "sig", table: indexedSignatures }] } as const;
@@ -26,7 +26,7 @@ export const v2 = {
       code: "M",
       count: "quadlets",
       item: [
-        { name: "prefix", table: keys },
+        { name: "id", table: keys },
         { name: "sig", table: signatures },
       ],
     },
@@ -61,7 +61,7 @@ export const v2 = {
       code: "T",
       count: "quadlets",
       item: [
-        { name: "prefix", table: prefixes },
+        { name: "id", table: identifiers },
         { name: "snu", table: numbers },
         { name: "digest", table: digests },
       ],
@@ -73,7 +73,7 @@ export const v2 = {
       code: "X",
       count: "quadlets",
       item: [
-        { name: "prefix", table: prefixes },
+        { name: "id", table: identifiers },
         { name: "snu", table: numbers },
         { name: "digest", table: digests },
         { name: "sigs", group: controllerIdxSigs },
@@ -83,7 +83,7 @@ export const v2 = {
       code: "Y",
       count: "quadlets",
       item: [
-        { name: "prefix", table: prefixes },
+        { name: "id", table: identifiers },
         { name: "sigs", group: controllerIdxSigs },
       ],
     },

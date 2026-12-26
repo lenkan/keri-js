@@ -7,11 +7,11 @@ import { v2 } from "./keri-acdc-v2.ts";
 import {
   dates,
   digests,
+  identifiers,
   keys,
   numbers,
   others,
   paths,
-  prefixes,
   salts,
   seeds,
   signatures,
@@ -23,7 +23,7 @@ import type { Code, CodeTable, Format, IndexedCode, Table } from "./table.ts";
 const PRIMITIVES: CodeTable<Exclude<Format, "indexed">>[] = [
   keys,
   digests,
-  prefixes,
+  identifiers,
   signatures,
   seeds,
   salts,
@@ -106,12 +106,12 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should be in one table, apart from 0A", () => {
-      const tables = PRIMITIVES.filter((table) => table !== prefixes);
+      const tables = PRIMITIVES.filter((table) => table !== identifiers);
       assert.deepEqual(findShared(tables), { "0A": ["salt", "number"] });
     });
 
-    test("should be prefixes when they are keys or digests", () => {
-      assert.deepEqual(prefixes.codes, { ...keys.codes, ...digests.codes });
+    test("should be identifiers when they are keys or digests", () => {
+      assert.deepEqual(identifiers.codes, { ...keys.codes, ...digests.codes });
     });
   });
 

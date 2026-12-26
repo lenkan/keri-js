@@ -14,7 +14,7 @@ import { VersionString } from "./version-string.ts";
 const sig = { code: "A", value: new Uint8Array(64).fill(1), index: 0, ondex: 0 };
 const digest = { code: "E", value: new Uint8Array(32).fill(2) } as const;
 const samples: Record<string, AnyValue> = {
-  prefix: { code: "D", value: new Uint8Array(32).fill(3) },
+  identifier: { code: "D", value: new Uint8Array(32).fill(3) },
   key: { code: "B", value: new Uint8Array(32).fill(4) },
   digest,
   signature: { code: "0B", value: new Uint8Array(64).fill(5) },

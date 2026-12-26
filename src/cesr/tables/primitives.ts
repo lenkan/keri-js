@@ -31,8 +31,8 @@ export const digests = codeTable({
   },
 });
 
-export const prefixes = codeTable({
-  name: "prefix",
+export const identifiers = codeTable({
+  name: "identifier",
   format: "bytes",
   codes: {
     ...keys.codes,

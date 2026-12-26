@@ -517,7 +517,7 @@ describe(basename(import.meta.url), () => {
             name: "TransReceiptQuadruples",
             items: [
               {
-                prefix: { code: "D", value: new Uint8Array(32) },
+                id: { code: "D", value: new Uint8Array(32) },
                 snu: { code: "0A", value: 1n },
                 digest: { code: "E", value: new Uint8Array(32) },
                 sig: { code: "A", value: new Uint8Array(64), index: 0, ondex: 0 },

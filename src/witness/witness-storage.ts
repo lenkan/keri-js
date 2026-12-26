@@ -3,7 +3,7 @@ import { encode, type KeriMessage, type KeyEventMessage, parse, type ReplyMessag
 import type { Store } from "./store.ts";
 import { keriTimestamp } from "./timestamp.ts";
 
-/** Newest entries retained per (pre, topic). See `#prune`. */
+/** Newest entries retained per (id, topic). See `#prune`. */
 const MAILBOX_RETENTION = 1000;
 
 /** Stale entries removed per deposit, so a backlog drains over several writes rather than in one. */
@@ -34,7 +34,7 @@ const ORDINAL_ATTEMPTS = 16;
 const Part = { body: "0", sig: "1", wig: "2", dt: "3" } as const;
 
 export interface MailboxEntry {
-  /** Dense per-(pre, topic) ordinal starting at 0 — what KERIpy calls `fn` and the SSE `id:` field carries. */
+  /** Dense per-(id, topic) ordinal starting at 0 — what KERIpy calls `fn` and the SSE `id:` field carries. */
   id: number;
   message: KeriMessage;
 }
@@ -56,28 +56,28 @@ function index(value: number): string {
   return value.toString(16).padStart(INDEX_WIDTH, "0");
 }
 
-function kelPrefix(aid: string): string {
-  return `kel:${aid}:`;
+function kelPrefix(id: string): string {
+  return `kel:${id}:`;
 }
 
-function eventPrefix(aid: string, sn: string, digest: string): string {
-  return `${kelPrefix(aid)}${ordinal(parseInt(sn, 16))}:${digest}:`;
+function eventPrefix(id: string, sn: string, digest: string): string {
+  return `${kelPrefix(id)}${ordinal(parseInt(sn, 16))}:${digest}:`;
 }
 
-function claimKey(aid: string, sn: string): string {
-  return `seen:${aid}:${ordinal(parseInt(sn, 16))}`;
+function claimKey(id: string, sn: string): string {
+  return `seen:${id}:${ordinal(parseInt(sn, 16))}`;
 }
 
 function roleKey(cid: string, role: string, eid: string): string {
   return `end:${cid}:${role}:${eid}`;
 }
 
-function announcementPrefix(aid: string): string {
-  return `url:${aid}:`;
+function announcementPrefix(id: string): string {
+  return `url:${id}:`;
 }
 
-function mailboxPrefix(pre: string, topic: string): string {
-  return `mbx:${pre}:${normalizeTopic(topic)}:`;
+function mailboxPrefix(id: string, topic: string): string {
+  return `mbx:${id}:${normalizeTopic(topic)}:`;
 }
 
 /** An event's parts as they come back off a scan, before being reassembled. */
@@ -151,8 +151,8 @@ export class WitnessStorage {
   }
 
   /** False when another digest has already claimed the sequence number. The same digest can claim it again. */
-  async claimSequenceNumber(aid: string, sn: string, digest: string): Promise<boolean> {
-    const key = claimKey(aid, sn);
+  async claimSequenceNumber(id: string, sn: string, digest: string): Promise<boolean> {
+    const key = claimKey(id, sn);
     return (await this.#store.create(key, digest)) || (await this.#store.get(key)) === digest;
   }
 
@@ -191,8 +191,8 @@ export class WitnessStorage {
   }
 
   /** In order, one for each sequence number, since `claimSequenceNumber` lets only one digest have it. */
-  async *getKeyEvents(aid: string): AsyncGenerator<KeyEventMessage> {
-    for await (const parts of this.#scanEvents(aid)) {
+  async *getKeyEvents(id: string): AsyncGenerator<KeyEventMessage> {
+    for await (const parts of this.#scanEvents(id)) {
       const message = await reassemble(parts);
       if (message) {
         yield message;
@@ -201,8 +201,8 @@ export class WitnessStorage {
   }
 
   /** Groups a scan into one `EventParts` per (sn, digest), in key order. */
-  async *#scanEvents(aid: string): AsyncGenerator<EventParts> {
-    const prefix = kelPrefix(aid);
+  async *#scanEvents(id: string): AsyncGenerator<EventParts> {
+    const prefix = kelPrefix(id);
     let current: EventParts | null = null;
 
     for await (const entry of this.#store.scan(prefix)) {
@@ -246,8 +246,8 @@ export class WitnessStorage {
    * announcement, since the newest one is the one that counts. Workers that start at once all get
    * the time of whoever claims the slot.
    */
-  async announce(aid: string, url: string | null): Promise<Date> {
-    const prefix = announcementPrefix(aid);
+  async announce(id: string, url: string | null): Promise<Date> {
+    const prefix = announcementPrefix(id);
 
     for (let attempt = 0; attempt < ORDINAL_ATTEMPTS; attempt++) {
       const tail = await this.#store.last(prefix);
@@ -264,7 +264,7 @@ export class WitnessStorage {
       }
     }
 
-    throw new Error(`Could not store the URL of ${aid} after ${ORDINAL_ATTEMPTS} attempts`);
+    throw new Error(`Could not store the URL of ${id} after ${ORDINAL_ATTEMPTS} attempts`);
   }
 
   /**
@@ -273,8 +273,8 @@ export class WitnessStorage {
    * claimed rather than written and a loss moves up to the next one. On a store
    * with one writer the first attempt always wins and this is a plain insert.
    */
-  async saveMailboxEntry(pre: string, topic: string, message: KeriMessage): Promise<void> {
-    const prefix = mailboxPrefix(pre, topic);
+  async saveMailboxEntry(id: string, topic: string, message: KeriMessage): Promise<void> {
+    const prefix = mailboxPrefix(id, topic);
     const value = encodeMessage(message);
     const tail = await this.#store.last(prefix);
     let next = tail === null ? 0 : readOrdinal(tail, prefix) + 1;
@@ -287,13 +287,13 @@ export class WitnessStorage {
       next++;
     }
 
-    throw new Error(`Could not claim a mailbox ordinal for ${pre} after ${ORDINAL_ATTEMPTS} attempts`);
+    throw new Error(`Could not claim a mailbox ordinal for ${id} after ${ORDINAL_ATTEMPTS} attempts`);
   }
 
   // `offset` is the inclusive start ordinal — KERIpy's poller sends
   // lastSeenId + 1 and expects that entry to be the first one back.
-  async *getMailboxEntries(pre: string, topic: string, offset: number): AsyncGenerator<MailboxEntry> {
-    const prefix = mailboxPrefix(pre, topic);
+  async *getMailboxEntries(id: string, topic: string, offset: number): AsyncGenerator<MailboxEntry> {
+    const prefix = mailboxPrefix(id, topic);
     for await (const entry of this.#store.scan(prefix, { start: `${prefix}${ordinal(offset)}` })) {
       yield { id: readOrdinal(entry.key, prefix), message: await decodeMessage(entry.value) };
     }
@@ -304,7 +304,7 @@ export class WitnessStorage {
    * without a cap a mailbox grows forever.
    *
    * The newest entry is never pruned: the next ordinal is derived from the
-   * surviving tail, so emptying a (pre, topic) would restart the sequence at 0
+   * surviving tail, so emptying a (id, topic) would restart the sequence at 0
    * and silently invalidate every client cursor pointing past it.
    */
   async #prune(prefix: string, latest: number): Promise<void> {
