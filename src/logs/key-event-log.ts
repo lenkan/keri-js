@@ -237,6 +237,11 @@ export function reopen(log: Identifier): PendingEvent {
   return new Pending(getEntries(log));
 }
 
+/** The log, with what `pending` adds to it. Throws when they disagree. */
+export function join(log: Identifier, pending: PendingEvent): PendingEvent {
+  return new Pending(combine(getEntries(log), getEntries(pending)));
+}
+
 /** The log before the event at `sequence`, or null when that is its inception */
 export function before(log: Identifier | PendingEvent, sequence: number): PendingEvent | null {
   const entries = getEntries(log).slice(0, sequence);
@@ -583,7 +588,8 @@ function tryAnchor(entries: Entries, delegator: Identifier): Entries {
     }
 
     const seal: SourceSeal = { sequence: Number.parseInt(anchoring.body.s, 16), digest: anchoring.body.d };
-    return { ...entry, delegator, message: { ...entry.message, sourceSeals: [seal] } };
+    // A copy, so that what is committed to the delegator later is not seen from here
+    return { ...entry, delegator: copyLog(delegator), message: { ...entry.message, sourceSeals: [seal] } };
   });
 }
 

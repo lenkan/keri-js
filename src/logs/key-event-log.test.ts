@@ -429,6 +429,20 @@ describe(basename(import.meta.url), () => {
   });
 
   describe("from", () => {
+    test("should not look for an anchor in what is committed to the delegator later", () => {
+      const company = Identifier.from(signedInception());
+      const dip = incept({ keys: [second.publicKey], next: [third.publicKeyDigest], delegator: company.id });
+      const inception = dip.sign(second);
+      company.commit(company.interact([inception.seal]).sign(first));
+      const team = Identifier.from(inception.anchor(company));
+      const next = generateKeyPair();
+      const rotation = team.rotate({ keys: [third.publicKey], next: [next.publicKeyDigest] }).sign(third);
+
+      company.commit(company.interact([rotation.seal]).sign(first));
+
+      assert.equal(propose(rotation.message, team).missing.anchor, company.id);
+    });
+
     test("should throw while a signature is missing", () => {
       const inception = incept({ keys: [first.publicKey], next: [second.publicKeyDigest] });
 
