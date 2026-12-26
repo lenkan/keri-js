@@ -9,7 +9,7 @@ const [first, second, third] = [generateKeyPair(), generateKeyPair(), generateKe
 const witness = generateKeyPair({ nonTransferable: true });
 const timestamp = new Date("2026-12-20T12:00:00.000Z");
 
-function createLog(version: 1 | 2 = 1): Identifier {
+function createIdentifier(version: 1 | 2 = 1): Identifier {
   return Identifier.from(incept({ version, keys: [first.publicKey], next: [second.publicKeyDigest] }).sign(first));
 }
 
@@ -29,7 +29,7 @@ function createWitness(): Identifier {
 describe(basename(import.meta.url), () => {
   describe("reply", () => {
     test("should be signed by the current keys, and read back in words", () => {
-      const alice = createLog();
+      const alice = createIdentifier();
       const pending = alice.reply({ route: "/end/role/add", data: { cid: alice.id }, timestamp });
 
       assert.deepEqual(pending.missing.signatures, [first.publicKey]);
@@ -54,20 +54,20 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should throw on a commit without a signature", () => {
-      const alice = createLog();
+      const alice = createIdentifier();
 
       assert.throws(() => SignedMessage.from(alice.reply({ route: "/end/role/add", data: {} })), /needs a signature/);
     });
 
     test("should throw on a key that is not one of the identifier", () => {
-      const alice = createLog();
+      const alice = createIdentifier();
       const pending = alice.reply({ route: "/end/role/add", data: {} });
 
       assert.throws(() => pending.sign(third), /is not a signing key/);
     });
 
     test("should throw on a whole number as a key in what is to be signed", () => {
-      const alice = createLog();
+      const alice = createIdentifier();
       const body = { "2024": 1 };
 
       assert.throws(() => alice.reply({ route: "/r", data: body }), /data has the key "2024"/);
@@ -79,7 +79,7 @@ describe(basename(import.meta.url), () => {
 
   describe("exchange", () => {
     test("should name the recipient and the exchange it answers", () => {
-      const alice = createLog();
+      const alice = createIdentifier();
       const pending = alice.exchange({
         route: "/challenge/response",
         recipient: third.publicKey,
@@ -95,7 +95,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should be made in version 2 for a log in version 2", () => {
-      const alice = createLog(2);
+      const alice = createIdentifier(2);
       const pending = alice.exchange({ route: "/challenge/response", data: {} });
 
       assert.match(new TextDecoder().decode(pending.raw), /"v":"KERICAACAAJSONAA/);
@@ -122,7 +122,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should leave out the signatures of others", () => {
-      const pending = createLog().exchange({ route: "/r" });
+      const pending = createIdentifier().exchange({ route: "/r" });
       const other = createGroup().exchange({ route: "/r" }).sign(first).message;
       const message = {
         ...pending.sign(first).message,
@@ -137,14 +137,14 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should throw on another message", () => {
-      const alice = createLog();
+      const alice = createIdentifier();
       const other = alice.exchange({ route: "/other" }).sign(first);
 
       assert.throws(() => alice.exchange({ route: "/r" }).attach(other.message), /copy is of another message/);
     });
 
     test("should throw on a signature that names another establishment event", () => {
-      const before = createLog();
+      const before = createIdentifier();
       const after = Identifier.from(
         before.rotate({ keys: [second.publicKey], next: [third.publicKeyDigest] }).sign(second),
       );
@@ -155,7 +155,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should throw on a signature by another key", () => {
-      const pending = createLog().exchange({ route: "/r" });
+      const pending = createIdentifier().exchange({ route: "/r" });
       const signed = pending.sign(first).message;
       const [endorsement] = signed.endorsements;
       const signatures = [signRaw(pending.raw, third.privateKey, 0)];
@@ -168,7 +168,7 @@ describe(basename(import.meta.url), () => {
   });
 
   test("should be readable by someone who only has the log as messages", () => {
-    const alice = createLog();
+    const alice = createIdentifier();
     const [inception] = alice.messages;
     const copy = Identifier.from(propose(inception));
     const message = alice.exchange({ route: "/r", timestamp }).sign(first).message;

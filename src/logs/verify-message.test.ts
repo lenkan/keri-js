@@ -9,7 +9,7 @@ import { createReceipt, Identifier, incept, SignedMessage, verifyMessage } from 
 const [first, second, third] = [generateKeyPair(), generateKeyPair(), generateKeyPair()];
 const witness = generateKeyPair({ nonTransferable: true });
 
-function createLog(version: 1 | 2 = 1): Identifier {
+function createIdentifier(version: 1 | 2 = 1): Identifier {
   return Identifier.from(incept({ version, keys: [first.publicKey], next: [second.publicKeyDigest] }).sign(first));
 }
 
@@ -25,7 +25,7 @@ async function read(stream: Uint8Array): Promise<RoutedMessage> {
 
 describe(basename(import.meta.url), () => {
   test("should verify a reply that has been written and read", async () => {
-    const alice = createLog();
+    const alice = createIdentifier();
     const pending = alice.reply({ route: "/end/role/add", data: { cid: alice.id } });
     const signed = SignedMessage.from(pending.sign(first));
 
@@ -36,7 +36,7 @@ describe(basename(import.meta.url), () => {
   });
 
   test("should verify a query in version 2", async () => {
-    const alice = createLog(2);
+    const alice = createIdentifier(2);
     const pending = alice.query({ route: "mbx", query: { topics: { "/receipt": 0 } } });
     const signed = SignedMessage.from(pending.sign(first));
 
@@ -59,7 +59,7 @@ describe(basename(import.meta.url), () => {
   });
 
   test("should throw on a message without a signature by the sender", () => {
-    const alice = createLog();
+    const alice = createIdentifier();
     const pending = alice.reply({ route: "/end/role/add", data: {} });
 
     assert.throws(() => verifyMessage(pending.message, alice), /not signed by enough keys/);
@@ -68,24 +68,24 @@ describe(basename(import.meta.url), () => {
   test("should throw on a message signed by someone else", () => {
     const signed = SignedMessage.from(createOther().reply({ route: "/end/role/add", data: {} }).sign(third));
 
-    assert.throws(() => verifyMessage(signed.message, createLog()), /not signed by enough keys/);
+    assert.throws(() => verifyMessage(signed.message, createIdentifier()), /not signed by enough keys/);
   });
 
   test("should throw on an exchange from another sender", () => {
     const pending = createOther().exchange({ route: "/challenge/response", data: {} });
 
-    assert.throws(() => verifyMessage(pending.message, createLog()), /is from/);
+    assert.throws(() => verifyMessage(pending.message, createIdentifier()), /is from/);
   });
 
   test("should throw on a message that is not a query, a reply or an exchange", () => {
-    const alice = createLog();
+    const alice = createIdentifier();
     const [inception] = alice.messages;
 
     assert.throws(() => verifyMessage(inception as unknown as RoutedMessage, alice), /A key-event message is not/);
   });
 
   test("should verify a message signed before a rotation, and say that its keys are not current", async () => {
-    let alice = createLog();
+    let alice = createIdentifier();
     const signed = SignedMessage.from(alice.exchange({ route: "/ipex/grant", data: {} }).sign(first));
 
     const rotation = alice.rotate({ keys: [second.publicKey], next: [third.publicKeyDigest] });
@@ -102,14 +102,14 @@ describe(basename(import.meta.url), () => {
   });
 
   test("should say that the keys of a message are current when they are the latest", async () => {
-    const alice = createLog();
+    const alice = createIdentifier();
     const signed = SignedMessage.from(alice.exchange({ route: "/ipex/grant", data: {} }).sign(first));
 
     assert.equal(verifyMessage(await read(encode(signed.messages)), alice).current, true);
   });
 
   test("should throw on a message that names an event that is not in the log", () => {
-    const alice = createLog();
+    const alice = createIdentifier();
     const signed = SignedMessage.from(alice.exchange({ route: "/ipex/grant", data: {} }).sign(first));
     const [endorsement] = signed.message.endorsements;
     const elsewhere = { ...endorsement, establishment: { sequence: 1, digest: alice.id } };
@@ -121,7 +121,7 @@ describe(basename(import.meta.url), () => {
   });
 
   test("should give the body that is signed, and not what a copy says", () => {
-    const alice = createLog();
+    const alice = createIdentifier();
     const { message } = alice.reply({ route: "/r", data: { role: "guest" } }).sign(first);
     const changed = { ...message, body: { ...message.body, a: { role: "admin" } } } as RoutedMessage;
 
@@ -132,7 +132,7 @@ describe(basename(import.meta.url), () => {
   });
 
   test("should give the embedded bodies that are signed, and not what a copy says", () => {
-    const alice = createLog();
+    const alice = createIdentifier();
     const [evt] = alice.messages;
     const { message } = alice.exchange({ route: "/fwd", embeds: { evt } }).sign(first);
     const changed = { ...message, embeds: { evt: { ...evt, body: { ...evt.body, s: "9" } } } } as RoutedMessage;
@@ -141,7 +141,7 @@ describe(basename(import.meta.url), () => {
   });
 
   test("should throw on an embedded message other than the one that is signed", () => {
-    const alice = createLog();
+    const alice = createIdentifier();
     const [evt] = alice.messages;
     const [other] = createOther().messages;
     const { message } = alice.exchange({ route: "/fwd", embeds: { evt } }).sign(first);
@@ -153,7 +153,7 @@ describe(basename(import.meta.url), () => {
   });
 
   test("should throw on an exchange whose embedded messages have the wrong SAID", () => {
-    const alice = createLog();
+    const alice = createIdentifier();
     const { body } = alice.exchange({ route: "/fwd", embeds: { evt: alice.messages[0] } }).message;
     assert.ok("e" in body);
     const wrong = encodeEvent({ ...body, d: "", e: { ...body.e, d: alice.id } });
@@ -165,7 +165,7 @@ describe(basename(import.meta.url), () => {
   });
 
   test("should throw on a sender whose inception is not signed", () => {
-    const alice = createLog();
+    const alice = createIdentifier();
     const unsigned = incept({ keys: [first.publicKey], next: [second.publicKeyDigest] });
     const signed = SignedMessage.from(alice.reply({ route: "/end/role/add", data: {} }).sign(first));
 

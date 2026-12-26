@@ -17,14 +17,14 @@ async function fetch(request: Request): Promise<Response> {
   return witness.fetch(request);
 }
 
-function identifiers(): string[] {
+function witnessIds(): string[] {
   return Array.from(witnesses.values(), (witness) => witness.id);
 }
 
 async function resolve(oobi: string): Promise<Identifier | undefined> {
   const response = await fetch(new Request(oobi));
-  const { identifiers: logs } = await verify([response.body ?? ""]);
-  return logs.get(response.headers.get("Keri-Aid") ?? "");
+  const { identifiers } = await verify([response.body ?? ""]);
+  return identifiers.get(response.headers.get("Keri-Aid") ?? "");
 }
 
 describe("keri/witness", () => {
@@ -47,24 +47,24 @@ describe("keri/witness", () => {
     let event = incept({
       keys: [key.publicKey],
       next: [next.publicKeyDigest],
-      witnesses: identifiers(),
+      witnesses: witnessIds(),
       witnessThreshold: 2,
     }).sign(key);
     const { receipts, failures } = await receiptor.collect(event);
     for (const receipt of receipts) {
       event = event.attach(receipt);
     }
-    const log = Identifier.from(event);
+    const alice = Identifier.from(event);
 
     assert.deepEqual(failures, []);
-    const found = await resolve(`${urls[2]}/oobi/${log.id}`);
-    assert.deepEqual(found?.state, log.state);
+    const found = await resolve(`${urls[2]}/oobi/${alice.id}`);
+    assert.deepEqual(found?.state, alice.state);
     assert.equal(found?.events[0].receipts.length, 3);
   });
 
   test("a rotation adds a witness while another is down", async () => {
     const [key, next] = [generateKeyPair(), generateKeyPair()];
-    const [wan, wil, wes] = identifiers();
+    const [wan, wil, wes] = witnessIds();
 
     let inception = incept({
       keys: [key.publicKey],
@@ -83,15 +83,15 @@ describe("keri/witness", () => {
     for (const receipt of receipts) {
       rotation = rotation.attach(receipt);
     }
-    const log = Identifier.from(rotation);
+    const alice = Identifier.from(rotation);
 
     assert.deepEqual(failures, [{ witness: wan, reason: "Fetch failed" }]);
-    assert.deepEqual((await resolve(`${urls[2]}/oobi/${log.id}`))?.state, log.state);
+    assert.deepEqual((await resolve(`${urls[2]}/oobi/${alice.id}`))?.state, alice.state);
   });
 
   test("a message waits in the mailbox of its recipient", async () => {
     const key = generateKeyPair();
-    const [wan] = identifiers();
+    const [wan] = witnessIds();
     let event = incept({ keys: [key.publicKey], next: [], witnesses: [wan] }).sign(key);
     for (const receipt of (await receiptor.collect(event)).receipts) {
       event = event.attach(receipt);

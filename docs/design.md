@@ -1,6 +1,6 @@
 # Design
 
-With `keri` you hold verified logs, propose events, and add the evidence they need. Messages are only what goes in and out.
+With `keri` you hold verified identifiers, propose events, and add the evidence they need. Messages are only what goes in and out.
 
 ## Rules
 

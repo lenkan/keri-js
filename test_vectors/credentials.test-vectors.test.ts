@@ -5,7 +5,6 @@ import path from "node:path";
 import test, { describe } from "node:test";
 import { decodePrimitive, decodeUtf8, indexedSignatures } from "../src/cesr/main.ts";
 import {
-  createCredential,
   createRegistry,
   type EventSeal,
   ed25519Signer,
@@ -124,7 +123,7 @@ function rebuildIssuance(log: Log, iss: Case, registry: Registry, issuer: Identi
   assert.ok(acdc, `${iss.name} issues ${String(iss.sad.i)}, which the log does not carry`);
 
   const { d, i, dt, ...claims } = acdc.sad.a as Record<string, unknown>;
-  const credential = createCredential({
+  const issuing = issue({
     registry,
     schema: acdc.sad.s as string,
     issuee: i as string | undefined,
@@ -134,13 +133,13 @@ function rebuildIssuance(log: Log, iss: Case, registry: Registry, issuer: Identi
     timestamp: new Date(dt as string),
   });
 
-  return Issuance.from(issue(credential, { timestamp: new Date(iss.sad.dt as string) }).anchor(issuer));
+  return Issuance.from(issuing.anchor(issuer));
 }
 
 /** Every event and credential, with the API */
 function rebuild(log: Log): Rebuilt[] {
   const available = new Map(log.controllers.map((key) => [key.public, signerFor(key)]));
-  const logs = new Map<string, Identifier>();
+  const identifiers = new Map<string, Identifier>();
   const registries = new Map<string, Registry>();
   const issuances = new Map<string, Issuance>();
 
@@ -152,7 +151,7 @@ function rebuild(log: Log): Rebuilt[] {
         event,
       );
       const committed = Identifier.from(signed);
-      logs.set(committed.id, committed);
+      identifiers.set(committed.id, committed);
       return signed.message;
     }
 
@@ -171,12 +170,12 @@ function rebuild(log: Log): Rebuilt[] {
             ),
           };
         case "ixn": {
-          const issuer = logs.get(sad.i as string);
+          const issuer = identifiers.get(sad.i as string);
           assert.ok(issuer, `${entry.name} extends ${String(sad.i)}, which has no inception yet`);
           return { entry, message: sign(issuer.interact((sad.a as Record<string, unknown>[]).map(seal))) };
         }
         case "vcp": {
-          const issuer = logs.get(sad.ii as string);
+          const issuer = identifiers.get(sad.ii as string);
           assert.ok(issuer, `${entry.name} is anchored in ${String(sad.ii)}, which has no KEL yet`);
           const registry = Registry.from(createRegistry(issuer, { nonce: sad.n as string }).anchor(issuer));
           registries.set(registry.id, registry);
@@ -185,7 +184,7 @@ function rebuild(log: Log): Rebuilt[] {
         case "iss": {
           const registry = registries.get(sad.ri as string);
           assert.ok(registry, `${entry.name} is in ${String(sad.ri)}, which has no inception yet`);
-          const issuer = logs.get(registry.issuer);
+          const issuer = identifiers.get(registry.issuer);
           assert.ok(issuer, `${entry.name} is anchored in ${registry.issuer}, which has no KEL yet`);
           const issuance = rebuildIssuance(log, entry, registry, issuer);
           issuances.set(issuance.credential.said, issuance);
@@ -280,12 +279,12 @@ describe(path.parse(import.meta.url).base, () => {
           });
 
           test("settles the same key state", async () => {
-            const { identifiers: logs } = await verify([stream]);
+            const { identifiers } = await verify([stream]);
 
-            for (const [identifier, expected] of Object.entries(log.states)) {
-              const settled = logs.get(identifier);
-              assert.strictEqual(settled?.state.sequence, Number.parseInt(expected.s, 16), identifier);
-              assert.strictEqual(settled?.messages.at(-1)?.body.d, expected.d, identifier);
+            for (const [id, expected] of Object.entries(log.states)) {
+              const settled = identifiers.get(id);
+              assert.strictEqual(settled?.state.sequence, Number.parseInt(expected.s, 16), id);
+              assert.strictEqual(settled?.messages.at(-1)?.body.d, expected.d, id);
             }
           });
 

@@ -15,10 +15,9 @@ import {
 import { readEdges } from "./credential.ts";
 import {
   before,
-  copyLog,
+  copyIdentifier,
   getStanding,
-  type Identifier,
-  isLog,
+  Identifier,
   isPending,
   join,
   type PendingEvent,
@@ -26,14 +25,14 @@ import {
   reopen,
   settle,
 } from "./identifier.ts";
-import { copyIssuance, type Issuance, isIssuance, loadIssuance, loadRevocation } from "./issuance.ts";
-import { isRegistry, loadRegistry, type Registry } from "./registry.ts";
+import { copyIssuance, Issuance, loadIssuance, loadRevocation } from "./issuance.ts";
+import { loadRegistry, Registry } from "./registry.ts";
 import type { SignedMessage } from "./signed-message.ts";
 import { verifyMessage } from "./verify-message.ts";
 
 export interface Verification {
   readonly identifiers: ReadonlyMap<string, Identifier>;
-  /** Logs with valid events that still lack something. `identifiers` has the part before them, if there is one. */
+  /** Valid events that still lack something. `identifiers` has the ones before them, if they are complete. */
   readonly pending: ReadonlyMap<string, PendingEvent>;
   readonly registries: ReadonlyMap<string, Registry>;
   /** By the SAID of the credential */
@@ -47,8 +46,8 @@ export interface Verification {
    */
   readonly referenced: readonly string[];
   /**
-   * The identifiers, registries and credentials that are not as they were in the logs and earlier results that
-   * were given, or were not there. These are what to store.
+   * The identifiers, registries and credentials that are not as they were in what was given, or were not there.
+   * These are what to store.
    */
   readonly changed: ReadonlySet<string>;
   readonly problems: readonly Problem[];
@@ -58,7 +57,7 @@ export interface Verification {
 export interface Problem {
   /** `stream` when the rest of one cannot be read, and `malformed` when a message is not what it says it is */
   readonly kind: "stream" | "malformed" | "identifier" | "registry" | "issuance" | "message";
-  /** The identifier of the log or registry, or the SAID of the credential or message, when it is known */
+  /** The `id` of the identifier or registry, or the SAID of the credential or message, when it is known */
   readonly subject: string | null;
   /** For people to read. The text can change. */
   readonly detail: string;
@@ -67,7 +66,7 @@ export interface Problem {
 export type VerifyInput = ParseInput | Encodable | Verification;
 
 /**
- * Logs and earlier results are known: they are verified already, and win over the streams and messages that
+ * Identifiers and earlier results are known: they are verified already, and win over the streams and messages that
  * are received, wherever they are in the list. Where two that are known disagree the first one wins, and so
  * does the first of two that are received. A pending event gives way to one that has come further: a complete
  * one, or a signed one when it is not signed.
@@ -84,7 +83,7 @@ export async function verify(input: readonly VerifyInput[]): Promise<Verificatio
   for (const item of input) {
     if (!isInput(item)) {
       throw new TypeError(
-        `Expected a list of streams, bytes, messages, logs and results, got ${Object.prototype.toString.call(item)}`,
+        `Expected a list of streams, bytes, messages, identifiers and results, got ${Object.prototype.toString.call(item)}`,
       );
     }
   }
@@ -125,15 +124,15 @@ export async function verify(input: readonly VerifyInput[]): Promise<Verificatio
 }
 
 class Known {
-  readonly logs = new Map<string, Identifier>();
+  readonly identifiers = new Map<string, Identifier>();
   readonly pending = new Map<string, PendingEvent>();
   readonly registries = new Map<string, Registry>();
   readonly issuances = new Map<string, Issuance>();
   readonly referenced = new Set<string>();
 
   addResult(result: Verification): void {
-    for (const log of result.identifiers.values()) {
-      this.add(log);
+    for (const identifier of result.identifiers.values()) {
+      this.add(identifier);
     }
     for (const pending of result.pending.values()) {
       this.add(pending);
@@ -150,23 +149,23 @@ class Known {
   }
 
   add(item: Identifier | PendingEvent | Registry | Issuance): void {
-    if (isLog(item)) {
-      keep(this.logs, item.id, copyLog(item));
+    if (item instanceof Identifier) {
+      keep(this.identifiers, item.id, copyIdentifier(item));
     } else if (isPending(item)) {
       keep(this.pending, item.id, item);
-    } else if (isRegistry(item)) {
+    } else if (item instanceof Registry) {
       keep(this.registries, item.id, item);
-    } else if (isIssuance(item)) {
+    } else if (item instanceof Issuance) {
       keep(this.issuances, item.credential.said, copyIssuance(item));
     } else {
-      throw new TypeError("Not a log, pending event, registry or issuance made by keri");
+      throw new TypeError("Not an identifier, pending event, registry or issuance made by keri");
     }
   }
 }
 
 class Run {
   readonly #known: Known;
-  readonly #logs: Map<string, Identifier>;
+  readonly #identifiers: Map<string, Identifier>;
   readonly #pending: Map<string, PendingEvent>;
   readonly #registries: Map<string, Registry>;
   readonly #issuances: Map<string, Issuance>;
@@ -185,7 +184,7 @@ class Run {
 
   constructor(known: Known, received: readonly KeriMessage[]) {
     this.#known = known;
-    this.#logs = new Map(known.logs);
+    this.#identifiers = new Map(known.identifiers);
     this.#pending = new Map(known.pending);
     this.#registries = new Map(known.registries);
     this.#issuances = new Map(known.issuances);
@@ -197,14 +196,14 @@ class Run {
   }
 
   run(): Verification {
-    for (const identifier of this.#pending.keys()) {
-      this.#reconcile(identifier);
+    for (const id of this.#pending.keys()) {
+      this.#reconcile(id);
     }
-    for (const identifier of new Set([...this.#keyEvents.keys(), ...this.#receipts.keys()])) {
-      this.#loadLog(identifier);
+    for (const id of new Set([...this.#keyEvents.keys(), ...this.#receipts.keys()])) {
+      this.#loadIdentifier(id);
     }
-    for (const [identifier, inception] of this.#inceptions) {
-      this.#loadRegistry(identifier, inception);
+    for (const [id, inception] of this.#inceptions) {
+      this.#loadRegistry(id, inception);
     }
     for (const said of new Set([...this.#credentials.keys(), ...this.#transactions.keys()])) {
       this.#loadIssuance(said);
@@ -214,7 +213,7 @@ class Run {
     }
 
     return {
-      identifiers: this.#logs,
+      identifiers: this.#identifiers,
       pending: this.#pending,
       registries: this.#registries,
       issuances: this.#issuances,
@@ -228,7 +227,7 @@ class Run {
   #changed(): Set<string> {
     const known = this.#known;
     return new Set([
-      ...changedIn(this.#logs, known.logs),
+      ...changedIn(this.#identifiers, known.identifiers),
       ...changedIn(this.#pending, known.pending),
       ...changedIn(this.#registries, known.registries),
       ...changedIn(this.#issuances, known.issuances),
@@ -299,72 +298,71 @@ class Run {
     }
   }
 
-  /** A known log can have been committed to since the pending event next to it was made */
-  #reconcile(identifier: string): void {
-    const log = this.#logs.get(identifier);
-    const pending = this.#pending.get(identifier);
-    if (!log || !pending) {
+  /** A known identifier can have been committed to since the pending event next to it was made */
+  #reconcile(id: string): void {
+    const identifier = this.#identifiers.get(id);
+    const pending = this.#pending.get(id);
+    if (!identifier || !pending) {
       return;
     }
 
     let joined: PendingEvent;
     try {
-      joined = join(log, pending);
+      joined = join(identifier, pending);
     } catch (error) {
-      this.#pending.delete(identifier);
-      this.#report("identifier", identifier, error);
+      this.#pending.delete(id);
+      this.#report("identifier", id, error);
       return;
     }
 
     const settled = settle(joined);
-    if (settled.log && fingerprint(settled.log) !== fingerprint(log)) {
-      this.#logs.set(identifier, settled.log);
+    if (settled.identifier && fingerprint(settled.identifier) !== fingerprint(identifier)) {
+      this.#identifiers.set(id, settled.identifier);
     }
     if (!settled.pending) {
-      this.#pending.delete(identifier);
+      this.#pending.delete(id);
     } else if (fingerprint(settled.pending) !== fingerprint(pending)) {
-      this.#pending.set(identifier, settled.pending);
+      this.#pending.set(id, settled.pending);
     }
   }
 
-  #loadLog(identifier: string): Identifier | null {
-    if (this.#loaded.has(identifier)) {
-      return this.#logs.get(identifier) ?? null;
+  #loadIdentifier(id: string): Identifier | null {
+    if (this.#loaded.has(id)) {
+      return this.#identifiers.get(id) ?? null;
     }
-    this.#loaded.add(identifier);
+    this.#loaded.add(id);
 
-    // What is pending has all of the log, since they are reconciled
-    const before = this.#pending.get(identifier) ?? this.#logs.get(identifier) ?? null;
-    let current: PendingEvent | null = before && isLog(before) ? reopen(before) : before;
+    // What is pending has all the events of the identifier, since they are reconciled
+    const before = this.#pending.get(id) ?? this.#identifiers.get(id) ?? null;
+    let current: PendingEvent | null = before instanceof Identifier ? reopen(before) : before;
 
-    const events = (this.#keyEvents.get(identifier) ?? []).toSorted((a, b) => sequenceNumber(a) - sequenceNumber(b));
+    const events = (this.#keyEvents.get(id) ?? []).toSorted((a, b) => sequenceNumber(a) - sequenceNumber(b));
     for (const event of events) {
       try {
         current = next(current, event);
       } catch (error) {
-        this.#report("identifier", identifier, error);
+        this.#report("identifier", id, error);
       }
     }
 
-    for (const receipt of this.#receipts.get(identifier) ?? []) {
+    for (const receipt of this.#receipts.get(id) ?? []) {
       try {
         if (!current) {
           throw new Error(`The receipt is for ${signedBody(receipt).d}, and there is no log`);
         }
         current = current.attach(receipt);
       } catch (error) {
-        this.#report("identifier", identifier, error);
+        this.#report("identifier", id, error);
       }
     }
 
-    const delegator = current?.state.delegator;
-    if (current && !current.complete && delegator) {
-      const log = this.#loadLog(delegator);
-      if (log?.state.doNotDelegate) {
-        this.#report("identifier", identifier, `Its delegator ${delegator} does not delegate`);
-      } else if (log) {
+    if (current && !current.complete && current.state.delegator) {
+      const delegator = this.#loadIdentifier(current.state.delegator);
+      if (delegator?.state.doNotDelegate) {
+        this.#report("identifier", id, `Its delegator ${delegator.id} does not delegate`);
+      } else if (delegator) {
         try {
-          current = current.anchor(log);
+          current = current.anchor(delegator);
         } catch {
           // Stays pending, which says what is missing.
         }
@@ -372,37 +370,37 @@ class Run {
     }
 
     if (current && before && fingerprint(current) !== fingerprint(before)) {
-      this.#logs.delete(identifier);
-      this.#pending.delete(identifier);
+      this.#identifiers.delete(id);
+      this.#pending.delete(id);
     }
 
-    if (current && !this.#logs.has(identifier) && !this.#pending.has(identifier)) {
-      const { log, pending } = settle(current);
-      if (log) {
-        this.#logs.set(identifier, log);
+    if (current && !this.#identifiers.has(id) && !this.#pending.has(id)) {
+      const { identifier, pending } = settle(current);
+      if (identifier) {
+        this.#identifiers.set(id, identifier);
       }
       if (pending) {
-        this.#pending.set(identifier, pending);
+        this.#pending.set(id, pending);
       }
     }
 
-    return this.#logs.get(identifier) ?? null;
+    return this.#identifiers.get(id) ?? null;
   }
 
-  #loadRegistry(identifier: string, inception: RegistryMessage): void {
-    if (this.#registries.has(identifier)) {
+  #loadRegistry(id: string, inception: RegistryMessage): void {
+    if (this.#registries.has(id)) {
       return;
     }
 
     try {
       const body = signedBody(inception);
-      const issuer = "ii" in body ? this.#logs.get(body.ii) : undefined;
+      const issuer = "ii" in body ? this.#identifiers.get(body.ii) : undefined;
       if (!issuer) {
         throw new Error(`The log of its issuer is not known`);
       }
-      this.#registries.set(identifier, loadRegistry(inception, issuer));
+      this.#registries.set(id, loadRegistry(inception, issuer));
     } catch (error) {
-      this.#report("registry", identifier, error);
+      this.#report("registry", id, error);
     }
   }
 
@@ -443,12 +441,12 @@ class Run {
     }
   }
 
-  #issuer(identifier: string): Identifier {
-    const log = this.#logs.get(identifier);
-    if (!log) {
-      throw new Error(`The log of issuer ${identifier} is not known`);
+  #issuer(id: string): Identifier {
+    const issuer = this.#identifiers.get(id);
+    if (!issuer) {
+      throw new Error(`The log of issuer ${id} is not known`);
     }
-    return log;
+    return issuer;
   }
 
   #verifyMessage(message: RoutedMessage): void {
@@ -458,12 +456,12 @@ class Run {
         return;
       }
 
-      const sender = claimedSender(message);
-      const log = sender && this.#logs.get(sender);
-      if (!log) {
-        throw new Error(`The log of its sender ${sender ?? ""} is not known`);
+      const id = claimedSender(message);
+      const sender = id && this.#identifiers.get(id);
+      if (!sender) {
+        throw new Error(`The log of its sender ${id ?? ""} is not known`);
       }
-      this.#messages.push(verifyMessage(message, log));
+      this.#messages.push(verifyMessage(message, sender));
     } catch (error) {
       this.#report("message", said, error);
     }
@@ -471,7 +469,12 @@ class Run {
 }
 
 function isKnown(item: VerifyInput): item is Identifier | PendingEvent | Registry | Issuance {
-  return typeof item === "object" && (isLog(item) || isPending(item) || isRegistry(item) || isIssuance(item));
+  return (
+    item instanceof Identifier ||
+    item instanceof Registry ||
+    item instanceof Issuance ||
+    (typeof item === "object" && isPending(item))
+  );
 }
 
 function isStream(item: VerifyInput): item is ParseInput {
@@ -520,8 +523,8 @@ function next(current: PendingEvent | null, event: KeyEventMessage): PendingEven
 }
 
 /** Changes with every event, signature, receipt and anchor, and when a pending event is replaced */
-function fingerprint(log: Identifier | PendingEvent): string {
-  return log.messages
+function fingerprint(identifier: Identifier | PendingEvent): string {
+  return identifier.messages
     .map(
       (message) =>
         `${signedBody(message).d}:${message.signatures.length}:${message.witnessSignatures.length}:${message.sourceSeals.length}`,

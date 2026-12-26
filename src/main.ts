@@ -1,7 +1,7 @@
 /**
  * The public surface.
  *
- * You hold verified logs, propose events, and add the evidence they need: signatures, receipts and
+ * You hold verified identifiers, propose events, and add the evidence they need: signatures, receipts and
  * anchors. An event that is not complete is a `PendingEvent`, and an `Identifier`, a verified key event
  * log, only has complete ones:
  *
@@ -11,7 +11,7 @@
  * Messages are what goes in and out, and are read and written with `parse` and `encode`, so none of
  * this needs `keri/cesr`. A registry and the issuance of a credential are logs too, anchored by the
  * issuer instead of signed. `commit` is all that changes a log. What is received goes through `verify`,
- * which gives logs and nothing that is not verified.
+ * which gives nothing that is not verified.
  */
 
 export type {
@@ -67,8 +67,7 @@ export type {
 export { digest, ed25519Signer, encodePublicKey, generateKeyPair } from "./keys/main.ts";
 export type {
   Credential,
-  CredentialArgs,
-  IssueOptions,
+  IssueArgs,
   KeyState,
   LogEvent,
   PendingEvent,
@@ -82,7 +81,6 @@ export type {
   VerifyInput,
 } from "./logs/main.ts";
 export {
-  createCredential,
   createReceipt,
   createRegistry,
   Identifier,

@@ -6,9 +6,8 @@ import {
   type KeriMessage,
   signedBody,
 } from "../events/main.ts";
-import type { Registry } from "./registry.ts";
 
-/** A document, and nothing about its status */
+/** A document, and nothing about its status. The `Issuance` it comes from says whether it is revoked. */
 export interface Credential {
   readonly said: string;
   readonly schema: string;
@@ -22,21 +21,6 @@ export interface Credential {
   readonly edges: Readonly<Record<string, string>>;
   readonly rules: Readonly<Record<string, unknown>>;
   readonly messages: readonly KeriMessage[];
-}
-
-export interface CredentialArgs {
-  registry: Registry;
-  schema: string;
-  issuee?: string;
-  claims: Record<string, unknown>;
-  edges?: Record<string, unknown>;
-  rules?: Record<string, unknown>;
-  timestamp?: Date;
-}
-
-export function createCredential(args: CredentialArgs): Credential {
-  const { id: registry, issuer } = args.registry;
-  return readCredential(Credentials.createCredential({ ...args, issuer, registry }));
 }
 
 /** Throws when its SAID is wrong, or when it is in no registry. */

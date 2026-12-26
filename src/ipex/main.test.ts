@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
 import {
-  createCredential,
   createRegistry,
   generateKeyPair,
   Identifier,
@@ -29,7 +28,7 @@ function issued() {
   const creating = createRegistry(issuer);
   issuer = anchor(issuer, creating.seal);
   const registry = Registry.from(creating.anchor(issuer));
-  const issuing = issue(createCredential({ registry, schema: SCHEMA, issuee: HOLDER, claims: {} }));
+  const issuing = issue({ registry, schema: SCHEMA, issuee: HOLDER, claims: {} });
   issuer = anchor(issuer, issuing.seal);
   return { issuer, issuance: Issuance.from(issuing.anchor(issuer)) };
 }
