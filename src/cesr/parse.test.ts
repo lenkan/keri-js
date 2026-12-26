@@ -4,6 +4,7 @@ import { ReadableStream } from "node:stream/web";
 import { describe, test } from "node:test";
 import { chunk } from "../../test_utils/chunk.ts";
 import { readFixture } from "../../test_utils/fixture.ts";
+import { nativeEvents } from "../../test_utils/native-events.ts";
 import { concat } from "./array-utils.ts";
 import { decodeBase64Url, encodeBase64Int } from "./base64.ts";
 import { Decoder } from "./decoder.ts";
@@ -225,6 +226,43 @@ describe(basename(import.meta.url), () => {
       const group = encodeUtf8(`-AAD${SIG0}${SIG0}${SIG0}`);
       const frames = await Array.fromAsync(parse(ReadableStream.from([group, group]), { maxBuffer: 200 }));
       assert.equal(frames.length, 2);
+    });
+  });
+
+  describe("native bodies", () => {
+    const { icp, rot, ixn } = nativeEvents;
+    const text = `-_AAACAA${icp.text}${rot.text}${ixn.text}`;
+    const expected = [
+      { type: "genus", genus: "AAA", major: 2, minor: 0 },
+      { type: "group", name: "FixBodyGroup", raw: decodeBase64Url(icp.text.slice(4)) },
+      { type: "group", name: "FixBodyGroup", raw: decodeBase64Url(rot.text.slice(4)) },
+      { type: "group", name: "FixBodyGroup", raw: decodeBase64Url(ixn.text.slice(4)) },
+    ];
+
+    test("should read them as groups in text", async () => {
+      assert.deepEqual(await readAll(text), expected);
+    });
+
+    test("should read them as groups in binary", async () => {
+      assert.deepEqual(await readAll(decodeBase64Url(text)), expected);
+    });
+
+    test("should read them in chunks", async () => {
+      assert.deepEqual(await readAll(ReadableStream.from(chunk(encodeUtf8(text), 1))), expected);
+      assert.deepEqual(await readAll(ReadableStream.from(chunk(encodeUtf8(text), 7))), expected);
+      assert.deepEqual(await readAll(ReadableStream.from(chunk(decodeBase64Url(text), 7))), expected);
+    });
+
+    test("should read the signatures after one", async () => {
+      const frames = await readAll(`-_AAACAA${ixn.text}-KAW${SIG0}`);
+
+      assert.equal(frames.length, 3);
+      assert.deepEqual(frames[1], expected[3]);
+      assert.partialDeepStrictEqual(frames[2], { type: "group", name: "ControllerIdxSigs" });
+    });
+
+    test("should throw on one that is cut off", async () => {
+      await assert.rejects(readAll(`-_AAACAA${ixn.text.slice(0, -4)}`), /Unexpected end of input/);
     });
   });
 

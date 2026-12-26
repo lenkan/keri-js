@@ -3,7 +3,7 @@ import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { AID, indexedSig, KEY, SAID, SIGNATURE } from "../../test_utils/samples.ts";
 import type { TablePrimitive } from "./frames.ts";
-import { decodePrimitive, encodePrimitive } from "./primitive.ts";
+import { decodePrimitive, encodePrimitive, slicePrimitive } from "./primitive.ts";
 import { indexedSignatures } from "./tables/indexed-signatures.ts";
 import { dates, digests, identifiers, keys, numbers, paths, signatures, tags } from "./tables/primitives.ts";
 import type { CodeTable } from "./tables/table.ts";
@@ -138,5 +138,15 @@ describe(basename(import.meta.url), () => {
       () => encodeValue(indexedSignatures, { code: "2B", value: raw, index: 1, ondex: 1 }),
       /Expected no ondex/,
     );
+  });
+
+  test("should slice the primitive that a text starts with", () => {
+    assert.equal(slicePrimitive(identifiers, SAID + AID), SAID);
+    assert.equal(slicePrimitive(paths, `4AADA1s2c1s2c1s2${AID}`), "4AADA1s2c1s2c1s2");
+  });
+
+  test("should throw on slicing a primitive that is cut off", () => {
+    assert.throws(() => slicePrimitive(identifiers, SAID.slice(0, -1)), /Expected 44 characters for code E, got 43/);
+    assert.throws(() => slicePrimitive(paths, "4AADA1s2"), /Expected 16 characters for code 4A, got 8/);
   });
 });
