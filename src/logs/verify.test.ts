@@ -73,6 +73,50 @@ function issued() {
 
 describe(basename(import.meta.url), () => {
   describe("what is given", () => {
+    async function committedAfterVerify() {
+      const inception = witnessed();
+      const log = Identifier.from(receipted(inception));
+      const event = log.interact([]).sign(first);
+      const result = await verify([encode([log, event])]);
+      const identifier = result.identifiers.get(log.id) as Identifier;
+      identifier.commit(receipted(event));
+      const later = identifier.interact([]).sign(first);
+      identifier.commit(receipted(later));
+      return { result, identifier, event };
+    }
+
+    test("should not lose events to a pending event that the log has passed", async () => {
+      const { result, identifier, event } = await committedAfterVerify();
+
+      const again = await verify([result, encode([createReceipt(event, w1)])]);
+
+      assert.equal(again.identifiers.get(identifier.id)?.state.sequence, 2);
+      assert.equal(again.pending.size, 0);
+      assert.deepEqual(again.problems, []);
+    });
+
+    test("should drop a pending event that the log has passed, when nothing is received", async () => {
+      const { result, identifier } = await committedAfterVerify();
+
+      const again = await verify([result]);
+
+      assert.equal(again.identifiers.get(identifier.id)?.state.sequence, 2);
+      assert.equal(again.pending.size, 0);
+      assert.deepEqual([...again.changed], []);
+    });
+
+    test("should drop and report a pending event that the log disagrees with", async () => {
+      const log = createLog();
+      const other = log.interact([{ kind: "digest", digest: SCHEMA }]);
+      const result = await verify([log, encode([other.message])]);
+      log.commit(log.interact([]).sign(first));
+
+      const again = await verify([log, result]);
+
+      assert.equal(again.pending.size, 0);
+      assert.match(again.problems[0].detail, /disagrees with/);
+    });
+
     test("should not change when something is committed to the result", async () => {
       const log = createLog();
 

@@ -19,6 +19,7 @@ import {
   type Identifier,
   isLog,
   isPending,
+  join,
   type PendingEvent,
   propose,
   reopen,
@@ -204,6 +205,9 @@ class Run {
   }
 
   run(): Verification {
+    for (const identifier of this.#pending.keys()) {
+      this.#reconcile(identifier);
+    }
     for (const identifier of new Set([...this.#keyEvents.keys(), ...this.#receipts.keys()])) {
       this.#loadLog(identifier);
     }
@@ -303,13 +307,42 @@ class Run {
     }
   }
 
+  /** A known log can have been committed to since the pending event next to it was made */
+  #reconcile(identifier: string): void {
+    const log = this.#logs.get(identifier);
+    const pending = this.#pending.get(identifier);
+    if (!log || !pending) {
+      return;
+    }
+
+    let joined: PendingEvent;
+    try {
+      joined = join(log, pending);
+    } catch (error) {
+      this.#pending.delete(identifier);
+      this.#report("identifier", identifier, error);
+      return;
+    }
+
+    const settled = settle(joined);
+    if (settled.log && fingerprint(settled.log) !== fingerprint(log)) {
+      this.#logs.set(identifier, settled.log);
+    }
+    if (!settled.pending) {
+      this.#pending.delete(identifier);
+    } else if (fingerprint(settled.pending) !== fingerprint(pending)) {
+      this.#pending.set(identifier, settled.pending);
+    }
+  }
+
   #loadLog(identifier: string): Identifier | null {
     if (this.#loaded.has(identifier)) {
       return this.#logs.get(identifier) ?? null;
     }
     this.#loaded.add(identifier);
 
-    const before = this.#known.pending.get(identifier) ?? this.#known.logs.get(identifier) ?? null;
+    // What is pending has all of the log, since they are reconciled
+    const before = this.#pending.get(identifier) ?? this.#logs.get(identifier) ?? null;
     let current: PendingEvent | null = before && isLog(before) ? reopen(before) : before;
 
     const events = (this.#keyEvents.get(identifier) ?? []).toSorted((a, b) => sequenceNumber(a) - sequenceNumber(b));
