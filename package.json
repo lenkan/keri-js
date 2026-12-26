@@ -35,6 +35,16 @@
       "types": "./dist/ipex/main.d.ts",
       "default": "./dist/ipex/main.js"
     },
+    "./store": {
+      "deno": "./src/store/main.ts",
+      "types": "./dist/store/main.d.ts",
+      "default": "./dist/store/main.js"
+    },
+    "./controller": {
+      "deno": "./src/controller/main.ts",
+      "types": "./dist/controller/main.d.ts",
+      "default": "./dist/controller/main.js"
+    },
     "./witness": {
       "deno": "./src/witness/main.ts",
       "types": "./dist/witness/main.d.ts",

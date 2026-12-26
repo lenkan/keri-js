@@ -27,7 +27,9 @@ const USES: Record<string, readonly string[]> = {
   "core/credentials": ["cesr", "core/keys", "core/messages", "core/identifiers"],
   core: ["cesr", "core/keys", "core/messages", "core/identifiers", "core/credentials"],
   ipex: ["core"],
-  witness: ["cesr", "core"],
+  store: [],
+  controller: ["cesr", "core"],
+  witness: ["cesr", "core", "store"],
 };
 
 function submodule(path: string): string {

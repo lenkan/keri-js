@@ -7,14 +7,14 @@ import { dirname, join } from "node:path";
 import test, { after } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { generateKeyPair, Identifier, incept, type PendingEvent, SignedMessage, verify } from "../src/core/main.ts";
 import {
   type CollectedReceipts,
   createReceiptor,
   createRequest,
   type MailboxReply,
   readMailbox,
-} from "../src/witness/main.ts";
+} from "../src/controller/main.ts";
+import { generateKeyPair, Identifier, incept, type PendingEvent, SignedMessage, verify } from "../src/core/main.ts";
 
 /** The receiptor and the mailbox reader against witnesses of KERIpy. */
 

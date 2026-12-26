@@ -28,4 +28,4 @@ Set `WITNESS_SEED` and `WITNESS_URL` in the project's environment, then `deno de
 
 ## Copying this out
 
-`deno.json` maps `keri/witness` to this repository's source. Point it at `npm:keri/witness` instead.
+`deno.json` maps `keri/store` and `keri/witness` to this repository's source. Point them at `npm:keri/store` and `npm:keri/witness` instead.

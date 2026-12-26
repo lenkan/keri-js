@@ -10,9 +10,9 @@ import {
   type PendingEvent,
   verify,
 } from "../core/main.ts";
-import { MemoryStore } from "./memory-store.ts";
+import { MemoryStore } from "../store/main.ts";
+import { Witness } from "../witness/main.ts";
 import { type CollectedReceipts, createReceiptor, type Receiptor } from "./receiptor.ts";
-import { Witness } from "./witness.ts";
 
 /** Witnesses behind one `fetch`, that can be taken down */
 class Network {

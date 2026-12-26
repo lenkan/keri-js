@@ -1,5 +1,7 @@
 import { generateKeyPair, Identifier, incept } from "keri";
-import { createReceiptor, MemoryStore, Witness } from "keri/witness";
+import { createReceiptor } from "keri/controller";
+import { MemoryStore } from "keri/store";
+import { Witness } from "keri/witness";
 
 const wan = "https://wan.example.com";
 const wil = "https://wil.example.com";

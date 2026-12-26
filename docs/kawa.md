@@ -52,4 +52,4 @@ At the end, every witness has receipted the event and holds every other witness'
 
 ## Implementation
 
-`keri` implements the primitives KAWA is built from: a witness makes a receipt with `createReceipt`, and `event.attach` folds it back onto its event as a wig and counts it against the witness threshold (`src/core/identifiers/identifier.ts`). `keri/witness` is a witness built on them, and has `createReceiptor` for the controller's side: it collects the receipts, and gives each witness those of the others (`src/witness/receiptor.ts`).
+`keri` implements the primitives KAWA is built from: a witness makes a receipt with `createReceipt`, and `event.attach` folds it back onto its event as a wig and counts it against the witness threshold (`src/core/identifiers/identifier.ts`). `keri/witness` is a witness built on them. `createReceiptor` in `keri/controller` is the controller's side: it collects the receipts, and gives each witness those of the others (`src/controller/receiptor.ts`).

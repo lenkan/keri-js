@@ -8,16 +8,5 @@
  */
 
 export type { Logger } from "./logger.ts";
-export { MemoryStore } from "./memory-store.ts";
-export {
-  type CollectedReceipts,
-  createReceiptor,
-  type ReceiptFailure,
-  type Receiptor,
-  type ReceiptorOptions,
-} from "./receiptor.ts";
-export { createRequest } from "./request.ts";
-export { type MailboxReply, readMailbox } from "./sse.ts";
-export type { Entry, ScanOptions, Store } from "./store.ts";
 export { Witness, type WitnessOptions } from "./witness.ts";
 export { WitnessError } from "./witness-error.ts";

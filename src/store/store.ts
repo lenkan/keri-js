@@ -10,8 +10,8 @@ export interface ScanOptions {
 }
 
 /**
- * The whole storage surface a witness needs. Values are opaque: only the
- * witness knows what is inside them.
+ * All the storage that a witness needs. Values are opaque: only what writes
+ * them knows what is inside.
  *
  * Async because the backends are: Deno KV and DynamoDB have no synchronous API
  * at all. Durable Object SQLite and `node:sqlite` are synchronous underneath and

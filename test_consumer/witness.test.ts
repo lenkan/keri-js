@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
 import { generateKeyPair, Identifier, incept, SignedMessage, verify } from "keri";
-import { createReceiptor, createRequest, MemoryStore, type Receiptor, readMailbox, Witness } from "keri/witness";
+import { createReceiptor, createRequest, type Receiptor, readMailbox } from "keri/controller";
+import { MemoryStore } from "keri/store";
+import { Witness } from "keri/witness";
 
 const urls = ["https://wan.example.com", "https://wil.example.com", "https://wes.example.com"];
 

@@ -2,7 +2,8 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import debug from "debug";
 import { generateKeyPair } from "../src/core/main.ts";
-import { type Logger, MemoryStore, Witness } from "../src/witness/main.ts";
+import { MemoryStore } from "../src/store/main.ts";
+import { type Logger, Witness } from "../src/witness/main.ts";
 import { createListener } from "../test_utils/serve.ts";
 
 export interface WitnessEndpoint {

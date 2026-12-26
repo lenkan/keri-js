@@ -1,6 +1,8 @@
 import * as keri from "keri";
 import * as cesr from "keri/cesr";
+import * as controller from "keri/controller";
 import * as ipex from "keri/ipex";
+import * as store from "keri/store";
 import * as witness from "keri/witness";
 import { formatLine } from "./format.ts";
 import { describeError, resolveImports } from "./modules.ts";
@@ -8,7 +10,14 @@ import type { RunnerMessage, RunRequest } from "./run.ts";
 
 const MAX_LINES = 500;
 
-const modules = { keri, "keri/cesr": cesr, "keri/ipex": ipex, "keri/witness": witness };
+const modules = {
+  keri,
+  "keri/cesr": cesr,
+  "keri/ipex": ipex,
+  "keri/store": store,
+  "keri/controller": controller,
+  "keri/witness": witness,
+};
 // The modules below are text, and can only reach the bundled library through a global
 Object.assign(globalThis, { __modules: modules });
 

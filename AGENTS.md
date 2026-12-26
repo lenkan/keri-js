@@ -4,11 +4,11 @@
 
 KERI-JS is a TypeScript implementation of KERI (Key Event Receipt Infrastructure), a cryptographic key management and identity framework. It is a single published package, `keri`. Its core is primitives: pure over bytes, no transport, no storage, no platform.
 
-`src/witness/` is the one thing built on top of them, published separately as `keri/witness`. It does no I/O of its own either — it hands back a `fetch(request)` and reads through a `Store` port the caller supplies — but it owns a wire format, a storage layout and a retention policy, none of which belong on the `keri` surface.
+`src/witness/` and `src/controller/` are built on top of them, and are the two sides of one protocol. They do no I/O of their own either. `keri/witness` hands back a `fetch(request)` and reads through the `Store` of `keri/store`, which the caller supplies, but it owns a wire format, a storage layout and a retention policy, none of which belong on the `keri` surface. `keri/controller` has what a controller says to its witnesses, over a `fetch` that the caller supplies. The two never import each other, except in tests.
 
-Controller, verifier and mailbox-service implementations and the apps that composed them are **not** in this repository. They live on the `legacy` branch.
+A complete controller, and the verifier and mailbox-service implementations and the apps that composed them are **not** in this repository. They live on the `legacy` branch.
 
-Each folder in `src/` is one entry point of the package. `cesr` is bytes, `core` is `keri` itself and is built on it, and the others are built on `core/main.ts` the way a consumer would be. The design, and why, is in `docs/design.md`.
+Each folder in `src/` is one entry point of the package. `cesr` is bytes, `core` is `keri` itself and is built on it, `store` is an interface that uses nothing, and the others are built on `core/main.ts` the way a consumer would be. The design, and why, is in `docs/design.md`.
 
 `src/core/` is split by subject, and not by layer: `keys`, then `messages` (the fields of every message, and reading and writing them), then `identifiers` (key events, seals, receipts, signed messages, and `Identifier`), then `credentials` (`Registry`, `Issuance`, `Credential`). Each uses only those before it. What makes a bare event is next to the class that uses it. `verify.ts` is next to `main.ts`, since it needs all of them.
 
@@ -18,7 +18,7 @@ Each submodule has a `main.ts` that defines what it shows the others. `cesr` als
 
 `demo/` is a page in React and Mantine that also reaches the library through the package name. It shows the programs in `demo/examples/` in an editor, and `demo/runner/` runs them in a Web Worker. The browser runs those files as they are, so they are JavaScript without types in a `.ts` file, and `examples.test.ts` runs them on Node. Write them to be read. The text around each program in `demo/App.tsx` names lines to change, so keep the two in step. The worker has the origin of the page: never run code that comes from a link. `.github/workflows/pages.yaml` deploys it to GitHub Pages on every push to `main`. Its dependencies are dev dependencies of the package.
 
-The package has four entry points: `keri`, `keri/cesr`, `keri/ipex` and `keri/witness`. There are no per-protocol subpaths. `keri/ipex` and `keri/witness` publish names that appear nowhere in `keri`, and are built on it the way a consumer would be: IPEX is one protocol of exchanges that most consumers do not need, and the witness brings a router, an SSE encoder and a storage layout that do not belong in every consumer's bundle.
+The package has six entry points: `keri`, `keri/cesr`, `keri/ipex`, `keri/store`, `keri/controller` and `keri/witness`. There are no per-protocol subpaths. The last four publish names that appear nowhere in `keri`: IPEX is one protocol of exchanges that most consumers do not need, `Store` is shared by what needs storage, and the witness brings a router, an SSE encoder and a storage layout that do not belong in every consumer's bundle.
 
 `node:` builtins may not be imported from `src/` at all; `*.test.ts` files are exempt. This keeps the package runnable on Deno and in the browser, and is enforced by the same script.
 

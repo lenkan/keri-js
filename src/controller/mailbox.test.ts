@@ -5,7 +5,7 @@ import { describe, test } from "node:test";
 import { chunk } from "../../test_utils/chunk.ts";
 import { decodeUtf8, encodeUtf8 } from "../cesr/main.ts";
 import { encode, generateKeyPair, incept, type KeriMessage } from "../core/main.ts";
-import { createMailboxResponse, readMailbox } from "./sse.ts";
+import { readMailbox } from "./mailbox.ts";
 
 function message(): KeriMessage {
   const key = generateKeyPair();
@@ -13,17 +13,8 @@ function message(): KeriMessage {
 }
 
 describe(basename(import.meta.url), () => {
-  test("should read what a witness writes", async () => {
-    const replies = [
-      { id: 0, topic: "/credential", message: message() },
-      { id: 7, topic: "/challenge", message: message() },
-    ];
-
-    assert.deepEqual(await Array.fromAsync(readMailbox(createMailboxResponse(replies))), replies);
-  });
-
   test("should read nothing from an empty mailbox", async () => {
-    assert.deepEqual(await Array.fromAsync(readMailbox(createMailboxResponse([]))), []);
+    assert.deepEqual(await Array.fromAsync(readMailbox(new Response(null, { status: 204 }))), []);
   });
 
   test("should read what KERIpy writes, in any chunks", async () => {

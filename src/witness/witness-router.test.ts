@@ -13,7 +13,7 @@ import {
   type PendingEvent,
   parse,
 } from "../core/main.ts";
-import { MemoryStore } from "./memory-store.ts";
+import { MemoryStore } from "../store/main.ts";
 import { Witness } from "./witness.ts";
 
 function request(path: string, init: RequestInit = {}): Request {
