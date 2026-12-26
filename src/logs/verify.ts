@@ -24,8 +24,7 @@ import {
   propose,
   reopen,
   settle,
-} from "./key-event-log.ts";
-import type { SignedMessage } from "./routed-message.ts";
+} from "./identifier.ts";
 import {
   copyIssuance,
   type Issuance,
@@ -36,7 +35,8 @@ import {
   loadRevocation,
   type Registry,
   readEdges,
-} from "./transaction-log.ts";
+} from "./issuance.ts";
+import type { SignedMessage } from "./routed-message.ts";
 import { verifyMessage } from "./verify-message.ts";
 
 export interface Verification {

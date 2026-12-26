@@ -7,7 +7,7 @@ import {
   verifyEventSaid,
 } from "../events/main.ts";
 import { digestCode } from "../keys/main.ts";
-import { findSpeaker, type Identifier, type PendingEvent } from "./key-event-log.ts";
+import { findSpeaker, type Identifier, type PendingEvent } from "./identifier.ts";
 import { pendingMessage, SignedMessage } from "./routed-message.ts";
 
 /**

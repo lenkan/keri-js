@@ -6,6 +6,7 @@ import { type CredentialMessage, encode, type RegistryMessage } from "../events/
 import type { Seal } from "../key-events/main.ts";
 import { generateKeyPair } from "../keys/main.ts";
 import * as Registries from "../registries/main.ts";
+import { loadIssuance, loadRegistry, loadRevocation } from "./issuance.ts";
 import {
   createCredential,
   createRegistry,
@@ -17,7 +18,6 @@ import {
   Registry,
   verify,
 } from "./main.ts";
-import { loadIssuance, loadRegistry, loadRevocation } from "./transaction-log.ts";
 
 const SCHEMA = "EBfdlu8R27Fbx-ehrqwImnK-8Cm79sqbAQ4MmvEAYqao";
 const HOLDER = "EK6sRsUxUa4baTVYf_e2ketpucvddhhKHStYA7ho4foC";

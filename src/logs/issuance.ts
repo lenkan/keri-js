@@ -14,7 +14,7 @@ import {
 } from "../events/main.ts";
 import { attachSourceSeal, type EventSeal } from "../key-events/main.ts";
 import * as Registries from "../registries/main.ts";
-import { findAnchoring, type Identifier } from "./key-event-log.ts";
+import { findAnchoring, type Identifier } from "./identifier.ts";
 
 /** Not signed. It counts when the issuer has anchored its seal. */
 export interface PendingRegistry {
