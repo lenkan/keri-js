@@ -10,6 +10,8 @@ The verifier and mailbox-service implementations and the apps that composed them
 
 Each folder in `src/` is one entry point of the package. `cesr` is bytes, `core` is `keri` itself and is built on it, `store` is an interface that uses nothing, and the others are built on `core/main.ts` the way a consumer would be. The design, and why, is in `docs/design.md`.
 
+What is planned is in `docs/roadmap.md`. Update it in the same change that finishes, drops or adds an entry.
+
 `src/core/` is split by subject, and not by layer: `keys`, then `messages` (the fields of every message, and reading and writing them), then `identifiers` (key events, seals, receipts, signed messages, and `Identifier`), then `credentials` (`Registry`, `Issuance`, `Credential`). Each uses only those before it. What makes a bare event is next to the class that uses it. `verify.ts` is next to `main.ts`, since it needs all of them.
 
 Each submodule has a `main.ts` that defines what it shows the others. `cesr` also has an `internal.ts`, since `keri/cesr` publishes its `main.ts`, and an import of `internal.ts` says at its own call site that it reaches past that. Every import crossing between submodules must target one of those two, never another submodule's other files. `src/core/main.ts` may only use `main.ts`, since the package surface is assembled from it. Which submodule may use which is the table `USES` in `scripts/check-imports.ts`.

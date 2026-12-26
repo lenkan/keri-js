@@ -37,11 +37,6 @@ No network, no storage and no `node:` imports. Values are never modified: only `
 - Receipts with indexed signatures, or with more than one couple.
 - A v1 log that moves to v2 in a rotation, `xip`, and traits in a v2 rotation.
 
-## Before a witness gets real load
-
-- It replays the whole log on every request, and `signedBody` parses `raw` again on every access, so the time for a request grows with the log. Cache `signedBody` first.
-- `POST /` and `/receipts` take events of any identifier, since a witness cannot know who will add it. A public witness needs a rate limit in front of both.
-
 ## Not included
 
 - A `Keystore` and a `Store` that last. The package only has those in memory
