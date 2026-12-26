@@ -251,7 +251,8 @@ const query = SignedMessage.from(
   alice.query({ route: "mbx", query: { src: witness.id, i: alice.id, topics: { "/credential": 0 } } }).sign(key0),
 );
 
-const response = await fetch(createRequest("https://witness.example.com", query.message));
+const request = createRequest("https://witness.example.com", query.message, { destination: witness.id });
+const response = await fetch(request);
 for await (const { id, message } of readMailbox(response)) {
   // The next time, ask from the last `id` plus one
 }

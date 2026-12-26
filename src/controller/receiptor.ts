@@ -38,7 +38,7 @@ export function createReceiptor(options: ReceiptorOptions): Receiptor {
       throw new Error("There is no URL for this witness");
     }
 
-    const request = createRequest(`${url.replace(/\/+$/, "")}${path}`, message);
+    const request = createRequest(`${url.replace(/\/+$/, "")}${path}`, message, { destination: witness });
     const response = await fetch(new Request(request, { signal: AbortSignal.timeout(timeout) }));
     if (!response.ok) {
       throw await readRejection(response);
