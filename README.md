@@ -151,7 +151,7 @@ Then check what `verify` cannot know:
 - `presented.sender` is the issuee when a credential is presented, or the issuer when it is issued to you.
 - `message.current` is true. Otherwise it is signed with keys that have been rotated away.
 
-Always pass what you know. It wins over what you receive, so nobody can hide a revocation you have seen. Without it, a sender can leave the revocation out and the credential looks issued.
+Always pass what you know. It wins over what you receive, so nobody can hide a revocation you have seen. Without it, a sender can leave the revocation out, together with the event of the issuer that anchors it, and the credential looks issued. When the log of the issuer has that event and the revocation is missing, the credential is not in `issuances`, and `problems` says why.
 
 `result` is what you know the next time. Keep it only when you accept what you received: anyone can make an identifier that verifies. It has the identifiers, pending events, registries and issuances of both, but not a message or a credential that could not be verified yet. `known` can also be a list, such as `[alice]`.
 

@@ -7,6 +7,7 @@ export {
   before,
   copyIdentifier,
   createReceipt,
+  findAnchoredLogs,
   findAnchoring,
   getStanding,
   Identifier,
