@@ -10,11 +10,11 @@ import {
   type EventSeal,
   ed25519Signer,
   encodeAttachments,
+  type Identifier,
   type Issuance,
   incept,
   issue,
   type KeriMessage,
-  type KeyEventLog,
   type PendingEvent,
   parse,
   type Registry,
@@ -104,7 +104,7 @@ function signers(entry: Case, keys: readonly string[], available: ReadonlyMap<st
 function seal(anchor: Record<string, unknown>): EventSeal {
   return {
     kind: "event",
-    identifier: anchor.i as string,
+    id: anchor.i as string,
     sequence: Number.parseInt(anchor.s as string, 16),
     digest: anchor.d as string,
   };
@@ -119,7 +119,7 @@ interface Rebuilt {
 }
 
 /** The credential that KERIpy issued, made with the API */
-function rebuildIssuance(log: Log, iss: Case, registry: Registry, issuer: KeyEventLog): Issuance {
+function rebuildIssuance(log: Log, iss: Case, registry: Registry, issuer: Identifier): Issuance {
   const acdc = log.events.find((entry) => isCredential(entry) && entry.sad.d === iss.sad.i);
   assert.ok(acdc, `${iss.name} issues ${String(iss.sad.i)}, which the log does not carry`);
 
@@ -142,7 +142,7 @@ function rebuildIssuance(log: Log, iss: Case, registry: Registry, issuer: KeyEve
 /** Every event and credential, with the API */
 function rebuild(log: Log): Rebuilt[] {
   const available = new Map(log.controllers.map((key) => [key.public, signerFor(key)]));
-  const logs = new Map<string, KeyEventLog>();
+  const logs = new Map<string, Identifier>();
   const registries = new Map<string, Registry>();
   const issuances = new Map<string, Issuance>();
 
@@ -154,7 +154,7 @@ function rebuild(log: Log): Rebuilt[] {
         event,
       );
       const committed = signed.commit();
-      logs.set(committed.identifier, committed);
+      logs.set(committed.id, committed);
       return signed.message;
     }
 
@@ -183,7 +183,7 @@ function rebuild(log: Log): Rebuilt[] {
           const registry = createRegistry(issuer, { nonce: sad.n as string })
             .anchor(issuer)
             .commit();
-          registries.set(registry.identifier, registry);
+          registries.set(registry.id, registry);
           return { entry, message: registry.messages[0] };
         }
         case "iss": {
@@ -284,7 +284,7 @@ describe(path.parse(import.meta.url).base, () => {
           });
 
           test("settles the same key state", async () => {
-            const { logs } = await verify([stream]);
+            const { identifiers: logs } = await verify([stream]);
 
             for (const [identifier, expected] of Object.entries(log.states)) {
               const settled = logs.get(identifier);

@@ -27,7 +27,7 @@ const key1 = generateKeyPair();
 let log = incept({ keys: [key0.publicKey], next: [key1.publicKeyDigest] })
   .sign(key0)
   .commit();
-log.identifier; // "E…"
+log.id; // "E…"
 ```
 
 An event is pending until it has its signatures, receipts and anchor. `missing` says what it lacks, and `commit` throws until nothing is missing. Evidence is verified when it is added.
@@ -98,7 +98,7 @@ const log = event.commit();
 ### Delegate
 
 ```ts
-const event = incept({ keys, next, delegator: company.identifier }).sign(key0);
+const event = incept({ keys, next, delegator: company.id }).sign(key0);
 
 company = company.interact([event.seal]).sign(companyKey).commit();
 const team = event.anchor(company).commit();
@@ -143,7 +143,7 @@ import { readGrant } from "keri/ipex";
 const known = await verify([stored]);
 const result = await verify([known, received]);
 
-result.logs; // by identifier, as are `pending` and `registries`
+result.identifiers; // by their `id`, as are `pending` and `registries`
 result.issuances; // by the SAID of the credential
 result.messages; // signed messages that are new
 result.changed; // the keys of what to store
@@ -169,20 +169,20 @@ What you know wins over what you receive, so nobody can hide a revocation you ha
 ```ts
 await save(encode([event])); // a log, or a pending event with the log before it
 
-const { logs, pending } = await verify([await load()]);
-logs.get(event.identifier); // the part that is complete
-pending.get(event.identifier)?.missing;
+const { identifiers, pending } = await verify([await load()]);
+identifiers.get(event.id); // the part that is complete
+pending.get(event.id)?.missing;
 ```
 
 ### Resolve an OOBI
 
 ```ts
 const response = await fetch(oobi);
-const { logs, messages } = await verify([response.body]);
+const { identifiers, messages } = await verify([response.body]);
 
-const witness = logs.get(response.headers.get("Keri-Aid"));
+const witness = identifiers.get(response.headers.get("Keri-Aid"));
 const [location] = messages
-  .filter(({ route, sender }) => route === "/loc/scheme" && sender === witness.identifier)
+  .filter(({ route, sender }) => route === "/loc/scheme" && sender === witness.id)
   .sort((a, b) => b.timestamp - a.timestamp); // the newest one counts
 location.data.url; // "https://w1.example.com"
 ```
@@ -222,7 +222,7 @@ A witness is also a mailbox. The owner asks for its messages with a signed query
 import { createRequest, readMailbox } from "keri/witness";
 
 const query = log
-  .query({ route: "mbx", query: { src: witness.identifier, i: log.identifier, topics: { "/credential": 0 } } })
+  .query({ route: "mbx", query: { src: witness.id, i: log.id, topics: { "/credential": 0 } } })
   .sign(key0)
   .commit();
 

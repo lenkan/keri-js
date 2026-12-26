@@ -7,9 +7,9 @@ import {
   digest,
   ed25519Signer,
   encodeAttachments,
+  type Identifier,
   incept,
   type KeriMessage,
-  type KeyEventLog,
   type PendingMessage,
   parse,
   verify,
@@ -41,7 +41,7 @@ function signer(seed: string) {
 }
 
 /** The log of the sender, made from its seeds */
-function sender(vectors: Vectors, version: 1 | 2): KeyEventLog {
+function sender(vectors: Vectors, version: 1 | 2): Identifier {
   const key = signer(vectors.sender.seed);
   const inception = incept({
     version,

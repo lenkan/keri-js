@@ -144,7 +144,7 @@ describe(basename(import.meta.url), () => {
       );
       assert.ok(dip?.kind === "key-event");
       assert.equal(dip.sourceSeals.length, 1);
-      assert.equal(dip.sourceSeals[0].identifier, undefined);
+      assert.equal(dip.sourceSeals[0].id, undefined);
     });
 
     test("should read the messages of a credential stream in order", async () => {
@@ -163,7 +163,7 @@ describe(basename(import.meta.url), () => {
       const [, , , vcp] = await readAll(await readFixture("credential"));
       assert.ok(vcp.kind === "registry");
       assert.equal(vcp.sourceSeals.length, 1);
-      assert.equal(vcp.sourceSeals[0].identifier, undefined);
+      assert.equal(vcp.sourceSeals[0].id, undefined);
     });
 
     test("should read the seal of a credential", async () => {
@@ -171,7 +171,7 @@ describe(basename(import.meta.url), () => {
       assert.ok(acdc.kind === "credential");
       assert.deepEqual(acdc.sourceSeals, [
         {
-          identifier: "EKBG6wNsN9iT_gujAjOytqAyQdwtA24qc5C96xgu6Qy9",
+          id: "EKBG6wNsN9iT_gujAjOytqAyQdwtA24qc5C96xgu6Qy9",
           sequence: 0,
           digest: "EEUs6vfVMrXAwWmJAKX1yWtQTJ6AhCIEQF1K_HEXdNLC",
         },

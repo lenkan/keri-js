@@ -4,7 +4,7 @@ With `keri` you hold verified logs, propose events, and add the evidence they ne
 
 ## Rules
 
-1. **Nothing unverified looks verified.** They have different types: `KeyEventLog` and `PendingEvent`. A message from `parse` is neither.
+1. **Nothing unverified looks verified.** They have different types: `Identifier`, a verified key event log, and `PendingEvent`. A message from `parse` is neither.
 2. **The library works out what an event needs**: which keys sign, which witnesses receipt, who anchors it. It never asks for something it can work out.
 3. **One way in, one way forward.** Received data goes through `verify`. New events are proposed, completed and committed.
 4. **Words in arguments.** KERI's one-letter labels are only in message bodies.

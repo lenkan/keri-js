@@ -13,7 +13,7 @@ import { decodeThreshold, indexOfCommitment, isTransferable, parseThreshold, typ
 import { unsigned } from "./signatures.ts";
 
 export interface KeyState {
-  readonly identifier: string;
+  readonly id: string;
   readonly version: 1 | 2;
   /** Exact up to 2^53, as every sequence number here */
   readonly sequence: number;
@@ -40,7 +40,7 @@ type Rotation = RotateEventBody | DrtEventBody;
 export function applyEvent(body: KeyEventBody, prior: KeyState | null): KeyState {
   if (isInception(body)) {
     if (prior) {
-      throw new Error(`${prior.identifier} is incepted already`);
+      throw new Error(`${prior.id} is incepted already`);
     }
     return incepted(body);
   }
@@ -57,7 +57,7 @@ function incepted(body: Inception): KeyState {
   verifyInception(body);
 
   return Object.freeze({
-    identifier: body.i,
+    id: body.i,
     version: protocolVersion(body),
     sequence: 0,
     digest: body.d,
@@ -104,7 +104,7 @@ function interacted(body: InteractEventBody, prior: KeyState): KeyState {
   verifyContinuation(body, prior, prior.version);
 
   if (prior.establishmentOnly) {
-    throw new Error(`${prior.identifier} is establishment only, so it has no interaction events`);
+    throw new Error(`${prior.id} is establishment only, so it has no interaction events`);
   }
 
   return Object.freeze({ ...prior, sequence: prior.sequence + 1, digest: body.d });
@@ -135,8 +135,8 @@ function verifyInception(body: Inception): void {
 function verifyContinuation(body: Rotation | InteractEventBody, prior: KeyState, version: 1 | 2): void {
   verifyEventSaid(body);
 
-  if (body.i !== prior.identifier) {
-    throw new Error(`Event belongs to ${body.i}, not ${prior.identifier}`);
+  if (body.i !== prior.id) {
+    throw new Error(`Event belongs to ${body.i}, not ${prior.id}`);
   }
 
   if (protocolVersion(body) !== version) {
@@ -144,7 +144,7 @@ function verifyContinuation(body: Rotation | InteractEventBody, prior: KeyState,
   }
 
   if (prior.next.length === 0) {
-    throw new Error(`${prior.identifier} has no next keys, so nothing can follow its last event`);
+    throw new Error(`${prior.id} has no next keys, so nothing can follow its last event`);
   }
 
   const expected = (prior.sequence + 1).toString(16);

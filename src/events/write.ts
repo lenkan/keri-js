@@ -79,21 +79,19 @@ function witnessSignatures(signatures: readonly string[]): Out[] {
 }
 
 function sourceSeals(seals: readonly SourceSeal[], major: 1 | 2): Out[] {
-  const triples = seals.flatMap(({ identifier, sequence, digest }) =>
-    identifier === undefined
+  const triples = seals.flatMap(({ id, sequence, digest }) =>
+    id === undefined
       ? []
       : [
           {
-            prefix: decodePrimitive(prefixes, identifier),
+            prefix: decodePrimitive(prefixes, id),
             snu: numberPrimitive(sequence, major),
             digest: decodePrimitive(digests, digest),
           },
         ],
   );
-  const couples = seals.flatMap(({ identifier, sequence, digest }) =>
-    identifier === undefined
-      ? [{ snu: numberPrimitive(sequence, major), digest: decodePrimitive(digests, digest) }]
-      : [],
+  const couples = seals.flatMap(({ id, sequence, digest }) =>
+    id === undefined ? [{ snu: numberPrimitive(sequence, major), digest: decodePrimitive(digests, digest) }] : [],
   );
 
   return [
@@ -119,11 +117,11 @@ function nonTransferableSignatures(couples: readonly NonTransferableSignature[])
 }
 
 function endorsementGroups(endorsements: readonly Endorsement[], major: 1 | 2): Out[] {
-  const pinned = endorsements.flatMap(({ identifier, establishment, signatures }) =>
+  const pinned = endorsements.flatMap(({ id, establishment, signatures }) =>
     establishment
       ? [
           {
-            prefix: decodePrimitive(prefixes, identifier),
+            prefix: decodePrimitive(prefixes, id),
             snu: numberPrimitive(establishment.sequence, major),
             digest: decodePrimitive(digests, establishment.digest),
             sigs: controllerSignatures(signatures),
@@ -131,8 +129,8 @@ function endorsementGroups(endorsements: readonly Endorsement[], major: 1 | 2): 
         ]
       : [],
   );
-  const latest = endorsements.flatMap(({ identifier, establishment, signatures }) =>
-    establishment ? [] : [{ prefix: decodePrimitive(prefixes, identifier), sigs: controllerSignatures(signatures) }],
+  const latest = endorsements.flatMap(({ id, establishment, signatures }) =>
+    establishment ? [] : [{ prefix: decodePrimitive(prefixes, id), sigs: controllerSignatures(signatures) }],
   );
 
   return [

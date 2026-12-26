@@ -5,9 +5,9 @@ import {
   createCredential,
   createRegistry,
   generateKeyPair,
+  type Identifier,
   incept,
   issue,
-  type KeyEventLog,
   revoke,
   type Seal,
 } from "../main.ts";
@@ -18,7 +18,7 @@ const HOLDER = "EK6sRsUxUa4baTVYf_e2ketpucvddhhKHStYA7ho4foC";
 const GRANT = "EEXV71avZSL6fKJnQky_oxHqRPlNYR3zNGD-OpJe0DJa";
 const [key, next] = [generateKeyPair(), generateKeyPair()];
 
-function anchor(issuer: KeyEventLog, seal: Seal): KeyEventLog {
+function anchor(issuer: Identifier, seal: Seal): Identifier {
   return issuer.interact([seal]).sign(key).commit();
 }
 
@@ -43,7 +43,7 @@ describe(basename(import.meta.url), () => {
 
       assert.deepEqual(readGrant(message), {
         said: message.said,
-        sender: issuer.identifier,
+        sender: issuer.id,
         recipient: HOLDER,
         note: "Your LEI",
         credentialSaid: issuance.credential.said,
@@ -76,7 +76,7 @@ describe(basename(import.meta.url), () => {
 
       assert.deepEqual(readAdmit(message), {
         said: message.said,
-        sender: issuer.identifier,
+        sender: issuer.id,
         grantSaid: GRANT,
         note: "Thanks",
       });

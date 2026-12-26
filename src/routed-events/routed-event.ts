@@ -40,7 +40,7 @@ export interface QueryArgs {
 }
 
 export interface Sender {
-  readonly identifier: string;
+  readonly id: string;
   readonly version: 1 | 2;
 }
 
@@ -52,7 +52,7 @@ export function createQuery(sender: Sender, args: QueryArgs): QueryMessage {
       v: KERI_VERSION_STRINGS[sender.version],
       t: "qry",
       d: "",
-      ...(sender.version === 2 && { i: sender.identifier }),
+      ...(sender.version === 2 && { i: sender.id }),
       dt: timestamp(args.timestamp),
       r: args.route,
       rr: "",
@@ -69,7 +69,7 @@ export function createReply(sender: Sender, args: ReplyArgs): ReplyMessage {
       v: KERI_VERSION_STRINGS[sender.version],
       t: "rpy",
       d: "",
-      ...(sender.version === 2 && { i: sender.identifier }),
+      ...(sender.version === 2 && { i: sender.id }),
       dt: timestamp(args.timestamp),
       r: args.route,
       a: args.data,
@@ -98,14 +98,14 @@ export function createExchange(sender: Sender, args: ExchangeArgs): ExchangeMess
 
     const v = KERI_VERSION_STRINGS[2];
     return exchangeMessage(
-      encodeEvent<ExchangeEventBody>({ v, t: "exn", d: "", i: sender.identifier, ri: recipient, x: "", ...fields }),
+      encodeEvent<ExchangeEventBody>({ v, t: "exn", d: "", i: sender.id, ri: recipient, x: "", ...fields }),
     );
   }
 
   const v = KERI_VERSION_STRINGS[1];
   const e = args.embeds ? embedded(args.embeds) : {};
   return exchangeMessage(
-    encodeEvent<ExchangeEventBody>({ v, t: "exn", d: "", i: sender.identifier, rp: recipient, ...fields, e }),
+    encodeEvent<ExchangeEventBody>({ v, t: "exn", d: "", i: sender.id, rp: recipient, ...fields, e }),
     args.embeds,
   );
 }

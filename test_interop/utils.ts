@@ -49,5 +49,5 @@ export async function startWitness(opts: { signal?: AbortSignal } = {}): Promise
   server.on("request", createListener(witness.fetch));
   opts.signal?.addEventListener("abort", () => server.close(), { once: true });
 
-  return { aid: witness.identifier, url, oobi: `${url}/oobi/${witness.identifier}` };
+  return { aid: witness.id, url, oobi: `${url}/oobi/${witness.id}` };
 }

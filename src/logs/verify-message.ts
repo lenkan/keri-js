@@ -7,31 +7,31 @@ import {
   verifyEventSaid,
 } from "../events/main.ts";
 import { digestCode } from "../keys/main.ts";
-import { findSpeaker, type KeyEventLog, type PendingEvent } from "./key-event-log.ts";
+import { findSpeaker, type Identifier, type PendingEvent } from "./key-event-log.ts";
 import { pendingMessage, type SignedMessage } from "./routed-message.ts";
 
 /**
  * Throws if it is not signed by the keys of `sender` at the establishment event that its signatures name, or at
  * the latest one when they name none. `current` says whether those keys are the latest.
  */
-export function verifyMessage(message: RoutedMessage, sender: KeyEventLog | PendingEvent): SignedMessage {
+export function verifyMessage(message: RoutedMessage, sender: Identifier | PendingEvent): SignedMessage {
   if (!isRouted(message)) {
     throw new Error(`A ${(message as KeriMessage).kind} message is not a query, a reply or an exchange`);
   }
 
-  const named = message.endorsements.find(({ identifier }) => identifier === sender.identifier)?.establishment;
+  const named = message.endorsements.find(({ id }) => id === sender.id)?.establishment;
   const speaker = findSpeaker(sender, named);
   const body = signedBody(message);
   verifyEventSaid(body);
 
-  if ("i" in body && body.i !== "" && body.i !== speaker.identifier) {
-    throw new Error(`The message is from ${body.i}, not ${speaker.identifier}`);
+  if ("i" in body && body.i !== "" && body.i !== speaker.id) {
+    throw new Error(`The message is from ${body.i}, not ${speaker.id}`);
   }
 
   const unsigned = { ...withSignedBodies(message), endorsements: [], nonTransferableSignatures: [] };
   const pending = pendingMessage(speaker, unsigned).merge(message);
   if (pending.missing.signatures.length > 0) {
-    throw new Error(`The message is not signed by enough keys of ${speaker.identifier}`);
+    throw new Error(`The message is not signed by enough keys of ${speaker.id}`);
   }
 
   return pending.commit();

@@ -58,12 +58,12 @@ export interface LogEvent {
   readonly missing: Omit<PendingEvent["missing"], "event">;
 }
 
-/** Every event in it has the signatures, receipts and delegator's anchor that it needs. */
-export interface KeyEventLog {
-  readonly identifier: string;
+/** A verified key event log. Every event in it has the signatures, receipts and delegator's anchor that it needs. */
+export interface Identifier {
+  readonly id: string;
   readonly state: KeyState;
   /** The log that its events are anchored in, when it is delegated */
-  readonly delegator: KeyEventLog | null;
+  readonly delegator: Identifier | null;
   readonly messages: readonly KeyEventMessage[];
   readonly events: readonly LogEvent[];
 
@@ -75,14 +75,14 @@ export interface KeyEventLog {
   query(args: QueryArgs): PendingMessage;
 
   /** Receipts that arrive after the commit. A receipt names its event. */
-  receipt(receipt: ReceiptMessage): KeyEventLog;
+  receipt(receipt: ReceiptMessage): Identifier;
   /** Signatures that arrive after the commit, on a copy of an event that is in the log */
-  merge(event: KeyEventMessage): KeyEventLog;
+  merge(event: KeyEventMessage): Identifier;
 }
 
 /** The next event of a log, until it has everything it needs. The events before it can be pending too. */
 export interface PendingEvent {
-  readonly identifier: string;
+  readonly id: string;
   readonly raw: Uint8Array<ArrayBuffer>;
   readonly seal: EventSeal;
   /** This event */
@@ -115,12 +115,12 @@ export interface PendingEvent {
   sign(by: Signer | Signature): PendingEvent;
   receipt(receipt: ReceiptMessage): PendingEvent;
   /** The log of the delegator, where the anchor is looked up */
-  anchor(delegator: KeyEventLog): PendingEvent;
+  anchor(delegator: Identifier): PendingEvent;
   /** A copy of this event, with signatures and receipts that someone else has collected */
   merge(event: KeyEventMessage): PendingEvent;
 
   /** Throws if something is missing. */
-  commit(): KeyEventLog;
+  commit(): Identifier;
 }
 
 interface Entry {
@@ -130,7 +130,7 @@ interface Entry {
   /** After this event */
   readonly state: KeyState;
   /** The log that anchors this event, once it is found */
-  readonly delegator: KeyEventLog | null;
+  readonly delegator: Identifier | null;
   /** For a rotation, the next keys it reveals, which its signatures must meet too */
   readonly priorNext: { digests: readonly string[]; threshold: Threshold } | null;
 }
@@ -144,7 +144,7 @@ const chains = new WeakMap<object, Entries>();
  * With the keys of the latest establishment event, or of the one that `at` names. Throws when that event, or
  * one before it, is not signed. Receipts and an anchor may be missing.
  */
-export function findSpeaker(log: KeyEventLog | PendingEvent, at?: Speaker["establishment"]): Speaker {
+export function findSpeaker(log: Identifier | PendingEvent, at?: Speaker["establishment"]): Speaker {
   const entries = getEntries(log);
   const { state } = lastEntry(entries);
   const establishments = entries.filter(({ body }) => isInception(body) || isRotation(body));
@@ -154,16 +154,16 @@ export function findSpeaker(log: KeyEventLog | PendingEvent, at?: Speaker["estab
     : latest;
 
   if (!entry) {
-    throw new Error(`Event ${at?.digest} is not an establishment event of ${state.identifier}`);
+    throw new Error(`Event ${at?.digest} is not an establishment event of ${state.id}`);
   }
 
   const unsignedEvent = entries.slice(0, entries.indexOf(entry) + 1).find((e) => findMissing(e).signatures.length > 0);
   if (unsignedEvent) {
-    throw new Error(`Event ${unsignedEvent.body.d} of ${state.identifier} is not signed`);
+    throw new Error(`Event ${unsignedEvent.body.d} of ${state.id} is not signed`);
   }
 
   return {
-    identifier: state.identifier,
+    id: state.id,
     keys: entry.state.keys,
     threshold: entry.state.threshold,
     establishment: { sequence: entry.state.sequence, digest: entry.state.digest },
@@ -171,7 +171,7 @@ export function findSpeaker(log: KeyEventLog | PendingEvent, at?: Speaker["estab
   };
 }
 
-function getEntries(log: KeyEventLog | PendingEvent): Entries {
+function getEntries(log: Identifier | PendingEvent): Entries {
   const entries = chains.get(log);
   if (!entries) {
     throw new Error("Not a log or pending event made by keri");
@@ -179,7 +179,7 @@ function getEntries(log: KeyEventLog | PendingEvent): Entries {
   return entries;
 }
 
-function getCommittedEntries(log: KeyEventLog): Entries {
+function getCommittedEntries(log: Identifier): Entries {
   if (!(log instanceof Log)) {
     throw new Error("Not a committed log made by keri");
   }
@@ -194,7 +194,7 @@ export function incept(args: InceptArgs): PendingEvent {
  * An event made by someone else, as the next one in `log`, or as an inception without it. Signatures in
  * the message are verified and kept. An event that the log already has is accepted again.
  */
-export function propose(message: KeyEventMessage, log?: KeyEventLog | PendingEvent | null): PendingEvent {
+export function propose(message: KeyEventMessage, log?: Identifier | PendingEvent | null): PendingEvent {
   const entries = log ? getEntries(log) : [];
   const { d } = signedBody(message);
   const position = entries.findIndex((entry) => entry.body.d === d);
@@ -208,7 +208,7 @@ export function propose(message: KeyEventMessage, log?: KeyEventLog | PendingEve
   return new Pending(delegator ? tryAnchor(followed, delegator) : followed);
 }
 
-export function isLog(value: object): value is KeyEventLog {
+export function isLog(value: object): value is Identifier {
   return value instanceof Log;
 }
 
@@ -217,13 +217,13 @@ export function isPending(value: object): value is PendingEvent {
 }
 
 /** The log before the event at `sequence`, or null when that is its inception */
-export function before(log: KeyEventLog | PendingEvent, sequence: number): PendingEvent | null {
+export function before(log: Identifier | PendingEvent, sequence: number): PendingEvent | null {
   const entries = getEntries(log).slice(0, sequence);
   return entries.length > 0 ? new Pending(entries) : null;
 }
 
 /** How far the event at `sequence` has come: 2 when it is complete, 1 when it is signed, 0 when it is not */
-export function getStanding(log: KeyEventLog | PendingEvent, sequence: number): number {
+export function getStanding(log: Identifier | PendingEvent, sequence: number): number {
   const entry = getEntries(log)[sequence];
   if (isComplete(entry)) {
     return 2;
@@ -232,7 +232,7 @@ export function getStanding(log: KeyEventLog | PendingEvent, sequence: number): 
 }
 
 /** The part of `event` that is complete as a log, and what is still pending after it */
-export function settle(event: PendingEvent): { log: KeyEventLog | null; pending: PendingEvent | null } {
+export function settle(event: PendingEvent): { log: Identifier | null; pending: PendingEvent | null } {
   const entries = getEntries(event);
   const incomplete = entries.findIndex((entry) => !isComplete(entry));
 
@@ -249,20 +249,20 @@ export function createReceipt(event: PendingEvent, by: Signer | Signature): Rece
   return receipt(message, [signWith(by, message.raw)]);
 }
 
-class Log implements KeyEventLog {
+class Log implements Identifier {
   constructor(entries: Entries) {
     chains.set(this, entries);
   }
 
-  get identifier(): string {
-    return this.state.identifier;
+  get id(): string {
+    return this.state.id;
   }
 
   get state(): KeyState {
     return lastEntry(getEntries(this)).state;
   }
 
-  get delegator(): KeyEventLog | null {
+  get delegator(): Identifier | null {
     return findDelegator(getEntries(this));
   }
 
@@ -294,11 +294,11 @@ class Log implements KeyEventLog {
     return pendingMessage(findSpeaker(this), createQuery(this.state, args));
   }
 
-  receipt(receipt: ReceiptMessage): KeyEventLog {
+  receipt(receipt: ReceiptMessage): Identifier {
     return new Log(withReceipt(getEntries(this), receipt));
   }
 
-  merge(event: KeyEventMessage): KeyEventLog {
+  merge(event: KeyEventMessage): Identifier {
     return new Log(mergeInto(getEntries(this), event));
   }
 }
@@ -312,8 +312,8 @@ class Pending implements PendingEvent {
     return lastEntry(getEntries(this));
   }
 
-  get identifier(): string {
-    return this.state.identifier;
+  get id(): string {
+    return this.state.id;
   }
 
   get raw(): Uint8Array<ArrayBuffer> {
@@ -322,7 +322,7 @@ class Pending implements PendingEvent {
 
   get seal(): EventSeal {
     const { state, body } = this.#entry;
-    return { kind: "event", identifier: state.identifier, sequence: state.sequence, digest: body.d };
+    return { kind: "event", id: state.id, sequence: state.sequence, digest: body.d };
   }
 
   get message(): KeyEventMessage {
@@ -363,7 +363,7 @@ class Pending implements PendingEvent {
     return new Pending(withReceipt(getEntries(this), receipt));
   }
 
-  anchor(delegator: KeyEventLog): PendingEvent {
+  anchor(delegator: Identifier): PendingEvent {
     const entries = getEntries(this);
     getCommittedEntries(delegator);
 
@@ -373,7 +373,7 @@ class Pending implements PendingEvent {
 
     const anchored = tryAnchor(entries, delegator);
     if (anchored.filter(needsAnchor).length === entries.filter(needsAnchor).length) {
-      throw new Error(`${delegator.identifier} has not anchored ${this.seal.digest}`);
+      throw new Error(`${delegator.id} has not anchored ${this.seal.digest}`);
     }
 
     return new Pending(anchored);
@@ -383,7 +383,7 @@ class Pending implements PendingEvent {
     return new Pending(mergeInto(getEntries(this), event));
   }
 
-  commit(): KeyEventLog {
+  commit(): Identifier {
     const entries = getEntries(this);
 
     for (const entry of entries) {
@@ -522,14 +522,14 @@ function withReceipt(entries: Entries, message: ReceiptMessage): Entries {
 }
 
 /** Anchors every event in `entries` that `delegator` has anchored, and leaves the rest. */
-function tryAnchor(entries: Entries, delegator: KeyEventLog): Entries {
+function tryAnchor(entries: Entries, delegator: Identifier): Entries {
   return entries.map((entry) => {
-    if (!needsAnchor(entry) || entry.state.delegator !== delegator.identifier) {
+    if (!needsAnchor(entry) || entry.state.delegator !== delegator.id) {
       return entry;
     }
 
     if (delegator.state.doNotDelegate) {
-      throw new Error(`${delegator.identifier} does not delegate`);
+      throw new Error(`${delegator.id} does not delegate`);
     }
 
     const anchoring = findAnchoring(delegator, entry.body);
@@ -543,7 +543,7 @@ function tryAnchor(entries: Entries, delegator: KeyEventLog): Entries {
 }
 
 /** The event of a committed log that anchors the event `target`, or null */
-export function findAnchoring(log: KeyEventLog, target: { i: string; s: string; d: string }): KeyEventMessage | null {
+export function findAnchoring(log: Identifier, target: { i: string; s: string; d: string }): KeyEventMessage | null {
   const anchoring = getCommittedEntries(log).find(({ body }) =>
     body.a.some((seal) => seal.i === target.i && seal.s === target.s && seal.d === target.d),
   );
@@ -586,7 +586,7 @@ function verifyOndex(keys: readonly string[], priorNext: readonly string[], sign
   }
 }
 
-function findDelegator(entries: Entries): KeyEventLog | null {
+function findDelegator(entries: Entries): Identifier | null {
   return entries.findLast((entry) => entry.delegator !== null)?.delegator ?? null;
 }
 

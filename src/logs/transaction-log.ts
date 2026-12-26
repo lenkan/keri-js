@@ -14,20 +14,20 @@ import {
 } from "../events/main.ts";
 import { attachSourceSeal, type EventSeal } from "../key-events/main.ts";
 import * as Registries from "../registries/main.ts";
-import { findAnchoring, type KeyEventLog } from "./key-event-log.ts";
+import { findAnchoring, type Identifier } from "./key-event-log.ts";
 
 /** Not signed. It counts when the issuer has anchored its seal. */
 export interface PendingTransaction<Log> {
   readonly seal: EventSeal;
   readonly messages: readonly KeriMessage[];
   /** The log of the issuer, where the anchor is looked up. Throws when it is not there. */
-  anchor(issuer: KeyEventLog): PendingTransaction<Log>;
+  anchor(issuer: Identifier): PendingTransaction<Log>;
   /** Throws until it is anchored. */
   commit(): Log;
 }
 
 export interface Registry {
-  readonly identifier: string;
+  readonly id: string;
   readonly issuer: string;
   readonly messages: readonly KeriMessage[];
 }
@@ -85,12 +85,12 @@ export interface RevokeOptions {
 
 // Registries and issuances are only made here, so one that is not of these classes was not anchored.
 class RegistryLog implements Registry {
-  readonly identifier: string;
+  readonly id: string;
   readonly issuer: string;
   readonly messages: readonly KeriMessage[];
 
-  constructor(identifier: string, issuer: string, messages: readonly KeriMessage[]) {
-    this.identifier = identifier;
+  constructor(id: string, issuer: string, messages: readonly KeriMessage[]) {
+    this.id = id;
     this.issuer = issuer;
     this.messages = messages;
   }
@@ -115,20 +115,20 @@ class IssuanceLog implements Issuance {
 }
 
 /** Throws on an issuer in version 2, whose registries, credentials and grants are not supported yet. */
-export function createRegistry(issuer: KeyEventLog, options: RegistryOptions = {}): PendingTransaction<Registry> {
-  const { identifier, state } = issuer;
+export function createRegistry(issuer: Identifier, options: RegistryOptions = {}): PendingTransaction<Registry> {
+  const { id, state } = issuer;
   if (state.version !== 1) {
-    throw new Error(`${identifier} is in version ${state.version}, and registries are only supported in version 1`);
+    throw new Error(`${id} is in version ${state.version}, and registries are only supported in version 1`);
   }
 
-  const event = Registries.incept({ issuer: identifier, nonce: options.nonce });
-  return new Pending(identifier, event, [], (anchoring) => {
-    return new RegistryLog(signedBody(event).i, identifier, [attachSourceSeal(event, anchoring)]);
+  const event = Registries.incept({ issuer: id, nonce: options.nonce });
+  return new Pending(id, event, [], (anchoring) => {
+    return new RegistryLog(signedBody(event).i, id, [attachSourceSeal(event, anchoring)]);
   });
 }
 
 export function createCredential(args: CredentialArgs): Credential {
-  const { identifier: registry, issuer } = args.registry;
+  const { id: registry, issuer } = args.registry;
   return readCredential(Credentials.createCredential({ ...args, issuer, registry }));
 }
 
@@ -159,15 +159,15 @@ export function revoke(issuance: Issuance, options: RevokeOptions = {}): Pending
 }
 
 /** A registry, from its inception and the log of its issuer. Throws when the issuer has not anchored it. */
-export function loadRegistry(event: RegistryMessage, issuer: KeyEventLog): Registry {
+export function loadRegistry(event: RegistryMessage, issuer: Identifier): Registry {
   const body = signedBody(event);
   if (body.t !== "vcp") {
     throw new Error(`A ${body.t} is not a registry inception`);
   }
 
   verifyEventSaid(body);
-  if (body.ii !== issuer.identifier) {
-    throw new Error(`The issuer is ${body.ii}, not ${issuer.identifier}`);
+  if (body.ii !== issuer.id) {
+    throw new Error(`The issuer is ${body.ii}, not ${issuer.id}`);
   }
 
   return new RegistryLog(body.i, body.ii, [seal(event, requireAnchoring(issuer, body))]);
@@ -178,19 +178,19 @@ export function loadIssuance(
   message: CredentialMessage,
   issuance: RegistryMessage,
   registry: Registry,
-  issuer: KeyEventLog,
+  issuer: Identifier,
 ): Issuance {
   if (!isRegistry(registry)) {
     throw new Error("Not a registry made by keri");
   }
 
   const credential = readCredential(message);
-  if (credential.registry !== registry.identifier || credential.issuer !== registry.issuer) {
-    throw new Error(`It is not issued in registry ${registry.identifier} by ${registry.issuer}`);
+  if (credential.registry !== registry.id || credential.issuer !== registry.issuer) {
+    throw new Error(`It is not issued in registry ${registry.id} by ${registry.issuer}`);
   }
 
   const body = signedBody(issuance);
-  if (!isIssue(issuance) || body.i !== credential.said || !("ri" in body) || body.ri !== registry.identifier) {
+  if (!isIssue(issuance) || body.i !== credential.said || !("ri" in body) || body.ri !== registry.id) {
     throw new Error(`Event ${body.d} is not the issuance of ${credential.said}`);
   }
   verifyEventSaid(body);
@@ -199,7 +199,7 @@ export function loadIssuance(
 }
 
 /** Throws when it is not the revocation of `issuance`, anchored by the issuer. */
-export function loadRevocation(issuance: Issuance, revocation: RegistryMessage, issuer: KeyEventLog): Issuance {
+export function loadRevocation(issuance: Issuance, revocation: RegistryMessage, issuer: Identifier): Issuance {
   verifyIssued(issuance);
 
   const { d } = signedBody(readIssuanceEvent(issuance));
@@ -314,10 +314,10 @@ function isRevoke(message: RegistryMessage): message is RegistryMessage<RevokeEv
   return signedBody(message).t === "rev";
 }
 
-function requireAnchoring(issuer: KeyEventLog, event: RegistryEventBody): KeyEventMessage {
+function requireAnchoring(issuer: Identifier, event: RegistryEventBody): KeyEventMessage {
   const anchoring = findAnchoring(issuer, event);
   if (!anchoring) {
-    throw new Error(`${issuer.identifier} has not anchored ${event.d}`);
+    throw new Error(`${issuer.id} has not anchored ${event.d}`);
   }
   return anchoring;
 }
@@ -349,16 +349,16 @@ class Pending<Log> implements PendingTransaction<Log> {
 
   get seal(): EventSeal {
     const { i, s, d } = signedBody(this.#event);
-    return { kind: "event", identifier: i, sequence: Number.parseInt(s, 16), digest: d };
+    return { kind: "event", id: i, sequence: Number.parseInt(s, 16), digest: d };
   }
 
   get messages(): readonly KeriMessage[] {
     return [...this.#before, this.#anchoring ? seal(this.#event, this.#anchoring) : this.#event];
   }
 
-  anchor(issuer: KeyEventLog): PendingTransaction<Log> {
-    if (issuer.identifier !== this.#issuer) {
-      throw new Error(`The issuer is ${this.#issuer}, not ${issuer.identifier}`);
+  anchor(issuer: Identifier): PendingTransaction<Log> {
+    if (issuer.id !== this.#issuer) {
+      throw new Error(`The issuer is ${this.#issuer}, not ${issuer.id}`);
     }
 
     const anchoring = requireAnchoring(issuer, signedBody(this.#event));

@@ -9,9 +9,9 @@ import * as Registries from "../registries/main.ts";
 import {
   createCredential,
   createRegistry,
+  type Identifier,
   incept,
   issue,
-  type KeyEventLog,
   type PendingEvent,
   revoke,
   verify,
@@ -23,15 +23,15 @@ const HOLDER = "EK6sRsUxUa4baTVYf_e2ketpucvddhhKHStYA7ho4foC";
 const key = generateKeyPair();
 const next = generateKeyPair();
 
-function sign(event: PendingEvent): KeyEventLog {
+function sign(event: PendingEvent): Identifier {
   return event.sign(key).commit();
 }
 
-function createIssuer(version: 1 | 2 = 1): KeyEventLog {
+function createIssuer(version: 1 | 2 = 1): Identifier {
   return sign(incept({ version, keys: [key.publicKey], next: [next.publicKeyDigest] }));
 }
 
-function anchor(issuer: KeyEventLog, seal: Seal): KeyEventLog {
+function anchor(issuer: Identifier, seal: Seal): Identifier {
   return sign(issuer.interact([seal]));
 }
 
@@ -53,8 +53,8 @@ describe(basename(import.meta.url), () => {
 
       const [one, same] = [createRegistry(issuer, { nonce }), createRegistry(issuer, { nonce })];
 
-      assert.equal(one.seal.identifier, same.seal.identifier);
-      assert.notEqual(one.seal.identifier, createRegistry(issuer).seal.identifier);
+      assert.equal(one.seal.id, same.seal.id);
+      assert.notEqual(one.seal.id, createRegistry(issuer).seal.id);
     });
 
     test("should be committed when the issuer has anchored it", () => {
@@ -63,8 +63,8 @@ describe(basename(import.meta.url), () => {
 
       const registry = creating.anchor(issuer).commit();
 
-      assert.equal(registry.identifier, creating.seal.identifier);
-      assert.equal(registry.issuer, issuer.identifier);
+      assert.equal(registry.id, creating.seal.id);
+      assert.equal(registry.issuer, issuer.id);
     });
 
     test("should throw on a commit before it is anchored", () => {
@@ -146,8 +146,8 @@ describe(basename(import.meta.url), () => {
 
       assert.deepEqual(credential.claims, { LEI: "1" });
       assert.equal(credential.issuee, HOLDER);
-      assert.equal(credential.issuer, issuer.identifier);
-      assert.equal(credential.registry, registry.identifier);
+      assert.equal(credential.issuer, issuer.id);
+      assert.equal(credential.registry, registry.id);
     });
 
     test("should read back the time, the rules and the edges", () => {
@@ -226,9 +226,9 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should be anchored by an issuer in version 2, in a registry that was received", async () => {
-      const inception = Registries.incept({ issuer: createIssuer(2).identifier });
+      const inception = Registries.incept({ issuer: createIssuer(2).id });
       const { i, d } = inception.body;
-      let issuer = anchor(createIssuer(2), { kind: "event", identifier: i, sequence: 0, digest: d });
+      let issuer = anchor(createIssuer(2), { kind: "event", id: i, sequence: 0, digest: d });
       const registry = (await verify([encode([issuer, inception])])).registries.get(i);
       assert.ok(registry);
 
@@ -352,7 +352,7 @@ describe(basename(import.meta.url), () => {
     test("should throw on the issuance of another credential", () => {
       const { issuer, registry, issuance } = issued();
       const [credential] = issuance.messages as [CredentialMessage];
-      const event = Registries.issue({ credential: SCHEMA, registry: registry.identifier });
+      const event = Registries.issue({ credential: SCHEMA, registry: registry.id });
 
       assert.throws(() => loadIssuance(credential, event, registry, issuer), /is not the issuance of/);
     });
@@ -377,7 +377,7 @@ describe(basename(import.meta.url), () => {
     test("should throw on a revocation that follows another issuance", () => {
       const { issuer, registry, issuance } = issued();
       const { said } = issuance.credential;
-      const event = Registries.revoke({ credential: said, registry: registry.identifier, issuance: SCHEMA });
+      const event = Registries.revoke({ credential: said, registry: registry.id, issuance: SCHEMA });
 
       assert.throws(() => loadRevocation(issuance, event, issuer), /is not the revocation of/);
     });

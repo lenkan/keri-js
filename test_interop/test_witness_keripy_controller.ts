@@ -91,7 +91,7 @@ test("KERIpy adds a witness in a rotation", async () => {
     const response = await fetch(`${witness.url}/oobi/${aid}`);
     assert(response.body, "Expected response body");
 
-    const { problems, logs } = await verify([response.body]);
+    const { problems, identifiers: logs } = await verify([response.body]);
     assert.deepEqual(problems, []);
     assert.deepEqual(logs.get(aid)?.state.witnesses, [wan.aid, wil.aid]);
   }

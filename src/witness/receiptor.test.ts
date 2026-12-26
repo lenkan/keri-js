@@ -4,8 +4,8 @@ import { describe, test } from "node:test";
 import {
   createReceipt,
   generateKeyPair,
+  type Identifier,
   incept,
-  type KeyEventLog,
   type KeyPair,
   type PendingEvent,
   verify,
@@ -22,8 +22,8 @@ class Network {
 
   add(): string {
     const witness = new Witness({ privateKey: generateKeyPair().privateKey, store: new MemoryStore() });
-    this.#witnesses.set(witness.identifier.toLowerCase(), witness);
-    return witness.identifier;
+    this.#witnesses.set(witness.id.toLowerCase(), witness);
+    return witness.id;
   }
 
   receiptor(witnesses: string[], timeout?: number): Receiptor {
@@ -37,7 +37,7 @@ class Network {
   async fetch(request: Request): Promise<Response> {
     const { hostname, pathname } = new URL(request.url);
     const witness = this.#witnesses.get(hostname.split(".")[0]);
-    if (!witness || this.down.has(witness.identifier)) {
+    if (!witness || this.down.has(witness.id)) {
       throw new TypeError("Fetch failed");
     }
     this.requests.push(pathname);
@@ -45,9 +45,9 @@ class Network {
   }
 
   /** What someone who only asks this witness gets */
-  async log(witness: string, identifier: string): Promise<KeyEventLog | undefined> {
+  async log(witness: string, identifier: string): Promise<Identifier | undefined> {
     const response = await this.fetch(new Request(`http://${witness}.example/oobi/${identifier}`));
-    return (await verify([response.body ?? ""])).logs.get(identifier);
+    return (await verify([response.body ?? ""])).identifiers.get(identifier);
   }
 }
 
@@ -70,7 +70,7 @@ describe(basename(import.meta.url), () => {
     assert.deepEqual(collected.failures, []);
     const log = add(event, collected).commit();
     for (const witness of witnesses) {
-      assert.equal((await network.log(witness, log.identifier))?.events[0].receipts.length, 3);
+      assert.equal((await network.log(witness, log.id))?.events[0].receipts.length, 3);
     }
   });
 
@@ -96,7 +96,7 @@ describe(basename(import.meta.url), () => {
     assert.equal(second.receipts.length, 1);
     assert.deepEqual(second.failures, []);
     assert.ok(add(add(event, first), second).complete);
-    assert.ok(await network.log(witnesses[0], event.identifier));
+    assert.ok(await network.log(witnesses[0], event.id));
   });
 
   test("should give the reason of the witness", async () => {
@@ -170,7 +170,7 @@ describe(basename(import.meta.url), () => {
 
     assert.deepEqual(collected.failures, []);
     assert.ok(add(rotation, collected).complete);
-    assert.equal((await network.log(added, log.identifier))?.state.sequence, 1);
+    assert.equal((await network.log(added, log.id))?.state.sequence, 1);
   });
 
   test("should send a witness that was down what it missed, and nothing to one that was not", async () => {
@@ -192,6 +192,6 @@ describe(basename(import.meta.url), () => {
     assert.deepEqual(failures, []);
     assert.equal(receipts.length, 3);
     assert.equal(network.requests.filter((path) => path === "/receipts").length, 4);
-    assert.equal((await network.log(witnesses[2], log.identifier))?.state.sequence, 2);
+    assert.equal((await network.log(witnesses[2], log.id))?.state.sequence, 2);
   });
 });

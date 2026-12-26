@@ -52,7 +52,7 @@ describe("keri", () => {
 
     const result = await verify([stream]);
     assert.deepEqual(result.problems, []);
-    assert.deepEqual([...result.logs.keys()], [log.identifier]);
+    assert.deepEqual([...result.identifiers.keys()], [log.id]);
   });
 
   // Anything added here ships to consumers forever. Infrastructure — witness, mailbox, controller,

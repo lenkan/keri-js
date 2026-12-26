@@ -2,7 +2,7 @@
  * The public surface.
  *
  * You hold verified logs, propose events, and add the evidence they need: signatures, receipts and
- * anchors. An event that is not complete is a `PendingEvent`, and a `KeyEventLog` only has complete
+ * anchors. An event that is not complete is a `PendingEvent`, and an `Identifier` only has complete
  * ones:
  *
  *     const log = incept({ keys: [key.publicKey], next: [next.publicKeyDigest] }).sign(key).commit();
@@ -67,9 +67,9 @@ export { digest, ed25519Signer, encodePublicKey, generateKeyPair } from "./keys/
 export type {
   Credential,
   CredentialArgs,
+  Identifier,
   Issuance,
   IssueOptions,
-  KeyEventLog,
   KeyState,
   LogEvent,
   PendingEvent,

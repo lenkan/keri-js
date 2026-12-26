@@ -18,7 +18,7 @@ import { decodeUtf8, encodeBase64Int } from "../cesr/main.ts";
 import { encode, encodeAttachments, type KeriMessage, serialize } from "./main.ts";
 
 const seen = { ordinal: 10, timestamp: "2024-01-01T00:00:00.000000+00:00" };
-const triple = { identifier: AID, sequence: 10, digest: SAID };
+const triple = { id: AID, sequence: 10, digest: SAID };
 const couple = { sequence: 1, digest: OTHER_SAID };
 
 async function messageWith(
@@ -61,17 +61,17 @@ async function messages(version: "v1" | "v2") {
     registry: embedded.vcp,
     credential: embedded.acdc,
     reply: await messageWith(all.rpy, {
-      endorsements: [{ identifier: AID, signatures: [indexedSig(0)] }],
+      endorsements: [{ id: AID, signatures: [indexedSig(0)] }],
       nonTransferableSignatures: [{ publicKey: KEY, signature: SIGNATURE }],
     }),
     exchange: await messageWith(version === "v1" ? { ...v1.exn, e: embeds } : all.exn, {
       endorsements: [
         {
-          identifier: AID,
+          id: AID,
           establishment: { sequence: 0, digest: SAID },
           signatures: [indexedSig(0), indexedSig(2)],
         },
-        { identifier: KEY, signatures: [indexedSig(1)] },
+        { id: KEY, signatures: [indexedSig(1)] },
       ],
       nonTransferableSignatures: [],
       embeds: version === "v1" ? embedded : {},

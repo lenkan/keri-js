@@ -9,10 +9,10 @@ import {
   type Encodable,
   encode,
   generateKeyPair,
+  type Identifier,
   type Issuance,
   incept,
   issue,
-  type KeyEventLog,
   type KeyPair,
   type Registry,
   revoke,
@@ -25,14 +25,14 @@ const SCHEMA = "EBfdlu8R27Fbx-ehrqwImnK-8Cm79sqbAQ4MmvEAYqao";
 const HOLDER = "EK6sRsUxUa4baTVYf_e2ketpucvddhhKHStYA7ho4foC";
 const [issuerKey, holderKey, verifierKey, next] = Array.from({ length: 4 }, () => generateKeyPair());
 
-function createLog(key: KeyPair): KeyEventLog {
+function createLog(key: KeyPair): Identifier {
   return incept({ keys: [key.publicKey], next: [next.publicKeyDigest] })
     .sign(key)
     .commit();
 }
 
 class Verifier {
-  readonly identifier = createLog(verifierKey).identifier;
+  readonly id = createLog(verifierKey).id;
   readonly stored = new Map<string, Uint8Array>();
   #known: Verification;
 
@@ -53,7 +53,7 @@ class Verifier {
     }
 
     // Otherwise whoever the holder presented it to could pass the presentation on
-    if (presented.recipient !== this.identifier) {
+    if (presented.recipient !== this.id) {
       return "The presentation is to someone else";
     }
 
@@ -64,13 +64,13 @@ class Verifier {
 
     // Before anything is kept. Otherwise anyone can fill the memory with identifiers of their own.
     const { credential, status } = issuance;
-    if (!this.#known.logs.has(credential.issuer)) {
+    if (!this.#known.identifiers.has(credential.issuer)) {
       return "The issuer is not trusted";
     }
 
     for (const id of result.changed) {
       // A pending event has the log before it
-      const log = result.pending.get(id) ?? result.logs.get(id);
+      const log = result.pending.get(id) ?? result.identifiers.get(id);
       const item = log ?? result.registries.get(id) ?? result.issuances.get(id);
       if (item) {
         this.stored.set(id, encode([item]));
@@ -86,30 +86,30 @@ class Verifier {
 }
 
 /** The issuer, a registry and a credential issued to the holder */
-function issued(holder: KeyEventLog) {
+function issued(holder: Identifier) {
   let issuer = createLog(issuerKey);
   const creating = createRegistry(issuer);
   issuer = issuer.interact([creating.seal]).sign(issuerKey).commit();
   const registry = creating.anchor(issuer).commit();
 
-  const credential = createCredential({ registry, schema: SCHEMA, issuee: holder.identifier, claims: { LEI: "1" } });
+  const credential = createCredential({ registry, schema: SCHEMA, issuee: holder.id, claims: { LEI: "1" } });
   const issuing = issue(credential);
   issuer = issuer.interact([issuing.seal]).sign(issuerKey).commit();
   return { issuer, registry, issuance: issuing.anchor(issuer).commit() };
 }
 
-function revokeIssuance(issuer: KeyEventLog, issuance: Issuance): { issuer: KeyEventLog; issuance: Issuance } {
+function revokeIssuance(issuer: Identifier, issuance: Issuance): { issuer: Identifier; issuance: Issuance } {
   const revoking = revoke(issuance);
   const anchoring = issuer.interact([revoking.seal]).sign(issuerKey).commit();
   return { issuer: anchoring, issuance: revoking.anchor(anchoring).commit() };
 }
 
 /** The holder presents the credential to the verifier */
-function present(holder: KeyEventLog, issuance: Issuance, recipient: string): Encodable[] {
+function present(holder: Identifier, issuance: Issuance, recipient: string): Encodable[] {
   return [holder, holder.exchange(grant({ issuance, recipient })).sign(holderKey).commit()];
 }
 
-async function trusting(issuer: KeyEventLog, registry: Registry): Promise<Verifier> {
+async function trusting(issuer: Identifier, registry: Registry): Promise<Verifier> {
   return new Verifier(await verify([encode([issuer, registry])]));
 }
 
@@ -119,10 +119,10 @@ describe("verifier", () => {
     const { issuer, registry, issuance } = issued(holder);
     const verifier = await trusting(issuer, registry);
 
-    const answer = await verifier.present(encode(present(holder, issuance, verifier.identifier)));
+    const answer = await verifier.present(encode(present(holder, issuance, verifier.id)));
 
     assert.deepEqual(answer, { LEI: "1" });
-    assert.deepEqual([...verifier.stored.keys()], [holder.identifier, issuance.credential.said]);
+    assert.deepEqual([...verifier.stored.keys()], [holder.id, issuance.credential.said]);
   });
 
   test("should refuse a credential that it knows is revoked, when the holder leaves out the revocation", async () => {
@@ -131,7 +131,7 @@ describe("verifier", () => {
     const revoked = revokeIssuance(issuer, issuance);
     const verifier = new Verifier(await verify([encode([revoked.issuer, registry, revoked.issuance])]));
 
-    const answer = await verifier.present(encode(present(holder, issuance, verifier.identifier)));
+    const answer = await verifier.present(encode(present(holder, issuance, verifier.id)));
 
     assert.equal(answer, "The credential does not give access");
   });
@@ -141,9 +141,7 @@ describe("verifier", () => {
     const { issuer, registry, issuance } = issued(holder);
     const verifier = new Verifier(await verify([]));
 
-    const answer = await verifier.present(
-      encode([issuer, registry, ...present(holder, issuance, verifier.identifier)]),
-    );
+    const answer = await verifier.present(encode([issuer, registry, ...present(holder, issuance, verifier.id)]));
 
     assert.equal(answer, "The issuer is not trusted");
     assert.equal(verifier.stored.size, 0);
@@ -155,7 +153,7 @@ describe("verifier", () => {
     const verifier = await trusting(issuer, registry);
     const thiefKey = generateKeyPair();
     const thief = createLog(thiefKey);
-    const message = thief.exchange(grant({ issuance, recipient: verifier.identifier }));
+    const message = thief.exchange(grant({ issuance, recipient: verifier.id }));
     const stolen = encode([thief, message.sign(thiefKey).commit()]);
 
     const answer = await verifier.present(stolen);
@@ -177,7 +175,7 @@ describe("verifier", () => {
     let holder = createLog(holderKey);
     const { issuer, registry, issuance } = issued(holder);
     const verifier = await trusting(issuer, registry);
-    const [, signed] = present(holder, issuance, verifier.identifier);
+    const [, signed] = present(holder, issuance, verifier.id);
     holder = holder
       .rotate({ keys: [next.publicKey], next: [verifierKey.publicKeyDigest] })
       .sign(next)
@@ -201,7 +199,7 @@ describe("verifier", () => {
   test("should admit a grant, as KERIpy does", async () => {
     const holder = createLog(holderKey);
     const { issuer, issuance } = issued(holder);
-    const message = issuer.exchange(grant({ issuance, recipient: holder.identifier }));
+    const message = issuer.exchange(grant({ issuance, recipient: holder.id }));
     const signed = message.sign(issuerKey).commit();
 
     const admitting = holder.exchange(admit(signed.said));
@@ -213,7 +211,7 @@ describe("verifier", () => {
   test("should tell the issuer which grant was admitted", async () => {
     const holder = createLog(holderKey);
     const { issuer, issuance } = issued(holder);
-    const granting = issuer.exchange(grant({ issuance, recipient: holder.identifier, note: "Your LEI" }));
+    const granting = issuer.exchange(grant({ issuance, recipient: holder.id, note: "Your LEI" }));
     const granted = granting.sign(issuerKey).commit();
     const admitted = holder
       .exchange(admit(granted.said, { note: "Thanks" }))
@@ -224,7 +222,7 @@ describe("verifier", () => {
 
     assert.deepEqual(readAdmit(messages[0]), {
       said: admitted.said,
-      sender: holder.identifier,
+      sender: holder.id,
       grantSaid: granted.said,
       note: "Thanks",
     });

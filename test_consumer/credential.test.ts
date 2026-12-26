@@ -46,8 +46,8 @@ test("issues, grants, stores, loads and revokes a credential", async () => {
 
   // Revoke it, a year later and in another process
   const stored = encode([issuer, registry, issuance]);
-  const { logs, issuances } = await verify([stored]);
-  const loadedIssuer = logs.get(issuer.identifier);
+  const { identifiers: logs, issuances } = await verify([stored]);
+  const loadedIssuer = logs.get(issuer.id);
   const loadedIssuance = issuances.get(credential.said);
   assert.ok(loadedIssuer && loadedIssuance);
 
