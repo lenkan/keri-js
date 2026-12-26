@@ -8,13 +8,12 @@ export interface SectionProps {
   description: string;
   /** A change to the code that shows something */
   suggestion: ReactNode;
-  tone?: "plain" | "tinted";
   children: ReactNode;
 }
 
-export function Section({ id, title, description, suggestion, tone = "plain", children }: SectionProps) {
+export function Section({ id, title, description, suggestion, children }: SectionProps) {
   return (
-    <section id={id} className={classes.section} data-tone={tone} aria-labelledby={`${id}-title`}>
+    <section id={id} className={classes.section} aria-labelledby={`${id}-title`}>
       <div className="content">
         <h2 id={`${id}-title`} className={classes.title}>
           {title}

@@ -1,8 +1,11 @@
 .description {
-  color: inherit;
+  color: var(--muted);
 }
 
 .input {
+  --input-bg: transparent;
+  --input-bd: var(--control);
+
   font-family: var(--mantine-font-family-monospace);
   font-size: 0.85rem;
   word-break: break-all;

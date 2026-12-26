@@ -1,28 +1,32 @@
-/* Every color of the page. `signal` is also in `theme.ts`, for the buttons. */
+/* Every color of the page. `theme.ts` points Mantine at these. */
 :root {
-  --ink: #0b2530;
-  --on-ink: #eef5f6;
-  --signal: #ffd23f;
-  --page: #ffffff;
-  --tint: #e6eff1;
-
-  --code-background: #061820;
-  --code-output: #0a212b;
-  --code-border: #24434f;
-  --code-text: #e3edef;
-  --code-comment: #8fa9b2;
-  --code-keyword: #ff9e80;
-  --code-value: #a5e3b5;
-  --code-function: #8fd3f4;
-  --code-failure: #ff9c94;
+  --bg: #ffffff;
+  --surface: #eef5f6;
+  --border: #cfdde1;
+  --control: #6b868f;
+  --text: #0b2530;
+  --muted: #4a626c;
+  --link: #0f6674;
+  --accent: #ffd23f;
+  --accent-hover: #f2c11f;
+  --on-accent: #0b2530;
+  --success: #1c7048;
+  --error: #b3341f;
 
   --header-height: 4rem;
 }
 
-/* Not `light-dark()`: the build rewrites it to something that does not follow Mantine */
 :root[data-mantine-color-scheme="dark"] {
-  --page: #10191d;
-  --tint: #18272e;
+  --bg: #0b2530;
+  --surface: #071a21;
+  --border: #24404b;
+  --control: #6f909b;
+  --text: #eef5f6;
+  --muted: #a9bec5;
+  --link: #8fd0d6;
+  --accent-hover: #ffe07a;
+  --success: #8fd6a8;
+  --error: #ffa08f;
 }
 
 html {
@@ -36,23 +40,36 @@ html {
 }
 
 body {
-  background: var(--page);
+  background: var(--bg);
 }
 
 h1,
 h2 {
   font-family: var(--mantine-font-family-headings);
-  font-weight: 700;
+  font-weight: 800;
+}
+
+a {
+  color: var(--link);
+
+  &:hover {
+    color: var(--text);
+  }
+}
+
+footer {
+  padding-block: 2rem;
+  border-top: 1px solid var(--border);
 }
 
 .content {
   width: 100%;
   max-width: 77rem;
   margin-inline: auto;
-  padding-inline: clamp(1rem, 4vw, 3rem);
+  padding-inline: clamp(1.25rem, 4vw, 3rem);
 }
 
 :focus-visible {
-  outline: 2px solid var(--signal);
-  outline-offset: 2px;
+  outline: 2px solid var(--link);
+  outline-offset: 3px;
 }

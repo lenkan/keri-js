@@ -1,11 +1,12 @@
-import "@fontsource-variable/bricolage-grotesque";
+import "@fontsource-variable/bricolage-grotesque/opsz.css";
+import "@fontsource-variable/inter";
 import "@mantine/core/styles.css";
 import "./theme.css";
 import { MantineProvider } from "@mantine/core";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
-import { theme } from "./theme.ts";
+import { resolveVariables, theme } from "./theme.ts";
 
 const root = document.getElementById("root");
 if (!root) {
@@ -14,7 +15,7 @@ if (!root) {
 
 createRoot(root).render(
   <StrictMode>
-    <MantineProvider defaultColorScheme="auto" theme={theme}>
+    <MantineProvider defaultColorScheme="auto" theme={theme} cssVariablesResolver={resolveVariables}>
       <App />
     </MantineProvider>
   </StrictMode>,

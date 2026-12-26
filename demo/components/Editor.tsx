@@ -6,23 +6,18 @@ import { EditorView, minimalSetup } from "codemirror";
 import { useEffect, useRef } from "react";
 
 const highlighting = HighlightStyle.define([
-  { tag: tags.keyword, color: "var(--code-keyword)" },
-  { tag: [tags.string, tags.number, tags.bool], color: "var(--code-value)" },
-  { tag: tags.comment, color: "var(--code-comment)" },
-  { tag: tags.function(tags.variableName), color: "var(--code-function)" },
-  { tag: tags.function(tags.propertyName), color: "var(--code-function)" },
+  { tag: tags.keyword, color: "var(--link)" },
+  { tag: tags.string, color: "var(--success)" },
+  { tag: tags.comment, color: "var(--muted)" },
 ]);
 
-const theme = EditorView.theme(
-  {
-    "&": { fontSize: "0.85rem" },
-    "&.cm-focused": { outline: "none" },
-    ".cm-content": { padding: "1.25rem 0", caretColor: "var(--signal)" },
-    ".cm-line": { padding: "0 1.25rem" },
-    ".cm-scroller": { fontFamily: "var(--mantine-font-family-monospace)", lineHeight: "1.6" },
-  },
-  { dark: true },
-);
+const theme = EditorView.theme({
+  "&": { fontSize: "0.85rem" },
+  "&.cm-focused": { outline: "none" },
+  ".cm-content": { padding: "1.25rem 0", caretColor: "var(--text)" },
+  ".cm-line": { padding: "0 1.25rem" },
+  ".cm-scroller": { fontFamily: "var(--mantine-font-family-monospace)", lineHeight: "1.6" },
+});
 
 export interface EditorProps {
   label: string;

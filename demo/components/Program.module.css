@@ -1,9 +1,8 @@
 .window {
   overflow: hidden;
-  border: 1px solid var(--code-border);
-  border-radius: 0.75rem;
-  background: var(--code-background);
-  color: var(--code-text);
+  border: 1px solid var(--border);
+  border-radius: var(--mantine-radius-default);
+  background: var(--surface);
 }
 
 .bar {
@@ -11,26 +10,25 @@
   align-items: center;
   justify-content: space-between;
   padding: 0.6rem 0.75rem 0.6rem 1.25rem;
-  border-bottom: 1px solid var(--code-border);
+  border-bottom: 1px solid var(--border);
 }
 
 .fileName {
   font-family: var(--mantine-font-family-monospace);
   font-size: 0.85rem;
-  color: var(--code-comment);
+  color: var(--muted);
 }
 
-.reset {
-  color: var(--code-text);
-
+.button {
   &:hover {
-    background: var(--code-border);
+    background: var(--bg);
   }
 
   &:disabled {
+    border-color: var(--control);
     background: none;
-    color: var(--code-comment);
-    opacity: 0.6;
+    color: var(--text);
+    opacity: 0.45;
   }
 }
 
@@ -48,8 +46,8 @@
   order: -1;
   min-width: 0;
   padding: 1.25rem;
-  border-bottom: 1px solid var(--code-border);
-  background: var(--code-output);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
   font-family: var(--mantine-font-family-monospace);
   font-size: 0.85rem;
   line-height: 1.6;
@@ -64,13 +62,13 @@
 
 .failure {
   margin: 0;
-  color: var(--code-failure);
+  color: var(--error);
   overflow-wrap: anywhere;
 }
 
 .hint {
   margin: 0;
-  color: var(--code-comment);
+  color: var(--muted);
 }
 
 /* The output fits a label and an identifier, and the code gets the 70 characters that Biome wraps it at */
@@ -82,6 +80,6 @@
   .output {
     order: 0;
     border-bottom: 0;
-    border-left: 1px solid var(--code-border);
+    border-left: 1px solid var(--border);
   }
 }

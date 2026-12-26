@@ -8,13 +8,13 @@ export function Hero() {
   return (
     <div id="top" className={classes.hero}>
       <div className="content">
-        <h1 className={classes.title}>KERI for JavaScript</h1>
+        <h1 className={classes.title}>keri-js</h1>
         <p className={classes.description}>
-          Create identifiers, rotate keys, and issue and verify credentials. Works in Node.js, Deno and the browser. You
-          can edit and run the examples below.
+          KERI for JavaScript. Create identifiers, rotate keys, and issue and verify credentials. Works in Node.js, Deno
+          and the browser. You can edit and run the examples below.
         </p>
         <Group gap="md">
-          <Button component="a" href="#identifier" size="lg" color="signal">
+          <Button component="a" href="#identifier" size="lg">
             Examples
           </Button>
           <CopyButton value={INSTALL}>

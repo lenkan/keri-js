@@ -1,24 +1,18 @@
 .hero {
-  display: flex;
-  align-items: center;
-  min-height: min(calc(100svh - var(--header-height)), 50rem);
-  padding-block: 4rem;
-  background: var(--ink);
-  color: var(--on-ink);
+  padding-block: clamp(2.25rem, 9vw, 7.375rem);
 }
 
 .title {
-  max-width: 13ch;
   margin: 0;
-  font-size: clamp(2.75rem, 8.5vw, 6.5rem);
-  line-height: 0.98;
-  letter-spacing: -0.02em;
+  font-size: clamp(3.75rem, 9vw, 5.75rem);
+  line-height: 0.95;
+  letter-spacing: -0.01em;
 }
 
 .description {
-  max-width: 36rem;
-  margin: 1.75rem 0 2.25rem;
-  font-size: 1.25rem;
+  max-width: 35rem;
+  margin-block: clamp(1.375rem, 3vw, 2rem);
+  font-size: clamp(1.0625rem, 2vw, 1.25rem);
   line-height: 1.55;
 }
 
@@ -28,15 +22,15 @@
   gap: 1.25rem;
   height: 3.125rem;
   padding-inline: 1.25rem;
-  border: 1px solid var(--code-border);
+  border: 1px solid var(--border);
   border-radius: var(--mantine-radius-default);
-  background: var(--code-background);
+  background: var(--surface);
   color: inherit;
-  font-size: 1rem;
+  font-size: 0.9375rem;
   cursor: pointer;
 
   &:hover {
-    border-color: var(--signal);
+    border-color: var(--control);
   }
 
   & code {
@@ -45,7 +39,8 @@
 
   & span {
     min-width: 3.5rem;
-    color: var(--signal);
+    color: var(--link);
+    font-family: var(--mantine-font-family);
     text-align: right;
   }
 }

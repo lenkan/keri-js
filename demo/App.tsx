@@ -34,7 +34,6 @@ export function App() {
         </Section>
         <Section
           id="witnesses"
-          tone="tinted"
           title="Collect witness receipts"
           description="This identifier has three witnesses and needs receipts from two of them. One is offline."
           suggestion={
@@ -60,7 +59,6 @@ export function App() {
         </Section>
         <Section
           id="verify"
-          tone="tinted"
           title="Verify a stream"
           description="Paste a CESR stream from any KERI implementation and see what it contains."
           suggestion="Change a character in the stream and run it again."
@@ -68,10 +66,10 @@ export function App() {
           <StreamProgram />
         </Section>
       </main>
-      <footer className="content">
-        <p>
+      <footer>
+        <div className="content">
           <a href="https://github.com/lenkan/keri-js">Source on GitHub</a>. Apache 2.0 license.
-        </p>
+        </div>
       </footer>
     </>
   );

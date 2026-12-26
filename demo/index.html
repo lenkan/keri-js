@@ -4,8 +4,21 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="KERI for JavaScript, with examples that you can edit and run" />
-    <link rel="icon" href="data:," />
-    <title>keri - KERI for JavaScript</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <title>keri-js - KERI for JavaScript</title>
+    <script>
+      // Mantine does this too, but only after the page has been shown in the wrong colors
+      let scheme = null;
+      try {
+        scheme = localStorage.getItem("mantine-color-scheme-value");
+      } catch {
+        // The browser blocks storage
+      }
+      if (scheme !== "light" && scheme !== "dark") {
+        scheme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      }
+      document.documentElement.dataset.mantineColorScheme = scheme;
+    </script>
   </head>
   <body>
     <div id="root"></div>

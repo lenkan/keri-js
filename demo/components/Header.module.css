@@ -2,8 +2,8 @@
   position: sticky;
   top: 0;
   z-index: 10;
-  background: var(--ink);
-  color: var(--on-ink);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
 
   & a {
     padding-block: 0.5rem;
@@ -11,7 +11,7 @@
     text-decoration: none;
 
     &:hover {
-      color: var(--signal);
+      color: var(--link);
     }
   }
 }
@@ -24,10 +24,15 @@
   height: var(--header-height);
 }
 
-.name {
-  font-family: var(--mantine-font-family-headings);
-  font-size: 1.5rem;
-  font-weight: 700;
+.logo svg {
+  display: block;
+  height: 1.875rem;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
 }
 
 .links {

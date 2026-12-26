@@ -57,14 +57,14 @@ export function Program({ fileName, code: initialCode, files = NO_FILES }: Progr
         <Group gap="xs">
           <Button
             size="compact-md"
-            variant="subtle"
-            className={classes.reset}
+            variant="default"
+            className={classes.button}
             disabled={running || code === initialCode}
             onClick={reset}
           >
             Reset
           </Button>
-          <Button size="compact-md" type="submit" color="signal" loading={running}>
+          <Button size="compact-md" variant="default" className={classes.button} type="submit" loading={running}>
             Run
           </Button>
         </Group>
