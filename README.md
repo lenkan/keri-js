@@ -258,7 +258,7 @@ for await (const { id, message } of readMailbox(response)) {
 }
 ```
 
-A deployment needs a durable `Store`, such as the one over Deno KV in [`examples/witness-deno-deploy`](examples/witness-deno-deploy).
+A deployment needs a durable `Store`, such as the one over Deno KV in [`examples/witness-deno-deploy`](examples/witness-deno-deploy). A public one also needs a rate limit in front of `POST /` and `/receipts`, which take events of any identifier.
 
 ## Compatibility
 

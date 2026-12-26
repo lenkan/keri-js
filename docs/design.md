@@ -1,5 +1,18 @@
 # Design
 
+## North star
+
+`keri` has the building blocks for compliant and secure KERI infrastructure, and works with what KERIpy and vLEI run today. Services, wallets and deployments are built on it, somewhere else.
+
+- **What gets in:** real data from KERIpy or vLEI needs it, or a project built on `keri` cannot do it well on its own.
+- **The protocol is here, and running it is not.** How a witness answers a request is in `keri`. Hosting, durable storage, rate limits and UI are not.
+- **When goals conflict:** correctness first, then compatibility, then ergonomics.
+- **When the specification and KERIpy differ:** read both, and write only what both accept.
+
+It does not have to be complete to be released. What comes next is in [`roadmap.md`](roadmap.md).
+
+## The API
+
 With `keri` you hold verified identifiers, propose events, and add the evidence they need. Messages are only what goes in and out.
 
 ## Rules
