@@ -9,13 +9,13 @@ import {
   type Encodable,
   encode,
   generateKeyPair,
-  type Identifier,
-  type Issuance,
+  Identifier,
+  Issuance,
   incept,
   issue,
   type KeyPair,
-  type Registry,
-  revoke,
+  Registry,
+  SignedMessage,
   type Verification,
   verify,
 } from "keri";
@@ -26,9 +26,7 @@ const HOLDER = "EK6sRsUxUa4baTVYf_e2ketpucvddhhKHStYA7ho4foC";
 const [issuerKey, holderKey, verifierKey, next] = Array.from({ length: 4 }, () => generateKeyPair());
 
 function createLog(key: KeyPair): Identifier {
-  return incept({ keys: [key.publicKey], next: [next.publicKeyDigest] })
-    .sign(key)
-    .commit();
+  return Identifier.from(incept({ keys: [key.publicKey], next: [next.publicKeyDigest] }).sign(key));
 }
 
 class Verifier {
@@ -89,24 +87,24 @@ class Verifier {
 function issued(holder: Identifier) {
   let issuer = createLog(issuerKey);
   const creating = createRegistry(issuer);
-  issuer = issuer.interact([creating.seal]).sign(issuerKey).commit();
-  const registry = creating.anchor(issuer).commit();
+  issuer = Identifier.from(issuer.interact([creating.seal]).sign(issuerKey));
+  const registry = Registry.from(creating.anchor(issuer));
 
   const credential = createCredential({ registry, schema: SCHEMA, issuee: holder.id, claims: { LEI: "1" } });
   const issuing = issue(credential);
-  issuer = issuer.interact([issuing.seal]).sign(issuerKey).commit();
-  return { issuer, registry, issuance: issuing.anchor(issuer).commit() };
+  issuer = Identifier.from(issuer.interact([issuing.seal]).sign(issuerKey));
+  return { issuer, registry, issuance: Issuance.from(issuing.anchor(issuer)) };
 }
 
 function revokeIssuance(issuer: Identifier, issuance: Issuance): { issuer: Identifier; issuance: Issuance } {
-  const revoking = revoke(issuance);
-  const anchoring = issuer.interact([revoking.seal]).sign(issuerKey).commit();
-  return { issuer: anchoring, issuance: revoking.anchor(anchoring).commit() };
+  const revoking = issuance.revoke();
+  const anchoring = Identifier.from(issuer.interact([revoking.seal]).sign(issuerKey));
+  return { issuer: anchoring, issuance: Issuance.from(revoking.anchor(anchoring)) };
 }
 
 /** The holder presents the credential to the verifier */
 function present(holder: Identifier, issuance: Issuance, recipient: string): Encodable[] {
-  return [holder, holder.exchange(grant({ issuance, recipient })).sign(holderKey).commit()];
+  return [holder, SignedMessage.from(holder.exchange(grant({ issuance, recipient })).sign(holderKey))];
 }
 
 async function trusting(issuer: Identifier, registry: Registry): Promise<Verifier> {
@@ -154,7 +152,7 @@ describe("verifier", () => {
     const thiefKey = generateKeyPair();
     const thief = createLog(thiefKey);
     const message = thief.exchange(grant({ issuance, recipient: verifier.id }));
-    const stolen = encode([thief, message.sign(thiefKey).commit()]);
+    const stolen = encode([thief, SignedMessage.from(message.sign(thiefKey))]);
 
     const answer = await verifier.present(stolen);
 
@@ -176,10 +174,7 @@ describe("verifier", () => {
     const { issuer, registry, issuance } = issued(holder);
     const verifier = await trusting(issuer, registry);
     const [, signed] = present(holder, issuance, verifier.id);
-    holder = holder
-      .rotate({ keys: [next.publicKey], next: [verifierKey.publicKeyDigest] })
-      .sign(next)
-      .commit();
+    holder = Identifier.from(holder.rotate({ keys: [next.publicKey], next: [verifierKey.publicKeyDigest] }).sign(next));
 
     const answer = await verifier.present(encode([holder, signed]));
 
@@ -200,7 +195,7 @@ describe("verifier", () => {
     const holder = createLog(holderKey);
     const { issuer, issuance } = issued(holder);
     const message = issuer.exchange(grant({ issuance, recipient: holder.id }));
-    const signed = message.sign(issuerKey).commit();
+    const signed = SignedMessage.from(message.sign(issuerKey));
 
     const admitting = holder.exchange(admit(signed.said));
 
@@ -212,11 +207,8 @@ describe("verifier", () => {
     const holder = createLog(holderKey);
     const { issuer, issuance } = issued(holder);
     const granting = issuer.exchange(grant({ issuance, recipient: holder.id, note: "Your LEI" }));
-    const granted = granting.sign(issuerKey).commit();
-    const admitted = holder
-      .exchange(admit(granted.said, { note: "Thanks" }))
-      .sign(holderKey)
-      .commit();
+    const granted = SignedMessage.from(granting.sign(issuerKey));
+    const admitted = SignedMessage.from(holder.exchange(admit(granted.said, { note: "Thanks" })).sign(holderKey));
 
     const { messages } = await verify([encode([holder, admitted])]);
 

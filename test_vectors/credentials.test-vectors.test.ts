@@ -10,14 +10,14 @@ import {
   type EventSeal,
   ed25519Signer,
   encodeAttachments,
-  type Identifier,
-  type Issuance,
+  Identifier,
+  Issuance,
   incept,
   issue,
   type KeriMessage,
   type PendingEvent,
   parse,
-  type Registry,
+  Registry,
   type Signer,
   verify,
 } from "../src/main.ts";
@@ -134,9 +134,7 @@ function rebuildIssuance(log: Log, iss: Case, registry: Registry, issuer: Identi
     timestamp: new Date(dt as string),
   });
 
-  return issue(credential, { timestamp: new Date(iss.sad.dt as string) })
-    .anchor(issuer)
-    .commit();
+  return Issuance.from(issue(credential, { timestamp: new Date(iss.sad.dt as string) }).anchor(issuer));
 }
 
 /** Every event and credential, with the API */
@@ -153,7 +151,7 @@ function rebuild(log: Log): Rebuilt[] {
         (pending, signer) => pending.sign(signer),
         event,
       );
-      const committed = signed.commit();
+      const committed = Identifier.from(signed);
       logs.set(committed.id, committed);
       return signed.message;
     }
@@ -180,9 +178,7 @@ function rebuild(log: Log): Rebuilt[] {
         case "vcp": {
           const issuer = logs.get(sad.ii as string);
           assert.ok(issuer, `${entry.name} is anchored in ${String(sad.ii)}, which has no KEL yet`);
-          const registry = createRegistry(issuer, { nonce: sad.n as string })
-            .anchor(issuer)
-            .commit();
+          const registry = Registry.from(createRegistry(issuer, { nonce: sad.n as string }).anchor(issuer));
           registries.set(registry.id, registry);
           return { entry, message: registry.messages[0] };
         }

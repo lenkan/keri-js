@@ -2,7 +2,7 @@ import {
   createReceipt,
   type ExchangeMessage,
   ed25519Signer,
-  type Identifier,
+  Identifier,
   incept,
   type KeriMessage,
   type KeyEventMessage,
@@ -12,7 +12,7 @@ import {
   type ReceiptMessage,
   type ReplyMessage,
   type RoutedMessage,
-  type SignedMessage,
+  SignedMessage,
   type Signer,
   verifyMessage,
 } from "../main.ts";
@@ -108,9 +108,7 @@ export class Witness {
   constructor(options: WitnessOptions) {
     const signer = ed25519Signer(options.privateKey, { nonTransferable: true });
 
-    const kel = incept({ keys: [signer.publicKey], next: [] })
-      .sign(signer)
-      .commit();
+    const kel = Identifier.from(incept({ keys: [signer.publicKey], next: [] }).sign(signer));
 
     // Trailing slash stripped, because a peer joins this with a path: KERIpy
     // would dial `//receipts`, which matches no route here, and the receipts
@@ -157,7 +155,7 @@ export class Witness {
       timestamp,
     });
 
-    return [inception, ...[location, role].map((reply) => reply.sign(this.#signer).commit().message)];
+    return [inception, ...[location, role].map((reply) => SignedMessage.from(reply.sign(this.#signer)).message)];
   }
 
   async receipt(message: KeyEventMessage): Promise<ReceiptMessage> {
@@ -203,7 +201,7 @@ export class Witness {
     this.#log.debug("issuing receipt", { aid: body.i, s: body.s, d: body.d });
 
     const receipt = createReceipt(event, this.#signer);
-    const stored = { ...event.receipt(receipt).message, sourceSeals: [] };
+    const stored = { ...event.attach(receipt).message, sourceSeals: [] };
 
     await this.#save(stored);
 
@@ -316,7 +314,7 @@ export class Witness {
     let receipted = event;
     for (const part of parts) {
       try {
-        receipted = receipted.receipt(part);
+        receipted = receipted.attach(part);
       } catch (error) {
         this.#log.warn("ignoring witness signature: verification failed", {
           aid: body.i,
@@ -465,7 +463,7 @@ export class Witness {
 
   /**
    * Everything this witness has stored is pending by construction: it saves an event the moment it
-   * receipts it, long before the other witnesses have. So it is never committed.
+   * receipts it, long before the other witnesses have. So it is never an `Identifier`.
    */
   async #loadLog(pre: string): Promise<PendingEvent | null> {
     let log: PendingEvent | null = null;

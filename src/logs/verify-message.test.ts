@@ -4,21 +4,17 @@ import { describe, test } from "node:test";
 import { signRaw } from "../../test_utils/signing.ts";
 import { encode, encodeEvent, exchangeMessage, parse, type RoutedMessage } from "../events/main.ts";
 import { generateKeyPair } from "../keys/main.ts";
-import { createReceipt, type Identifier, incept, verifyMessage } from "./main.ts";
+import { createReceipt, Identifier, incept, SignedMessage, verifyMessage } from "./main.ts";
 
 const [first, second, third] = [generateKeyPair(), generateKeyPair(), generateKeyPair()];
 const witness = generateKeyPair({ nonTransferable: true });
 
 function createLog(version: 1 | 2 = 1): Identifier {
-  return incept({ version, keys: [first.publicKey], next: [second.publicKeyDigest] })
-    .sign(first)
-    .commit();
+  return Identifier.from(incept({ version, keys: [first.publicKey], next: [second.publicKeyDigest] }).sign(first));
 }
 
 function createOther(): Identifier {
-  return incept({ keys: [third.publicKey], next: [second.publicKeyDigest] })
-    .sign(third)
-    .commit();
+  return Identifier.from(incept({ keys: [third.publicKey], next: [second.publicKeyDigest] }).sign(third));
 }
 
 async function read(stream: Uint8Array): Promise<RoutedMessage> {
@@ -31,7 +27,7 @@ describe(basename(import.meta.url), () => {
   test("should verify a reply that has been written and read", async () => {
     const alice = createLog();
     const pending = alice.reply({ route: "/end/role/add", data: { cid: alice.id } });
-    const signed = pending.sign(first).commit();
+    const signed = SignedMessage.from(pending.sign(first));
 
     const verified = verifyMessage(await read(encode(signed.messages)), alice);
 
@@ -42,24 +38,20 @@ describe(basename(import.meta.url), () => {
   test("should verify a query in version 2", async () => {
     const alice = createLog(2);
     const pending = alice.query({ route: "mbx", query: { topics: { "/receipt": 0 } } });
-    const signed = pending.sign(first).commit();
+    const signed = SignedMessage.from(pending.sign(first));
 
     assert.deepEqual(verifyMessage(await read(encode(signed.messages)), alice).query, { topics: { "/receipt": 0 } });
   });
 
   test("should verify a reply by a non-transferable identifier", async () => {
-    const me = incept({ keys: [witness.publicKey], next: [] })
-      .sign(witness)
-      .commit();
-    const signed = me.reply({ route: "/loc/scheme", data: {} }).sign(witness).commit();
+    const me = Identifier.from(incept({ keys: [witness.publicKey], next: [] }).sign(witness));
+    const signed = SignedMessage.from(me.reply({ route: "/loc/scheme", data: {} }).sign(witness));
 
     assert.equal(verifyMessage(await read(encode(signed.messages)), me).sender, witness.publicKey);
   });
 
   test("should throw on a forged signature by a non-transferable identifier", () => {
-    const me = incept({ keys: [witness.publicKey], next: [] })
-      .sign(witness)
-      .commit();
+    const me = Identifier.from(incept({ keys: [witness.publicKey], next: [] }).sign(witness));
     const { message } = me.reply({ route: "/loc/scheme", data: {} });
     const forged = { publicKey: witness.publicKey, signature: signRaw(message.raw, third.privateKey) };
 
@@ -74,7 +66,7 @@ describe(basename(import.meta.url), () => {
   });
 
   test("should throw on a message signed by someone else", () => {
-    const signed = createOther().reply({ route: "/end/role/add", data: {} }).sign(third).commit();
+    const signed = SignedMessage.from(createOther().reply({ route: "/end/role/add", data: {} }).sign(third));
 
     assert.throws(() => verifyMessage(signed.message, createLog()), /not signed by enough keys/);
   });
@@ -94,10 +86,10 @@ describe(basename(import.meta.url), () => {
 
   test("should verify a message signed before a rotation, and say that its keys are not current", async () => {
     let alice = createLog();
-    const signed = alice.exchange({ route: "/ipex/grant", data: {} }).sign(first).commit();
+    const signed = SignedMessage.from(alice.exchange({ route: "/ipex/grant", data: {} }).sign(first));
 
     const rotation = alice.rotate({ keys: [second.publicKey], next: [third.publicKeyDigest] });
-    alice = rotation.sign(second).commit();
+    alice = Identifier.from(rotation.sign(second));
     const verified = verifyMessage(await read(encode(signed.messages)), alice);
 
     assert.equal(verified.current, false);
@@ -111,14 +103,14 @@ describe(basename(import.meta.url), () => {
 
   test("should say that the keys of a message are current when they are the latest", async () => {
     const alice = createLog();
-    const signed = alice.exchange({ route: "/ipex/grant", data: {} }).sign(first).commit();
+    const signed = SignedMessage.from(alice.exchange({ route: "/ipex/grant", data: {} }).sign(first));
 
     assert.equal(verifyMessage(await read(encode(signed.messages)), alice).current, true);
   });
 
   test("should throw on a message that names an event that is not in the log", () => {
     const alice = createLog();
-    const signed = alice.exchange({ route: "/ipex/grant", data: {} }).sign(first).commit();
+    const signed = SignedMessage.from(alice.exchange({ route: "/ipex/grant", data: {} }).sign(first));
     const [endorsement] = signed.message.endorsements;
     const elsewhere = { ...endorsement, establishment: { sequence: 1, digest: alice.id } };
 
@@ -175,7 +167,7 @@ describe(basename(import.meta.url), () => {
   test("should throw on a sender whose inception is not signed", () => {
     const alice = createLog();
     const unsigned = incept({ keys: [first.publicKey], next: [second.publicKeyDigest] });
-    const signed = alice.reply({ route: "/end/role/add", data: {} }).sign(first).commit();
+    const signed = SignedMessage.from(alice.reply({ route: "/end/role/add", data: {} }).sign(first));
 
     assert.equal(unsigned.id, alice.id);
     assert.throws(() => verifyMessage(signed.message, unsigned), /not signed/);
@@ -188,8 +180,8 @@ describe(basename(import.meta.url), () => {
       witnesses: [witness.publicKey],
     });
     const unwitnessed = inception.sign(first);
-    const alice = unwitnessed.receipt(createReceipt(unwitnessed, witness)).commit();
-    const signed = alice.reply({ route: "/end/role/add", data: {} }).sign(first).commit();
+    const alice = Identifier.from(unwitnessed.attach(createReceipt(unwitnessed, witness)));
+    const signed = SignedMessage.from(alice.reply({ route: "/end/role/add", data: {} }).sign(first));
 
     assert.equal(unwitnessed.complete, false);
     assert.equal(verifyMessage(signed.message, unwitnessed).sender, alice.id);

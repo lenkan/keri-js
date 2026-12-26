@@ -3,30 +3,27 @@ import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { signRaw } from "../../test_utils/signing.ts";
 import { generateKeyPair } from "../keys/main.ts";
-import { type Identifier, incept, propose } from "./main.ts";
+import { Identifier, incept, propose, SignedMessage } from "./main.ts";
 
 const [first, second, third] = [generateKeyPair(), generateKeyPair(), generateKeyPair()];
 const witness = generateKeyPair({ nonTransferable: true });
 const timestamp = new Date("2026-12-20T12:00:00.000Z");
 
 function createLog(version: 1 | 2 = 1): Identifier {
-  return incept({ version, keys: [first.publicKey], next: [second.publicKeyDigest] })
-    .sign(first)
-    .commit();
+  return Identifier.from(incept({ version, keys: [first.publicKey], next: [second.publicKeyDigest] }).sign(first));
 }
 
 /** Both keys have to sign */
 function createGroup(): Identifier {
-  return incept({ keys: [first.publicKey, second.publicKey], next: [third.publicKeyDigest] })
-    .sign(first)
-    .sign(second)
-    .commit();
+  return Identifier.from(
+    incept({ keys: [first.publicKey, second.publicKey], next: [third.publicKeyDigest] })
+      .sign(first)
+      .sign(second),
+  );
 }
 
 function createWitness(): Identifier {
-  return incept({ version: 2, keys: [witness.publicKey], next: [] })
-    .sign(witness)
-    .commit();
+  return Identifier.from(incept({ version: 2, keys: [witness.publicKey], next: [] }).sign(witness));
 }
 
 describe(basename(import.meta.url), () => {
@@ -37,7 +34,7 @@ describe(basename(import.meta.url), () => {
 
       assert.deepEqual(pending.missing.signatures, [first.publicKey]);
 
-      const signed = pending.sign(first).commit();
+      const signed = SignedMessage.from(pending.sign(first));
       assert.equal(signed.kind, "reply");
       assert.equal(signed.sender, alice.id);
       assert.equal(signed.route, "/end/role/add");
@@ -51,7 +48,7 @@ describe(basename(import.meta.url), () => {
 
       assert.deepEqual(pending.missing.signatures, [me.id]);
 
-      const signed = pending.sign(witness).commit();
+      const signed = SignedMessage.from(pending.sign(witness));
       assert.deepEqual(signed.message.nonTransferableSignatures, [witness.sign(pending.raw)]);
       assert.deepEqual(signed.message.endorsements, []);
     });
@@ -59,7 +56,7 @@ describe(basename(import.meta.url), () => {
     test("should throw on a commit without a signature", () => {
       const alice = createLog();
 
-      assert.throws(() => alice.reply({ route: "/end/role/add", data: {} }).commit(), /needs a signature/);
+      assert.throws(() => SignedMessage.from(alice.reply({ route: "/end/role/add", data: {} })), /needs a signature/);
     });
 
     test("should throw on a key that is not one of the identifier", () => {
@@ -89,7 +86,7 @@ describe(basename(import.meta.url), () => {
         prior: second.publicKeyDigest,
         data: { words: ["one"] },
       });
-      const signed = pending.sign(first).commit();
+      const signed = SignedMessage.from(pending.sign(first));
 
       assert.equal(signed.kind, "exchange");
       assert.equal(signed.recipient, third.publicKey);
@@ -112,14 +109,14 @@ describe(basename(import.meta.url), () => {
 
       assert.deepEqual(signed.missing.signatures, [second.publicKey]);
 
-      const merged = signed.merge(pending.sign(second).message).commit();
+      const merged = SignedMessage.from(signed.attach(pending.sign(second).message));
       assert.equal(merged.message.endorsements[0].signatures.length, 2);
     });
 
     test("should add the signature of a non-transferable identifier", () => {
       const pending = createWitness().reply({ route: "/loc/scheme", data: {} });
 
-      const merged = pending.merge(pending.sign(witness).message).commit();
+      const merged = SignedMessage.from(pending.attach(pending.sign(witness).message));
 
       assert.deepEqual(merged.message.nonTransferableSignatures, [witness.sign(pending.raw)]);
     });
@@ -133,7 +130,7 @@ describe(basename(import.meta.url), () => {
       };
       const signed = { ...message, endorsements: [...message.endorsements, ...other.endorsements] };
 
-      const merged = pending.merge(signed).commit();
+      const merged = SignedMessage.from(pending.attach(signed));
 
       assert.equal(merged.message.endorsements.length, 1);
       assert.deepEqual(merged.message.nonTransferableSignatures, []);
@@ -143,19 +140,18 @@ describe(basename(import.meta.url), () => {
       const alice = createLog();
       const other = alice.exchange({ route: "/other" }).sign(first);
 
-      assert.throws(() => alice.exchange({ route: "/r" }).merge(other.message), /copy is of another message/);
+      assert.throws(() => alice.exchange({ route: "/r" }).attach(other.message), /copy is of another message/);
     });
 
     test("should throw on a signature that names another establishment event", () => {
       const before = createLog();
-      const after = before
-        .rotate({ keys: [second.publicKey], next: [third.publicKeyDigest] })
-        .sign(second)
-        .commit();
+      const after = Identifier.from(
+        before.rotate({ keys: [second.publicKey], next: [third.publicKeyDigest] }).sign(second),
+      );
       const args = { route: "/r", timestamp };
       const signed = before.exchange(args).sign(first);
 
-      assert.throws(() => after.exchange(args).merge(signed.message), /latest establishment is/);
+      assert.throws(() => after.exchange(args).attach(signed.message), /latest establishment is/);
     });
 
     test("should throw on a signature by another key", () => {
@@ -165,7 +161,7 @@ describe(basename(import.meta.url), () => {
       const signatures = [signRaw(pending.raw, third.privateKey, 0)];
 
       assert.throws(
-        () => pending.merge({ ...signed, endorsements: [{ ...endorsement, signatures }] }),
+        () => pending.attach({ ...signed, endorsements: [{ ...endorsement, signatures }] }),
         /Invalid signature by/,
       );
     });
@@ -174,9 +170,9 @@ describe(basename(import.meta.url), () => {
   test("should be readable by someone who only has the log as messages", () => {
     const alice = createLog();
     const [inception] = alice.messages;
-    const copy = propose(inception).commit();
+    const copy = Identifier.from(propose(inception));
     const message = alice.exchange({ route: "/r", timestamp }).sign(first).message;
 
-    assert.equal(copy.exchange({ route: "/r", timestamp }).merge(message).commit().sender, alice.id);
+    assert.equal(SignedMessage.from(copy.exchange({ route: "/r", timestamp }).attach(message)).sender, alice.id);
   });
 });

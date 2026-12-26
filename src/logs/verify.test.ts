@@ -11,12 +11,13 @@ import {
   createCredential,
   createReceipt,
   createRegistry,
-  type Identifier,
+  Identifier,
+  Issuance,
   incept,
   issue,
   type PendingEvent,
-  type Registry,
-  revoke,
+  Registry,
+  SignedMessage,
   type Verification,
   verify,
 } from "./main.ts";
@@ -26,7 +27,7 @@ const [first, second, third] = [generateKeyPair(), generateKeyPair(), generateKe
 const [w1, w2] = [generateKeyPair({ nonTransferable: true }), generateKeyPair({ nonTransferable: true })];
 
 function sign(event: PendingEvent): Identifier {
-  return event.sign(first).commit();
+  return Identifier.from(event.sign(first));
 }
 
 function createLog(version: 1 | 2 = 1): Identifier {
@@ -48,7 +49,7 @@ function witnessed(): PendingEvent {
 }
 
 function receipted(event: PendingEvent): PendingEvent {
-  return event.receipt(createReceipt(event, w1)).receipt(createReceipt(event, w2));
+  return event.attach(createReceipt(event, w1)).attach(createReceipt(event, w2));
 }
 
 function forged(message: KeyEventMessage): KeyEventMessage {
@@ -62,15 +63,58 @@ function issued() {
   let issuer = createLog();
   const creating = createRegistry(issuer);
   issuer = anchor(issuer, creating.seal);
-  const registry = creating.anchor(issuer).commit();
+  const registry = Registry.from(creating.anchor(issuer));
 
   const credential = createCredential({ registry, schema: SCHEMA, claims: { LEI: "1" } });
   const issuing = issue(credential);
   issuer = anchor(issuer, issuing.seal);
-  return { issuer, registry, credential, issuance: issuing.anchor(issuer).commit() };
+  return { issuer, registry, credential, issuance: Issuance.from(issuing.anchor(issuer)) };
 }
 
 describe(basename(import.meta.url), () => {
+  describe("what is given", () => {
+    test("should not change when something is committed to the result", async () => {
+      const log = createLog();
+
+      const result = await verify([log]);
+      result.identifiers.get(log.id)?.commit(log.interact([]).sign(first));
+
+      assert.equal(log.state.sequence, 0);
+    });
+
+    test("should not change the result when something is committed to it", async () => {
+      const log = createLog();
+
+      const result = await verify([log]);
+      log.commit(log.interact([]).sign(first));
+
+      assert.equal(result.identifiers.get(log.id)?.state.sequence, 0);
+    });
+
+    test("should be as it was when `verify` was called, whatever is committed while a stream is read", async () => {
+      const log = createLog();
+      async function* stream() {
+        log.commit(log.interact([]).sign(first));
+        yield new Uint8Array();
+      }
+
+      const result = await verify([stream(), log]);
+
+      assert.equal(result.identifiers.get(log.id)?.state.sequence, 0);
+      assert.deepEqual([...result.changed], []);
+    });
+
+    test("should not change an issuance when the one in the result is revoked", async () => {
+      const { issuer, registry, issuance, credential } = issued();
+      const revoking = issuance.revoke();
+      const result = await verify([issuer, registry, issuance]);
+
+      result.issuances.get(credential.said)?.commit(revoking.anchor(anchor(issuer, revoking.seal)));
+
+      assert.equal(issuance.status, "issued");
+    });
+  });
+
   describe("key event logs", () => {
     test("should give the log in a stream from KERIpy", async () => {
       const result = await verify([await readFixture("alice")]);
@@ -93,7 +137,7 @@ describe(basename(import.meta.url), () => {
 
       assert.deepEqual(result.problems, []);
       const [delegator, delegate] = [...result.identifiers.values()];
-      assert.equal(delegate.delegator, delegator);
+      assert.equal(delegate.state.delegator, delegator.id);
     });
 
     test("should give the log in a stream", async () => {
@@ -149,7 +193,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should say that a log has changed when only its pending event got a signature", async () => {
-      const log = receipted(witnessed()).commit();
+      const log = Identifier.from(receipted(witnessed()));
       const interaction = log.interact([]);
       const earlier = await verify([log, encode([interaction.message])]);
 
@@ -189,7 +233,7 @@ describe(basename(import.meta.url), () => {
       const result = await verify([one, encode([other.messages[1]])]);
 
       assert.match(result.problems[0].detail, /disagrees with/);
-      assert.equal(result.identifiers.get(log.id), one);
+      assert.equal(result.identifiers.get(log.id)?.state.digest, one.state.digest);
     });
 
     test("should replace a pending event that is not signed with one that is", async () => {
@@ -217,7 +261,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should replace a pending event that lacks receipts with one that is complete", async () => {
-      const log = receipted(witnessed()).commit();
+      const log = Identifier.from(receipted(witnessed()));
       const one = log.interact([{ kind: "digest", digest: SCHEMA }]);
       const other = log.interact([]);
       const earlier = await verify([log, encode([one.sign(first)])]);
@@ -229,7 +273,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should keep a pending event that is signed against one that is not", async () => {
-      const log = receipted(witnessed()).commit();
+      const log = Identifier.from(receipted(witnessed()));
       const one = log.interact([{ kind: "digest", digest: SCHEMA }]);
       const other = log.interact([]);
 
@@ -259,7 +303,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should give an event that lacks a receipt as pending, and the log before it", async () => {
-      const log = receipted(witnessed()).commit();
+      const log = Identifier.from(receipted(witnessed()));
       const interaction = log.interact([]);
       const signed = interaction.sign(first);
 
@@ -294,7 +338,7 @@ describe(basename(import.meta.url), () => {
       const result = await verify([encode([delegate, delegator])]);
 
       assert.deepEqual(result.problems, []);
-      assert.equal(result.identifiers.get(delegate.id)?.delegator, result.identifiers.get(delegator.id));
+      assert.equal(result.identifiers.get(delegate.id)?.state.delegator, delegator.id);
     });
 
     test("should anchor a delegated inception that has events after it", async () => {
@@ -305,8 +349,8 @@ describe(basename(import.meta.url), () => {
       });
       const inception = dip.sign(second);
       const delegator = anchor(createLog(), inception.seal);
-      const interaction = inception.anchor(delegator).commit().interact([]);
-      const delegate = interaction.sign(second).commit();
+      const interaction = Identifier.from(inception.anchor(delegator)).interact([]);
+      const delegate = Identifier.from(interaction.sign(second));
 
       const result = await verify([encode([delegate, delegator])]);
 
@@ -358,8 +402,8 @@ describe(basename(import.meta.url), () => {
     test("should revoke an issuance from an earlier result", async () => {
       const { issuer, registry, credential, issuance } = issued();
       const earlier = await verify([encode([issuer, registry, issuance])]);
-      const revoking = revoke(issuance);
-      const revoked = revoking.anchor(anchor(issuer, revoking.seal)).commit();
+      const revoking = issuance.revoke();
+      const revoked = Issuance.from(revoking.anchor(anchor(issuer, revoking.seal)));
 
       const result = await verify([earlier, encode([anchor(issuer, revoking.seal), revoked])]);
 
@@ -380,8 +424,8 @@ describe(basename(import.meta.url), () => {
 
     test("should report a revocation that the issuer has not anchored, and keep it issued", async () => {
       const { issuer, registry, credential, issuance } = issued();
-      const revoking = revoke(issuance);
-      const revoked = revoking.anchor(anchor(issuer, revoking.seal)).commit();
+      const revoking = issuance.revoke();
+      const revoked = Issuance.from(revoking.anchor(anchor(issuer, revoking.seal)));
 
       const result = await verify([encode([issuer, registry, revoked])]);
 
@@ -440,7 +484,7 @@ describe(basename(import.meta.url), () => {
     test("should give a message signed by a log that it knows", async () => {
       const log = createLog();
       const reply = log.reply({ route: "/end/role/add", data: { role: "mailbox" } });
-      const signed = reply.sign(first).commit();
+      const signed = SignedMessage.from(reply.sign(first));
 
       const result = await verify([log, encode([signed])]);
 
@@ -451,7 +495,7 @@ describe(basename(import.meta.url), () => {
     test("should report a message from a sender that it does not know, and refer to it", async () => {
       const log = createLog();
       const reply = log.reply({ route: "/end/role/add", data: { role: "mailbox" } });
-      const signed = reply.sign(first).commit();
+      const signed = SignedMessage.from(reply.sign(first));
 
       const result = await verify([encode([signed])]);
 
@@ -475,7 +519,7 @@ describe(basename(import.meta.url), () => {
     test("should give only the messages that are new", async () => {
       const log = createLog();
       const reply = log.reply({ route: "/end/role/add", data: { role: "mailbox" } });
-      const earlier = await verify([log, encode([reply.sign(first).commit()])]);
+      const earlier = await verify([log, encode([SignedMessage.from(reply.sign(first))])]);
 
       const result = await verify([earlier]);
 

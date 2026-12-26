@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import test, { after } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { generateKeyPair, incept, type PendingEvent, verify } from "../src/main.ts";
+import { generateKeyPair, Identifier, incept, type PendingEvent, SignedMessage, verify } from "../src/main.ts";
 import {
   type CollectedReceipts,
   createReceiptor,
@@ -54,7 +54,7 @@ async function startKeripyWitness(): Promise<{ aid: string; url: string }> {
 }
 
 function add(event: PendingEvent, { receipts }: CollectedReceipts): PendingEvent {
-  return receipts.reduce((pending, receipt) => pending.receipt(receipt), event);
+  return receipts.reduce((pending, receipt) => pending.attach(receipt), event);
 }
 
 /** KERIpy takes what is posted to "/" some time after it has answered */
@@ -84,7 +84,7 @@ test("collects receipts from KERIpy witnesses, also from one that a rotation add
   }).sign(first);
   const incepted = await receiptor.collect(inception);
   assert.deepEqual(incepted.failures, []);
-  const log = add(inception, incepted).commit();
+  const log = Identifier.from(add(inception, incepted));
 
   const rotation = log
     .rotate({
@@ -123,24 +123,23 @@ test("reads a mailbox of a KERIpy witness", async () => {
     witnesses: [wan.aid],
   }).sign(key);
   const receiptor = createReceiptor({ fetch, witnesses: { [wan.aid]: wan.url } });
-  const log = add(inception, await receiptor.collect(inception)).commit();
+  const log = Identifier.from(add(inception, await receiptor.collect(inception)));
 
-  const hello = log
-    .exchange({ route: "/challenge/response", recipient: log.id, data: { words: ["hello"] } })
-    .sign(key)
-    .commit();
-  const forward = log
-    .exchange({
-      route: "/fwd",
-      query: { pre: log.id, topic: "challenge" },
-      embeds: { evt: hello.message },
-    })
-    .sign(key)
-    .commit();
-  const query = log
-    .query({ route: "mbx", query: { i: log.id, src: wan.aid, topics: { "/challenge": 0 } } })
-    .sign(key)
-    .commit();
+  const hello = SignedMessage.from(
+    log.exchange({ route: "/challenge/response", recipient: log.id, data: { words: ["hello"] } }).sign(key),
+  );
+  const forward = SignedMessage.from(
+    log
+      .exchange({
+        route: "/fwd",
+        query: { pre: log.id, topic: "challenge" },
+        embeds: { evt: hello.message },
+      })
+      .sign(key),
+  );
+  const query = SignedMessage.from(
+    log.query({ route: "mbx", query: { i: log.id, src: wan.aid, topics: { "/challenge": 0 } } }).sign(key),
+  );
   await fetch(createRequest(wan.url, forward.message));
 
   // KERIpy leaves the response open

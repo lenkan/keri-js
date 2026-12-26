@@ -9,7 +9,7 @@ import {
   createReceipt,
   ed25519Signer,
   encodeAttachments,
-  type Identifier,
+  Identifier,
   incept,
   type KeriMessage,
   type KeyEventMessage,
@@ -305,7 +305,7 @@ function rebuild(log: Log): Rebuilt[] {
           pending = pending.sign(signer);
         }
         for (const witness of receiptors(entry, pending.state.witnesses, available)) {
-          pending = pending.receipt(createReceipt(pending, witness));
+          pending = pending.attach(createReceipt(pending, witness));
         }
       } catch (error) {
         if (!(error instanceof Unwritable)) {
@@ -323,7 +323,7 @@ function rebuild(log: Log): Rebuilt[] {
       }
 
       // `commit` throws unless every signature, receipt and anchor is there and verifies.
-      logs.set(identifier, pending.commit());
+      logs.set(identifier, Identifier.from(pending));
       built.set(pending.seal.digest, pending);
       results.push({ entry, message: pending.message, unwritable });
     } catch (error) {
@@ -406,7 +406,7 @@ describe(path.parse(import.meta.url).base, () => {
               const event = parsed(target);
               assert.ok(receipt.kind === "receipt" && event.kind === "key-event");
 
-              const applied = propose({ ...event, witnessSignatures: [] }).receipt(receipt).message;
+              const applied = propose({ ...event, witnessSignatures: [] }).attach(receipt).message;
 
               assert.ok(applied.witnessSignatures.length > 0, "no witness signature came out of the receipt");
               for (const sig of applied.witnessSignatures) {

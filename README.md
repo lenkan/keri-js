@@ -19,18 +19,19 @@ Runs on Node.js 22 or later, on Deno and in the browser.
 ### Create an identifier
 
 ```ts
-import { generateKeyPair, incept } from "keri";
+import { generateKeyPair, Identifier, incept } from "keri";
 
 const key0 = generateKeyPair();
 const key1 = generateKeyPair();
 
-let log = incept({ keys: [key0.publicKey], next: [key1.publicKeyDigest] })
-  .sign(key0)
-  .commit();
-log.id; // "E…"
+const inception = incept({ keys: [key0.publicKey], next: [key1.publicKeyDigest] }).sign(key0);
+const alice = Identifier.from(inception);
+alice.id; // "E…"
 ```
 
-An event is pending until it has its signatures, receipts and anchor. `missing` says what it lacks, and `commit` throws until nothing is missing. Evidence is verified when it is added.
+An `Identifier` is a verified key event log. An event is pending until it has its signatures, receipts and anchor. `missing` says what it lacks, and `from` and `commit` throw until nothing is missing. Evidence is verified when it is added.
+
+`commit` is the only thing that changes an identifier. It takes the next event, or one that is there already with more evidence, and throws on an event that disagrees with the log.
 
 `threshold` and `nextThreshold` take a count or weights such as `["1/2", "1/2", "1/2"]`. By default every key has to sign.
 
@@ -39,14 +40,8 @@ An event is pending until it has its signatures, receipts and anchor. `missing` 
 ```ts
 const key2 = generateKeyPair();
 
-log = log
-  .rotate({ keys: [key1.publicKey], next: [key2.publicKeyDigest] })
-  .sign(key1)
-  .commit();
-log = log
-  .interact([{ kind: "digest", digest: digest(document) }])
-  .sign(key1)
-  .commit();
+alice.commit(alice.rotate({ keys: [key1.publicKey], next: [key2.publicKeyDigest] }).sign(key1));
+alice.commit(alice.interact([{ kind: "digest", digest: digest(document) }]).sign(key1));
 ```
 
 ### Sign with WebCrypto, an HSM or a KMS
@@ -59,18 +54,18 @@ const publicKey = encodePublicKey(await crypto.subtle.exportKey("raw", key.publi
 
 const inception = incept({ keys: [publicKey], next: [nextDigest] });
 const signature = await crypto.subtle.sign("Ed25519", key.privateKey, inception.raw);
-const log = inception.sign({ publicKey, signature }).commit();
+const alice = Identifier.from(inception.sign({ publicKey, signature }));
 ```
 
 ### Sign on several machines
 
 ```ts
 // On another machine: look at pending.anchors before you sign
-const pending = propose(message, log); // without a log for an inception
+const pending = propose(message, alice); // without an identifier for an inception
 send(encode([pending.sign(myKey).message]));
 
 // Back at the one who proposed the event
-log = event.merge(reply).commit();
+alice.commit(event.attach(reply));
 ```
 
 ### Collect witness receipts
@@ -87,21 +82,19 @@ let event = incept({ keys, next, witnesses: [w1, w2, w3], witnessThreshold: 2 })
 // Store `event` before you send it, so that you never sign another one in its place
 
 const { receipts, failures } = await receiptor.collect(event);
-for (const receipt of receipts) {
-  event = event.receipt(receipt);
-}
-const log = event.commit();
+event = event.attach(...receipts);
+const alice = Identifier.from(event);
 ```
 
-`collect` also gives each witness the receipts of the others, and the earlier events to one that lacks them. When `failures` leaves you with too few receipts, call it again. `log.receipt` takes one that arrives after the commit.
+`collect` also gives each witness the receipts of the others, and the earlier events to one that lacks them. When `failures` leaves you with too few receipts, call it again. For a receipt that arrives after the commit, `alice.commit(event.attach(receipt))`.
 
 ### Delegate
 
 ```ts
 const event = incept({ keys, next, delegator: company.id }).sign(key0);
 
-company = company.interact([event.seal]).sign(companyKey).commit();
-const team = event.anchor(company).commit();
+company.commit(company.interact([event.seal]).sign(companyKey));
+const team = Identifier.from(event.anchor(company));
 ```
 
 ### Issue and revoke a credential
@@ -109,30 +102,27 @@ const team = event.anchor(company).commit();
 A registry and an issuance are not signed. The issuer anchors them in its log instead.
 
 ```ts
-import { createCredential, createRegistry, encode, issue, revoke } from "keri";
+import { createCredential, createRegistry, encode, Issuance, issue, Registry, SignedMessage } from "keri";
 import { grant } from "keri/ipex";
 
 const creating = createRegistry(issuer);
-issuer = issuer.interact([creating.seal]).sign(key0).commit();
-const registry = creating.anchor(issuer).commit();
+issuer.commit(issuer.interact([creating.seal]).sign(key0));
+const registry = Registry.from(creating.anchor(issuer));
 
 const credential = createCredential({ registry, schema, issuee: holder, claims: { LEI: "5493001KJTIIGC8Y1R17" } });
 const issuing = issue(credential);
-issuer = issuer.interact([issuing.seal]).sign(key0).commit();
-const issuance = issuing.anchor(issuer).commit();
+issuer.commit(issuer.interact([issuing.seal]).sign(key0));
+const issuance = Issuance.from(issuing.anchor(issuer));
 
-const message = issuer
-  .exchange(grant({ issuance, recipient: holder }))
-  .sign(key0)
-  .commit();
+const message = SignedMessage.from(issuer.exchange(grant({ issuance, recipient: holder })).sign(key0));
 send(encode([issuer, registry, message]));
 
-const revoking = revoke(issuance);
-issuer = issuer.interact([revoking.seal]).sign(key0).commit();
-const revoked = revoking.anchor(issuer).commit();
+const revoking = issuance.revoke();
+issuer.commit(issuer.interact([revoking.seal]).sign(key0));
+issuance.commit(revoking.anchor(issuer));
 ```
 
-The holder answers with `holder.exchange(admit(message.said))`. `log.exchange`, `log.reply` and `log.query` make any other signed message.
+The holder answers with `holder.exchange(admit(message.said))`. `exchange`, `reply` and `query` on an identifier make any other signed message.
 
 ### Verify what you receive
 
@@ -167,7 +157,7 @@ What you know wins over what you receive, so nobody can hide a revocation you ha
 ### Save and restore
 
 ```ts
-await save(encode([event])); // a log, or a pending event with the log before it
+await save(encode([event])); // an identifier, or a pending event with the log before it
 
 const { identifiers, pending } = await verify([await load()]);
 identifiers.get(event.id); // the part that is complete
@@ -194,7 +184,7 @@ The OOBI of a controller also has the location of its witness, signed by that wi
 ```ts
 import { encode, parse } from "keri";
 
-for await (const message of parse(encode([log]))) {
+for await (const message of parse(encode([alice]))) {
   message.kind; // "key-event"
 }
 ```
@@ -219,12 +209,12 @@ witness.oobi; // "https://witness.example.com/oobi/B…"
 A witness is also a mailbox. The owner asks for its messages with a signed query:
 
 ```ts
+import { SignedMessage } from "keri";
 import { createRequest, readMailbox } from "keri/witness";
 
-const query = log
-  .query({ route: "mbx", query: { src: witness.id, i: log.id, topics: { "/credential": 0 } } })
-  .sign(key0)
-  .commit();
+const query = SignedMessage.from(
+  alice.query({ route: "mbx", query: { src: witness.id, i: alice.id, topics: { "/credential": 0 } } }).sign(key0),
+);
 
 const response = await fetch(createRequest("https://witness.example.com", query.message));
 for await (const { id, message } of readMailbox(response)) {

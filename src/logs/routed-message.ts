@@ -34,10 +34,8 @@ export interface PendingMessage {
    * the keys.
    */
   sign(by: Signer | Signature): PendingMessage;
-  /** A copy of this message, with signatures that someone else has collected */
-  merge(message: RoutedMessage): PendingMessage;
-  /** Throws if a signature is missing. */
-  commit(): SignedMessage;
+  /** Copies of this message, with signatures that someone else has collected */
+  attach(...messages: readonly KeriMessage[]): PendingMessage;
 }
 
 /**
@@ -63,6 +61,16 @@ export interface SignedMessage {
   readonly message: RoutedMessage;
   readonly messages: readonly KeriMessage[];
 }
+
+export const SignedMessage: { from(message: PendingMessage): SignedMessage } = {
+  /** Throws if a signature is missing. */
+  from(message) {
+    if (!(message instanceof Pending)) {
+      throw new Error("Not a pending message made by keri");
+    }
+    return message.toSigned();
+  },
+};
 
 /** `message` from `speaker`, until it is signed */
 export function pendingMessage(speaker: Speaker, message: RoutedMessage): PendingMessage {
@@ -112,9 +120,16 @@ class Pending implements PendingMessage {
     return this.#withSignatures(addIndexed(this.#endorsement().signatures, indexSignature(signed, keys)));
   }
 
-  merge(message: RoutedMessage): PendingMessage {
+  attach(...messages: readonly KeriMessage[]): PendingMessage {
+    return messages.reduce<Pending>((pending, message) => pending.#merge(message), this);
+  }
+
+  #merge(message: KeriMessage): Pending {
     const { id, keys, establishment } = this.#speaker;
 
+    if (message.kind !== "query" && message.kind !== "reply" && message.kind !== "exchange") {
+      throw new Error(`A ${message.kind} message is not a copy of this one`);
+    }
     if (signedBody(message).d !== signedBody(this.message).d) {
       throw new Error("The copy is of another message");
     }
@@ -148,7 +163,7 @@ class Pending implements PendingMessage {
     return merged;
   }
 
-  commit(): SignedMessage {
+  toSigned(): SignedMessage {
     const { signatures } = this.missing;
     if (signatures.length > 0) {
       throw new Error(`The message needs a signature from one of ${signatures.join(", ")}`);

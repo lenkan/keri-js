@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 import {
   createReceipt,
   generateKeyPair,
-  type Identifier,
+  Identifier,
   incept,
   type KeyPair,
   type PendingEvent,
@@ -56,7 +56,7 @@ function inception(witnesses: string[], key: KeyPair, next: KeyPair, witnessThre
 }
 
 function add(event: PendingEvent, { receipts }: CollectedReceipts): PendingEvent {
-  return receipts.reduce((pending, receipt) => pending.receipt(receipt), event);
+  return receipts.reduce((pending, receipt) => pending.attach(receipt), event);
 }
 
 describe(basename(import.meta.url), () => {
@@ -68,7 +68,7 @@ describe(basename(import.meta.url), () => {
     const collected = await network.receiptor(witnesses).collect(event);
 
     assert.deepEqual(collected.failures, []);
-    const log = add(event, collected).commit();
+    const log = Identifier.from(add(event, collected));
     for (const witness of witnesses) {
       assert.equal((await network.log(witness, log.id))?.events[0].receipts.length, 3);
     }
@@ -150,7 +150,7 @@ describe(basename(import.meta.url), () => {
       witnesses: { [one]: "http://one", [two.publicKey]: "http://two" },
     });
 
-    const { receipts } = await receiptor.collect(event.receipt(createReceipt(event, two)));
+    const { receipts } = await receiptor.collect(event.attach(createReceipt(event, two)));
 
     assert.deepEqual(receipts, []);
   });
@@ -161,7 +161,7 @@ describe(basename(import.meta.url), () => {
     const [key, next] = [generateKeyPair(), generateKeyPair()];
     const receiptor = network.receiptor([old, added]);
     const event = inception([old], key, next);
-    const log = add(event, await receiptor.collect(event)).commit();
+    const log = Identifier.from(add(event, await receiptor.collect(event)));
 
     const rotation = log
       .rotate({ keys: [next.publicKey], next: [], witnesses: [old, added], witnessThreshold: 2 })
@@ -179,11 +179,11 @@ describe(basename(import.meta.url), () => {
     const key = generateKeyPair();
     const receiptor = network.receiptor(witnesses);
     const event = inception(witnesses, key, generateKeyPair(), 2);
-    let log = add(event, await receiptor.collect(event)).commit();
+    let log = Identifier.from(add(event, await receiptor.collect(event)));
 
     network.down.add(witnesses[2]);
     const missed = log.interact([]).sign(key);
-    log = add(missed, await receiptor.collect(missed)).commit();
+    log = Identifier.from(add(missed, await receiptor.collect(missed)));
     network.down.clear();
     network.requests.length = 0;
     const interaction = log.interact([]).sign(key);

@@ -1,4 +1,4 @@
-import { generateKeyPair, incept } from "keri";
+import { generateKeyPair, Identifier, incept } from "keri";
 import { createReceiptor, MemoryStore, Witness } from "keri/witness";
 
 const wan = "https://wan.example.com";
@@ -37,15 +37,13 @@ let event = incept({
 }).sign(key0);
 
 const { receipts, failures } = await receiptor.collect(event);
-for (const receipt of receipts) {
-  event = event.receipt(receipt);
-}
+event = event.attach(...receipts);
 
 console.log("Receipts:", receipts.length);
 console.log("Failures:", failures.length);
 
 if (event.complete) {
-  console.log("Committed:", event.commit().id);
+  console.log("Committed:", Identifier.from(event).id);
 } else {
   console.log("Pending, no receipt from:", event.missing.receipts);
 }
