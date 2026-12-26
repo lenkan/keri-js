@@ -10,16 +10,16 @@ export interface ScanOptions {
 }
 
 /**
- * All the storage that a witness needs. Values are opaque: only what writes
- * them knows what is inside.
+ * All the storage that a witness or a controller needs. Values are opaque: only
+ * what writes them knows what is inside.
  *
  * Async because the backends are: Deno KV and DynamoDB have no synchronous API
  * at all. Durable Object SQLite and `node:sqlite` are synchronous underneath and
  * lose nothing by returning already-resolved promises.
  *
  * Several workers can share a store, as long as `create` is atomic across them
- * and `get` then reads what it wrote. Without that, two workers can receipt
- * different events at the same sequence number. Workers KV does not qualify.
+ * and `get` then reads what it wrote. Without that, two workers can receipt or
+ * sign different events at the same sequence number. Workers KV does not qualify.
  */
 export interface Store {
   get(key: string): Promise<string | null>;
@@ -37,7 +37,8 @@ export interface Store {
    * `op_type=create`.
    *
    * It decides which event is the first one seen at a sequence number, which is
-   * the only one that gets a receipt.
+   * the only one that gets a receipt. For a controller, it is the only one that
+   * leaves it.
    *
    * Mailbox ordinals are allocated by reading the tail and writing the next one,
    * which two concurrent deposits would both resolve to the same value — the

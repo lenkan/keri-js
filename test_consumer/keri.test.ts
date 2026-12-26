@@ -88,6 +88,8 @@ describe("keri", () => {
 
   test("has each side of a witness in its own entry point, and the storage in a third", async () => {
     assert.deepEqual(Object.keys(await import("keri/controller")).sort(), [
+      "Controller",
+      "MemoryKeystore",
       "createReceiptor",
       "createRequest",
       "readMailbox",

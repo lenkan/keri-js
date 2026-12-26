@@ -4,9 +4,9 @@
 
 KERI-JS is a TypeScript implementation of KERI (Key Event Receipt Infrastructure), a cryptographic key management and identity framework. It is a single published package, `keri`. Its core is primitives: pure over bytes, no transport, no storage, no platform.
 
-`src/witness/` and `src/controller/` are built on top of them, and are the two sides of one protocol. They do no I/O of their own either. `keri/witness` hands back a `fetch(request)` and reads through the `Store` of `keri/store`, which the caller supplies, but it owns a wire format, a storage layout and a retention policy, none of which belong on the `keri` surface. `keri/controller` has what a controller says to its witnesses, over a `fetch` that the caller supplies. The two never import each other, except in tests.
+`src/witness/` and `src/controller/` are built on top of them, and are the two sides of one protocol. They do no I/O of their own either. `keri/witness` hands back a `fetch(request)` and reads through the `Store` of `keri/store`, which the caller supplies, but it owns a wire format, a storage layout and a retention policy, none of which belong on the `keri` surface. `keri/controller` has `Controller`, which makes identifiers and gets their receipts, over a `Keystore`, a `Store` and a `fetch` that the caller supplies. The two never import each other, except in tests.
 
-A complete controller, and the verifier and mailbox-service implementations and the apps that composed them are **not** in this repository. They live on the `legacy` branch.
+The verifier and mailbox-service implementations and the apps that composed them are **not** in this repository. They live on the `legacy` branch.
 
 Each folder in `src/` is one entry point of the package. `cesr` is bytes, `core` is `keri` itself and is built on it, `store` is an interface that uses nothing, and the others are built on `core/main.ts` the way a consumer would be. The design, and why, is in `docs/design.md`.
 

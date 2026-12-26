@@ -1,12 +1,6 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
-import { dirname, join } from "node:path";
 import test, { after } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
 import {
   type CollectedReceipts,
   createReceiptor,
@@ -15,43 +9,16 @@ import {
   readMailbox,
 } from "../src/controller/main.ts";
 import { generateKeyPair, Identifier, incept, type PendingEvent, SignedMessage, verify } from "../src/core/main.ts";
+import { startKeripyWitness } from "./utils.ts";
 
 /** The receiptor and the mailbox reader against witnesses of KERIpy. */
 
-const KLI = join(dirname(fileURLToPath(import.meta.url)), "..", ".venv/bin/kli");
 const abortController = new AbortController();
+const { signal } = abortController;
 
 after(() => {
   abortController.abort();
 });
-
-async function freePort(): Promise<number> {
-  const server = createServer();
-  await new Promise<void>((resolve) => server.listen(0, resolve));
-  const { port } = server.address() as AddressInfo;
-  await new Promise((resolve) => server.close(resolve));
-  return port;
-}
-
-async function startKeripyWitness(): Promise<{ aid: string; url: string }> {
-  const name = `test_${randomBytes(4).toString("hex")}`;
-  const [http, tcp] = [await freePort(), await freePort()];
-  const args = ["witness", "start", "--name", name, "--alias", name, "--http", `${http}`, "--tcp", `${tcp}`];
-  const child = spawn(KLI, args, { stdio: "ignore" });
-  abortController.signal.addEventListener("abort", () => child.kill(), { once: true });
-
-  const url = `http://127.0.0.1:${http}`;
-  for (let attempt = 0; attempt < 100; attempt++) {
-    const response = await fetch(`${url}/oobi`).catch(() => null);
-    const aid = response?.headers.get("Keri-Aid");
-    await response?.body?.cancel();
-    if (aid) {
-      return { aid, url };
-    }
-    await sleep(200);
-  }
-  throw new Error("The KERIpy witness did not start");
-}
 
 function add(event: PendingEvent, { receipts }: CollectedReceipts): PendingEvent {
   return receipts.reduce((pending, receipt) => pending.attach(receipt), event);
@@ -68,7 +35,11 @@ async function eventually<T>(read: () => Promise<T>, done: (value: T) => boolean
 }
 
 test("collects receipts from KERIpy witnesses, also from one that a rotation adds", async () => {
-  const [wan, wil, wes] = await Promise.all([startKeripyWitness(), startKeripyWitness(), startKeripyWitness()]);
+  const [wan, wil, wes] = await Promise.all([
+    startKeripyWitness({ signal }),
+    startKeripyWitness({ signal }),
+    startKeripyWitness({ signal }),
+  ]);
   const witnesses = [wan.aid, wil.aid];
   const receiptor = createReceiptor({
     fetch,
@@ -115,7 +86,7 @@ test("collects receipts from KERIpy witnesses, also from one that a rotation add
 });
 
 test("reads a mailbox of a KERIpy witness", async () => {
-  const wan = await startKeripyWitness();
+  const wan = await startKeripyWitness({ signal });
   const key = generateKeyPair();
   const inception = incept({
     keys: [key.publicKey],

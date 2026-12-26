@@ -28,7 +28,7 @@ const USES: Record<string, readonly string[]> = {
   core: ["cesr", "core/keys", "core/messages", "core/identifiers", "core/credentials"],
   ipex: ["core"],
   store: [],
-  controller: ["cesr", "core"],
+  controller: ["cesr", "core", "store"],
   witness: ["cesr", "core", "store"],
 };
 
