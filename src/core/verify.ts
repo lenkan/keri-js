@@ -10,6 +10,7 @@ import {
 import {
   before,
   copyIdentifier,
+  findAnchoredLogs,
   getStanding,
   Identifier,
   isPending,
@@ -36,12 +37,15 @@ import {
   type UnknownMessage,
 } from "./messages/main.ts";
 
+/** A credential is issued by event 0 of its log */
+const REVOCATION_SEQUENCE = 1;
+
 export interface Verification {
   readonly identifiers: ReadonlyMap<string, Identifier>;
   /** Valid events that still lack something. `identifiers` has the ones before them, if they are complete. */
   readonly pending: ReadonlyMap<string, PendingEvent>;
   readonly registries: ReadonlyMap<string, Registry>;
-  /** By the SAID of the credential */
+  /** By the SAID of the credential. Not one that its issuer has revoked in a log without the revocation itself. */
   readonly issuances: ReadonlyMap<string, Issuance>;
   /** Signed by a sender that is in `identifiers`. Only those that are new in this call. */
   readonly messages: readonly SignedMessage[];
@@ -206,6 +210,7 @@ class Run {
     for (const said of new Set([...this.#credentials.keys(), ...this.#transactions.keys()])) {
       this.#loadIssuance(said);
     }
+    this.#dropRevoked();
     for (const message of this.#routed) {
       this.#verifyMessage(message);
     }
@@ -445,6 +450,28 @@ class Run {
       }
     } catch (error) {
       this.#report("issuance", said, error);
+    }
+  }
+
+  /**
+   * The log of the issuer can say that a credential is revoked when the revocation itself was left out. Also for what
+   * is known, since the log can be newer.
+   */
+  #dropRevoked(): void {
+    const revoked = new Map<string, Set<unknown>>();
+
+    for (const [said, { credential, status }] of this.#issuances) {
+      const issuer = this.#identifiers.get(credential.issuer);
+      if (status === "revoked" || !issuer) {
+        continue;
+      }
+
+      const anchored = revoked.get(issuer.id) ?? findAnchoredLogs(issuer, REVOCATION_SEQUENCE);
+      revoked.set(issuer.id, anchored);
+      if (anchored.has(said)) {
+        this.#issuances.delete(said);
+        this.#report("issuance", said, `${issuer.id} has revoked it, and the revocation is not in the input`);
+      }
     }
   }
 

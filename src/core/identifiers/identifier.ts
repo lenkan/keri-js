@@ -584,6 +584,12 @@ export function findAnchoring(
   return anchoring?.message ?? null;
 }
 
+/** The logs, by their identifier, of which it has anchored an event with this sequence number */
+export function findAnchoredLogs(anchorer: Identifier, sequence: number): Set<unknown> {
+  const seals = getCommittedEntries(anchorer).flatMap(({ body }) => body.a);
+  return new Set(seals.filter((seal) => seal.s === sequence.toString(16)).map((seal) => seal.i));
+}
+
 function needsAnchor(entry: Entry): boolean {
   return entry.delegator === null && isDelegated(entry.body);
 }

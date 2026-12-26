@@ -531,6 +531,56 @@ describe(basename(import.meta.url), () => {
       assert.equal(result.issuances.get(credential.said)?.status, "issued");
     });
 
+    test("should refuse a credential when the issuer has anchored a revocation that is left out", async () => {
+      const { issuer, registry, credential, issuance } = issued();
+      const later = anchor(issuer, issuance.revoke().seal);
+
+      const result = await verify(encode([later, registry, issuance]));
+
+      const detail = `${issuer.id} has revoked it, and the revocation is not in the input`;
+      assert.equal(result.issuances.size, 0);
+      assert.deepEqual(result.problems, [{ kind: "issuance", subject: credential.said, detail }]);
+    });
+
+    test("should refuse one that is known when only the log of its issuer is newer", async () => {
+      const { issuer, registry, credential, issuance } = issued();
+      const later = anchor(issuer, issuance.revoke().seal);
+
+      const result = await verify(encode([later]), [issuer, registry, issuance]);
+
+      assert.equal(result.issuances.size, 0);
+      assert.deepEqual(
+        result.problems.map(({ subject }) => subject),
+        [credential.said],
+      );
+    });
+
+    test("should refuse it again in the next call, and take it with its revocation", async () => {
+      const { issuer, registry, credential, issuance } = issued();
+      const revoking = issuance.revoke();
+      const later = anchor(issuer, revoking.seal);
+      const earlier = await verify(encode([later]), [issuer, registry, issuance]);
+
+      const without = await verify(encode([issuer, registry, issuance]), earlier);
+      const complete = await verify(encode([Issuance.from(revoking.anchor(later))]), without);
+
+      assert.equal(without.issuances.size, 0);
+      assert.equal(without.problems.length, 1);
+      assert.deepEqual(complete.problems, []);
+      assert.equal(complete.issuances.get(credential.said)?.status, "revoked");
+    });
+
+    test("should keep the other credentials of an issuer that has revoked one", async () => {
+      const { issuer, registry, issuance } = issued();
+      const issuing = issue({ registry, schema: SCHEMA, claims: { LEI: "2" } });
+      const later = anchor(anchor(issuer, issuing.seal), issuance.revoke().seal);
+      const other = Issuance.from(issuing.anchor(later));
+
+      const result = await verify(encode([later, registry, issuance, other]));
+
+      assert.deepEqual([...result.issuances.keys()], [issuing.credential.said]);
+    });
+
     test("should find the revocation that is anchored after one that is not", async () => {
       const { issuer, registry, credential, issuance } = issued();
       const [stray] = issuance.revoke({ timestamp: new Date("2020-01-01") }).messages.slice(-1);
