@@ -30,13 +30,14 @@ const receiptor = createReceiptor({
   },
 });
 
-const key = generateKeyPair();
+const key0 = generateKeyPair();
+const key1 = generateKeyPair();
 let event = incept({
-  keys: [key.publicKey],
-  next: [generateKeyPair().publicKeyDigest],
+  keys: [key0.publicKey],
+  next: [key1.publicKeyDigest],
   witnesses: witnesses.map(({ identifier }) => identifier),
   witnessThreshold: 2,
-}).sign(key);
+}).sign(key0);
 
 const { receipts, failures } = await receiptor.collect(event);
 for (const receipt of receipts) {

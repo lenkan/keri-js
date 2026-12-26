@@ -21,11 +21,11 @@ Runs on Node.js 22 or later, on Deno and in the browser.
 ```ts
 import { generateKeyPair, incept } from "keri";
 
-const key = generateKeyPair();
-const next = generateKeyPair();
+const key0 = generateKeyPair();
+const key1 = generateKeyPair();
 
-let log = incept({ keys: [key.publicKey], next: [next.publicKeyDigest] })
-  .sign(key)
+let log = incept({ keys: [key0.publicKey], next: [key1.publicKeyDigest] })
+  .sign(key0)
   .commit();
 log.identifier; // "E…"
 ```
@@ -37,15 +37,15 @@ An event is pending until it has its signatures, receipts and anchor. `missing` 
 ### Rotate and anchor
 
 ```ts
-const following = generateKeyPair();
+const key2 = generateKeyPair();
 
 log = log
-  .rotate({ keys: [next.publicKey], next: [following.publicKeyDigest] })
-  .sign(next)
+  .rotate({ keys: [key1.publicKey], next: [key2.publicKeyDigest] })
+  .sign(key1)
   .commit();
 log = log
   .interact([{ kind: "digest", digest: digest(document) }])
-  .sign(next)
+  .sign(key1)
   .commit();
 ```
 
@@ -83,7 +83,7 @@ const receiptor = createReceiptor({
   witnesses: { [w1]: "https://w1.example.com", [w2]: "https://w2.example.com", [w3]: "https://w3.example.com" },
 });
 
-let event = incept({ keys, next, witnesses: [w1, w2, w3], witnessThreshold: 2 }).sign(key);
+let event = incept({ keys, next, witnesses: [w1, w2, w3], witnessThreshold: 2 }).sign(key0);
 // Store `event` before you send it, so that you never sign another one in its place
 
 const { receipts, failures } = await receiptor.collect(event);
@@ -98,7 +98,7 @@ const log = event.commit();
 ### Delegate
 
 ```ts
-const event = incept({ keys, next, delegator: company.identifier }).sign(key);
+const event = incept({ keys, next, delegator: company.identifier }).sign(key0);
 
 company = company.interact([event.seal]).sign(companyKey).commit();
 const team = event.anchor(company).commit();
@@ -113,22 +113,22 @@ import { createCredential, createRegistry, encode, issue, revoke } from "keri";
 import { grant } from "keri/ipex";
 
 const creating = createRegistry(issuer);
-issuer = issuer.interact([creating.seal]).sign(key).commit();
+issuer = issuer.interact([creating.seal]).sign(key0).commit();
 const registry = creating.anchor(issuer).commit();
 
 const credential = createCredential({ registry, schema, issuee: holder, claims: { LEI: "5493001KJTIIGC8Y1R17" } });
 const issuing = issue(credential);
-issuer = issuer.interact([issuing.seal]).sign(key).commit();
+issuer = issuer.interact([issuing.seal]).sign(key0).commit();
 const issuance = issuing.anchor(issuer).commit();
 
 const message = issuer
   .exchange(grant({ issuance, recipient: holder }))
-  .sign(key)
+  .sign(key0)
   .commit();
 send(encode([issuer, registry, message]));
 
 const revoking = revoke(issuance);
-issuer = issuer.interact([revoking.seal]).sign(key).commit();
+issuer = issuer.interact([revoking.seal]).sign(key0).commit();
 const revoked = revoking.anchor(issuer).commit();
 ```
 
@@ -223,7 +223,7 @@ import { createRequest, readMailbox } from "keri/witness";
 
 const query = log
   .query({ route: "mbx", query: { src: witness.identifier, i: log.identifier, topics: { "/credential": 0 } } })
-  .sign(key)
+  .sign(key0)
   .commit();
 
 const response = await fetch(createRequest("https://witness.example.com", query.message));
