@@ -12,12 +12,13 @@ Builds on [`./cesr.md`](./cesr.md) (encoding) and [`./keri.md`](./keri.md) (KELs
 
 | Concern | File(s) |
 | --- | --- |
-| ACDC construction (`createCredential`) | `src/logs/issuance.ts`, `src/credentials/credential.ts` |
-| Credential events (`iss` / `rev`) | `src/registries/credential-event.ts` |
+| ACDC construction (`createCredential`) | `src/logs/credential.ts`, `src/credentials/credential.ts` |
+| Credential events (`iss` / `rev`) | `src/registries/issuance-event.ts` |
 | TEL registry events (`vcp`) | `src/registries/registry-event.ts` |
 | Routed `exn` envelopes (IPEX carriers) | `src/routed-events/routed-event.ts` |
 | SAID computation | `src/events/said.ts` |
-| Credential verification | `src/logs/issuance.ts`, `src/logs/verify.ts` |
+| Registries, and issuing and revoking in them | `src/logs/registry.ts`, `src/logs/issuance.ts` |
+| Credential verification | `src/logs/credential.ts`, `src/logs/issuance.ts`, `src/logs/verify.ts` |
 | KERI seals | see [`./keri.md`](./keri.md) §5 |
 
 ## 2. What an ACDC is
@@ -123,8 +124,8 @@ ACDC dynamic state lives in a **Transaction Event Log** (TEL) — a hash-chained
 | Type | Purpose | File |
 | :-: | --- | --- |
 | `vcp` | Registry inception | `src/registries/registry-event.ts` |
-| `iss` | Credential issuance | `src/registries/credential-event.ts` |
-| `rev` | Credential revocation | `src/registries/credential-event.ts` |
+| `iss` | Credential issuance | `src/registries/issuance-event.ts` |
+| `rev` | Credential revocation | `src/registries/issuance-event.ts` |
 
 ### Registry inception (`vcp`)
 

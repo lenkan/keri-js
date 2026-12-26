@@ -40,8 +40,8 @@ import {
   type ReplyArgs,
 } from "../routed-events/main.ts";
 import { applyEvent, type KeyState } from "./key-state.ts";
-import { type PendingMessage, pendingMessage, type Speaker } from "./routed-message.ts";
 import { addIndexed, signatureIndex, unsigned } from "./signatures.ts";
+import { type PendingMessage, pendingMessage, type Speaker } from "./signed-message.ts";
 
 /** One event of a log, for showing its history */
 export interface LogEvent {

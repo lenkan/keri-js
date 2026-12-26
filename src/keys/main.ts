@@ -6,7 +6,7 @@
  * from. Attaching a signature to a message is each protocol's own job.
  */
 export { type DigestCode, digest, digestCode, digestWith, indexOfCommitment } from "./digest.ts";
-export { type GenerateKeyPairOptions, generateKeyPair, isTransferable, type KeyPair } from "./keys.ts";
+export { type GenerateKeyPairOptions, generateKeyPair, isTransferable, type KeyPair } from "./key-pair.ts";
 export {
   type Ed25519Signer,
   type Ed25519SignerOptions,
@@ -26,4 +26,4 @@ export {
   type Threshold,
   type WeightedThreshold,
 } from "./threshold.ts";
-export { verifyIndexedSignature, verifySignature } from "./verify.ts";
+export { verifyIndexedSignature, verifySignature } from "./verify-signature.ts";

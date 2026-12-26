@@ -12,6 +12,7 @@ import {
   signedBody,
   type UnknownMessage,
 } from "../events/main.ts";
+import { readEdges } from "./credential.ts";
 import {
   before,
   copyLog,
@@ -25,18 +26,9 @@ import {
   reopen,
   settle,
 } from "./identifier.ts";
-import {
-  copyIssuance,
-  type Issuance,
-  isIssuance,
-  isRegistry,
-  loadIssuance,
-  loadRegistry,
-  loadRevocation,
-  type Registry,
-  readEdges,
-} from "./issuance.ts";
-import type { SignedMessage } from "./routed-message.ts";
+import { copyIssuance, type Issuance, isIssuance, loadIssuance, loadRevocation } from "./issuance.ts";
+import { isRegistry, loadRegistry, type Registry } from "./registry.ts";
+import type { SignedMessage } from "./signed-message.ts";
 import { verifyMessage } from "./verify-message.ts";
 
 export interface Verification {

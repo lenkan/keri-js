@@ -3,7 +3,7 @@ import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { decodePrimitive, encodePrimitive, indexedSignatures, signatures } from "../cesr/main.ts";
 import { digest } from "./digest.ts";
-import { generateKeyPair } from "./keys.ts";
+import { generateKeyPair } from "./key-pair.ts";
 import {
   ed25519Signer,
   encodePublicKey,
@@ -13,7 +13,7 @@ import {
   type Signer,
   signWith,
 } from "./signer.ts";
-import { verifySignature } from "./verify.ts";
+import { verifySignature } from "./verify-signature.ts";
 
 describe(basename(import.meta.url), () => {
   const payload = new TextEncoder().encode("test message");

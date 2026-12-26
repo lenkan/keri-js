@@ -1,7 +1,7 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { decodePrimitive, encodePrimitive, indexedSignatures, keys, signatures } from "../cesr/main.ts";
 import { indexOfCommitment } from "./digest.ts";
-import { verifySignature } from "./verify.ts";
+import { verifySignature } from "./verify-signature.ts";
 
 /**
  * Produces signatures for one key.

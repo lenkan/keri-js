@@ -1,0 +1,74 @@
+import { decodeUtf8, encodePrimitive, salts, VersionString } from "../cesr/main.ts";
+import { type DigestCode, digestCode } from "../keys/main.ts";
+import { serialize } from "./message.ts";
+import { placeholder, saidify } from "./said.ts";
+import type { MessageDefinition } from "./versions/field.ts";
+import { checkFields, findDefinition, saidLabels } from "./versions/resolve.ts";
+
+export type KeriVersion = 1 | 2;
+
+/** For the `v` of a new body. {@link encodeEvent} writes the size. */
+export const KERI_VERSION_STRINGS: Readonly<Record<KeriVersion, string>> = {
+  1: VersionString.KERI_LEGACY,
+  2: VersionString.KERI,
+};
+
+export const ACDC_VERSION_STRING: string = VersionString.ACDC_LEGACY;
+
+/** KERI writes microseconds, and a `Date` holds milliseconds. */
+export function timestamp(date: Date = new Date()): string {
+  return date.toISOString().replace("Z", "000+00:00");
+}
+
+export function randomNonce(): string {
+  return encodePrimitive(salts, { code: "0A", value: crypto.getRandomValues(new Uint8Array(16)) });
+}
+
+interface Versioned {
+  /** Its size does not have to be correct. */
+  readonly v: string;
+  readonly [label: string]: unknown;
+}
+
+function computeSaids(
+  body: Versioned,
+  definition: MessageDefinition,
+  codes: Record<string, DigestCode> = {},
+): Record<string, unknown> {
+  const labels = saidLabels(body, definition);
+  const placeholders = Object.fromEntries(
+    labels.filter((label) => body[label] !== undefined).map((label) => [label, placeholder(codes[label] ?? "E")]),
+  );
+  const sized = JSON.parse(decodeUtf8(serialize({ ...body, ...placeholders })));
+  return saidify(sized, labels, codes);
+}
+
+/**
+ * Computes the SAIDs and the size of a body, whose version string says which fields it has. An
+ * identifier that is left empty becomes the SAID. Throws unless the result is well formed.
+ */
+export function encodeEvent<B extends Versioned>(body: B): B {
+  const definition = findDefinition(body);
+  const encoded = computeSaids(body, definition);
+  checkFields(encoded, definition);
+  return encoded as B;
+}
+
+/**
+ * Throws unless the SAIDs of a body are those that it should have. The digest is over its version string
+ * too, so that is used as it is.
+ */
+export function verifyEventSaid(body: Versioned): void {
+  const definition = findDefinition(body);
+  const labels = saidLabels(body, definition);
+  const codes = Object.fromEntries(labels.map((label) => [label, digestCode(body[label])]));
+  const recomputed = computeSaids(body, definition, codes);
+  const wrong = labels.find((label) => recomputed[label] !== body[label]);
+
+  if (wrong !== undefined) {
+    const subject = typeof body.t === "string" ? ` for ${body.t}` : "";
+    throw new Error(
+      `SAID mismatch on '${wrong}'${subject}: expected ${String(recomputed[wrong])}, got ${String(body[wrong])}`,
+    );
+  }
+}

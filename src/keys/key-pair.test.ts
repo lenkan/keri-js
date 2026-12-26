@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { digests, encodePrimitive, keys } from "../cesr/main.ts";
-import { generateKeyPair, isTransferable } from "./keys.ts";
+import { generateKeyPair, isTransferable } from "./key-pair.ts";
 
 describe(basename(import.meta.url), () => {
   test("should return a key pair with privateKey, publicKey, and publicKeyDigest", () => {

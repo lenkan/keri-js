@@ -273,7 +273,7 @@ describe(basename(import.meta.url), () => {
     });
   });
 
-  describe("receipt", () => {
+  describe("attach", () => {
     test("should name the witnesses that can still receipt", () => {
       const inception = witnessedInception();
 

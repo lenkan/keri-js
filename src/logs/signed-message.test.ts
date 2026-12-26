@@ -102,7 +102,7 @@ describe(basename(import.meta.url), () => {
     });
   });
 
-  describe("merge", () => {
+  describe("attach", () => {
     test("should add the signature of another key to a copy of the same message", () => {
       const pending = createGroup().exchange({ route: "/r" });
       const signed = pending.sign(first);

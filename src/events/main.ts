@@ -25,6 +25,7 @@ export type {
   RotateEventBody,
   RoutedEventBody,
 } from "./body.ts";
+export { type Encodable, encode, encodeAttachments } from "./encode.ts";
 export {
   ACDC_VERSION_STRING,
   encodeEvent,
@@ -33,7 +34,7 @@ export {
   randomNonce,
   timestamp,
   verifyEventSaid,
-} from "./encode.ts";
+} from "./encode-event.ts";
 export { verifyKeyOrder } from "./key-order.ts";
 export type {
   CredentialMessage,
@@ -63,8 +64,7 @@ export {
   serialize,
   signedBody,
 } from "./message.ts";
-export { parse } from "./read.ts";
+export { parse } from "./parse.ts";
 export { saidify } from "./said.ts";
 export { isFieldMap } from "./versions/field.ts";
 export { isMessageType } from "./versions/resolve.ts";
-export { type Encodable, encode, encodeAttachments } from "./write.ts";

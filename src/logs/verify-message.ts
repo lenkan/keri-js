@@ -8,7 +8,7 @@ import {
 } from "../events/main.ts";
 import { digestCode } from "../keys/main.ts";
 import { findSpeaker, type Identifier, type PendingEvent } from "./identifier.ts";
-import { pendingMessage, SignedMessage } from "./routed-message.ts";
+import { pendingMessage, SignedMessage } from "./signed-message.ts";
 
 /**
  * Throws if it is not signed by the keys of `sender` at the establishment event that its signatures name, or at

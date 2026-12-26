@@ -21,11 +21,11 @@ The public API makes, reads and verifies **KERI v1** and v2 messages with a JSON
 | Message types | `src/events/message.ts` |
 | Fields of each message: order, values, which are the SAID | `src/events/versions/` |
 | Body types, derived from those | `src/events/body.ts` |
-| Reading and writing messages with their attachments | `src/events/read.ts`, `src/events/write.ts` |
-| Version string, size and SAID | `src/events/encode.ts`, `src/events/said.ts` |
-| Signing routed messages, and verifying their sender | `src/logs/routed-message.ts`, `src/logs/verify-message.ts` |
-| Keys and signers | `src/keys/keys.ts`, `src/keys/signer.ts` |
-| Signatures and thresholds | `src/keys/verify.ts`, `src/keys/threshold.ts` |
+| Reading and writing messages with their attachments | `src/events/parse.ts`, `src/events/encode.ts` |
+| Version string, size and SAID | `src/events/encode-event.ts`, `src/events/said.ts` |
+| Signing routed messages, and verifying their sender | `src/logs/signed-message.ts`, `src/logs/verify-message.ts` |
+| Keys and signers | `src/keys/key-pair.ts`, `src/keys/signer.ts` |
+| Signatures and thresholds | `src/keys/verify-signature.ts`, `src/keys/threshold.ts` |
 | Cross-protocol verification | `src/logs/verify.ts` |
 
 **Not supported:**
@@ -199,7 +199,7 @@ A SAID is a digest of the very block it lives in. Computation:
 4. CESR-encode the digest.
 5. Substitute back.
 
-The version string `v` carries the body length, so it must also be size-stable before hashing. `encodeEvent` in `src/events/encode.ts` handles this by sizing fields with `"#"` placeholders before calling `saidify`. Recomputing a SAID uses the version string of the body as it is, since it is part of what was hashed.
+The version string `v` carries the body length, so it must also be size-stable before hashing. `encodeEvent` in `src/events/encode-event.ts` handles this by sizing fields with `"#"` placeholders before calling `saidify`. Recomputing a SAID uses the version string of the body as it is, since it is part of what was hashed.
 
 ## 5. Seals
 
