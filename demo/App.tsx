@@ -26,7 +26,7 @@ export function App() {
           description="An identifier has a log of signed events. This program creates one, rotates its key and verifies the log."
           suggestion={
             <>
-              Change <code>.sign(next)</code> to <code>.sign(key)</code>. The old key cannot sign the rotation.
+              Change <code>.sign(key1)</code> to <code>.sign(key0)</code>. The old key cannot sign the rotation.
             </>
           }
         >
