@@ -1,8 +1,8 @@
 import { type KeriMessage, type RegistryMessage, signedBody, verifyEventSaid } from "../events/main.ts";
-import { attachSourceSeal, type EventSeal } from "../key-events/main.ts";
+import type { EventSeal } from "../key-events/main.ts";
 import * as Registries from "../registries/main.ts";
 import type { Identifier } from "./identifier.ts";
-import { anchorTransaction, finish, PendingTransaction, requireAnchoring, seal } from "./transaction.ts";
+import { anchorTransaction, finish, PendingTransaction, seal } from "./transaction.ts";
 
 /** Not signed. It counts when the issuer has anchored its seal. */
 export interface PendingRegistry {
@@ -14,10 +14,31 @@ export interface PendingRegistry {
   anchor(issuer: Identifier): PendingRegistry;
 }
 
-export interface Registry {
+/** Where an issuer issues and revokes credentials. Its inception is anchored in the log of the issuer. */
+export class Registry {
   readonly id: string;
   readonly issuer: string;
-  readonly messages: readonly KeriMessage[];
+  readonly #messages: readonly KeriMessage[];
+
+  // `private` is not checked in JavaScript, so the constructor is what verifies.
+  // biome-ignore lint/style/useConsistentMemberAccessibility: a constructor cannot be a `#` member
+  private constructor(event: PendingRegistry) {
+    if (!(event instanceof PendingRegistryEvent)) {
+      throw new Error("Not a pending registry made by keri");
+    }
+    this.#messages = finish(event.transaction);
+    this.id = event.id;
+    this.issuer = event.transaction.issuer;
+  }
+
+  /** Throws when it is not anchored. */
+  static from(event: PendingRegistry): Registry {
+    return new Registry(event);
+  }
+
+  get messages(): readonly KeriMessage[] {
+    return this.#messages;
+  }
 }
 
 export interface RegistryOptions {
@@ -25,20 +46,7 @@ export interface RegistryOptions {
   nonce?: string;
 }
 
-// Registries are only made here, so one that is not of this class was not anchored.
-class RegistryLog implements Registry {
-  readonly id: string;
-  readonly issuer: string;
-  readonly messages: readonly KeriMessage[];
-
-  constructor(id: string, issuer: string, messages: readonly KeriMessage[]) {
-    this.id = id;
-    this.issuer = issuer;
-    this.messages = messages;
-  }
-}
-
-class PendingRegistryEvent extends PendingTransaction<Registry> implements PendingRegistry {
+class PendingRegistryEvent extends PendingTransaction<readonly KeriMessage[]> implements PendingRegistry {
   get id(): string {
     return signedBody(this.transaction.event).i;
   }
@@ -48,15 +56,6 @@ class PendingRegistryEvent extends PendingTransaction<Registry> implements Pendi
   }
 }
 
-export const Registry: { from(event: PendingRegistry): Registry } = {
-  from(event) {
-    if (!(event instanceof PendingRegistryEvent)) {
-      throw new Error("Not a pending registry made by keri");
-    }
-    return finish(event.transaction);
-  },
-};
-
 /** Throws on an issuer in version 2, whose registries, credentials and grants are not supported yet. */
 export function createRegistry(issuer: Identifier, options: RegistryOptions = {}): PendingRegistry {
   const { id, state } = issuer;
@@ -64,14 +63,7 @@ export function createRegistry(issuer: Identifier, options: RegistryOptions = {}
     throw new Error(`${id} is in version ${state.version}, and registries are only supported in version 1`);
   }
 
-  const event = Registries.incept({ issuer: id, nonce: options.nonce });
-  return new PendingRegistryEvent({
-    issuer: id,
-    event,
-    before: [],
-    finish: (anchoring) => new RegistryLog(signedBody(event).i, id, [attachSourceSeal(event, anchoring)]),
-    anchoring: null,
-  });
+  return pendingRegistry(id, Registries.incept({ issuer: id, nonce: options.nonce }));
 }
 
 /** A registry, from its inception and the log of its issuer. Throws when the issuer has not anchored it. */
@@ -82,13 +74,15 @@ export function loadRegistry(event: RegistryMessage, issuer: Identifier): Regist
   }
 
   verifyEventSaid(body);
-  if (body.ii !== issuer.id) {
-    throw new Error(`The issuer is ${body.ii}, not ${issuer.id}`);
-  }
-
-  return new RegistryLog(body.i, body.ii, [seal(event, requireAnchoring(issuer, body))]);
+  return Registry.from(pendingRegistry(body.ii, event).anchor(issuer));
 }
 
-export function isRegistry(value: object): value is Registry {
-  return value instanceof RegistryLog;
+function pendingRegistry(issuer: string, event: RegistryMessage): PendingRegistry {
+  return new PendingRegistryEvent({
+    issuer,
+    event,
+    before: [],
+    finish: (anchoring) => [seal(event, anchoring)],
+    anchoring: null,
+  });
 }

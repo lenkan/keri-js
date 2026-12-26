@@ -41,7 +41,7 @@ function signer(seed: string) {
   return ed25519Signer(Uint8Array.fromHex(seed));
 }
 
-/** The log of the sender, made from its seeds */
+/** The sender, made from its seeds */
 function sender(vectors: Vectors, version: 1 | 2): Identifier {
   const key = signer(vectors.sender.seed);
   const inception = incept({
@@ -74,7 +74,7 @@ describe(basename(import.meta.url), () => {
   describe("keripy 1.3.6", () => {
     const vectors = load("1.3.6");
     const { icp, qry, rpy, exn, fwd } = vectors;
-    const log = sender(vectors, 1);
+    const alice = sender(vectors, 1);
 
     test("reads the messages", async () => {
       assert.equal(await readKind(qry), "query");
@@ -83,35 +83,47 @@ describe(basename(import.meta.url), () => {
     });
 
     test("writes the inception of the sender", () => {
-      assert.deepEqual(written(log.messages[0]), icp);
+      assert.deepEqual(written(alice.messages[0]), icp);
     });
 
     test("writes the query", () => {
       const { r, q } = qry.sad;
-      assert.deepEqual(written(signed(vectors, log.query({ route: r, query: q, timestamp: timestamp(qry) }))), qry);
+      assert.deepEqual(written(signed(vectors, alice.query({ route: r, query: q, timestamp: timestamp(qry) }))), qry);
     });
 
     test("writes the reply", () => {
       const { r, a } = rpy.sad;
-      assert.deepEqual(written(signed(vectors, log.reply({ route: r, data: a, timestamp: timestamp(rpy) }))), rpy);
+      assert.deepEqual(written(signed(vectors, alice.reply({ route: r, data: a, timestamp: timestamp(rpy) }))), rpy);
     });
 
     test("writes the exchange", () => {
       const { rp, p, r, q, a } = exn.sad;
-      const pending = log.exchange({ route: r, recipient: rp, prior: p, query: q, data: a, timestamp: timestamp(exn) });
+      const pending = alice.exchange({
+        route: r,
+        recipient: rp,
+        prior: p,
+        query: q,
+        data: a,
+        timestamp: timestamp(exn),
+      });
       assert.deepEqual(written(signed(vectors, pending)), exn);
     });
 
     test("writes an exchange that embeds a message", () => {
       assert.ok(fwd);
       const { r, a } = fwd.sad;
-      const pending = log.exchange({ route: r, data: a, embeds: { evt: log.messages[0] }, timestamp: timestamp(fwd) });
+      const pending = alice.exchange({
+        route: r,
+        data: a,
+        embeds: { evt: alice.messages[0] },
+        timestamp: timestamp(fwd),
+      });
       assert.deepEqual(written(signed(vectors, pending)), fwd);
     });
 
     test("verifies an exchange that embeds a message", async () => {
       assert.ok(fwd);
-      const result = await verify([log, fwd.raw + fwd.attachments]);
+      const result = await verify([alice, fwd.raw + fwd.attachments]);
       assert.deepEqual(result.problems, []);
       assert.equal(result.messages[0].route, "/fwd");
     });
@@ -120,7 +132,7 @@ describe(basename(import.meta.url), () => {
   describe("keripy 2.1.0.dev3", () => {
     const vectors = load("2.1.0.dev3");
     const { icp, qry, rpy, exn } = vectors;
-    const log = sender(vectors, 2);
+    const alice = sender(vectors, 2);
 
     test("reads the messages", async () => {
       assert.equal(await readKind(qry), "query");
@@ -129,22 +141,29 @@ describe(basename(import.meta.url), () => {
     });
 
     test("writes the inception of the sender", () => {
-      assert.deepEqual(written(log.messages[0]), icp);
+      assert.deepEqual(written(alice.messages[0]), icp);
     });
 
     test("writes the query", () => {
       const { r, q } = qry.sad;
-      assert.deepEqual(written(signed(vectors, log.query({ route: r, query: q, timestamp: timestamp(qry) }))), qry);
+      assert.deepEqual(written(signed(vectors, alice.query({ route: r, query: q, timestamp: timestamp(qry) }))), qry);
     });
 
     test("writes the reply", () => {
       const { r, a } = rpy.sad;
-      assert.deepEqual(written(signed(vectors, log.reply({ route: r, data: a, timestamp: timestamp(rpy) }))), rpy);
+      assert.deepEqual(written(signed(vectors, alice.reply({ route: r, data: a, timestamp: timestamp(rpy) }))), rpy);
     });
 
     test("writes the exchange", () => {
       const { ri, p, r, q, a } = exn.sad;
-      const pending = log.exchange({ route: r, recipient: ri, prior: p, query: q, data: a, timestamp: timestamp(exn) });
+      const pending = alice.exchange({
+        route: r,
+        recipient: ri,
+        prior: p,
+        query: q,
+        data: a,
+        timestamp: timestamp(exn),
+      });
       assert.deepEqual(written(signed(vectors, pending)), exn);
     });
   });

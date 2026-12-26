@@ -60,24 +60,65 @@ export interface LogEvent {
 }
 
 /** A verified key event log. Every event in it has the signatures, receipts and delegator's anchor that it needs. */
-export interface Identifier {
-  readonly id: string;
-  readonly state: KeyState;
-  readonly messages: readonly KeyEventMessage[];
-  readonly events: readonly LogEvent[];
+export class Identifier {
+  // `private` is not checked in JavaScript, so the constructor is what verifies.
+  // biome-ignore lint/style/useConsistentMemberAccessibility: a constructor cannot be a `#` member
+  private constructor(event: PendingEvent) {
+    const entries = getPendingEntries(event);
+    verifyComplete(entries);
+    chains.set(this, entries);
+  }
 
-  rotate(args: RotateArgs): PendingEvent;
-  interact(anchors: readonly Seal[]): PendingEvent;
+  /** Throws when the event, or one before it, lacks something. */
+  static from(event: PendingEvent): Identifier {
+    return new Identifier(event);
+  }
 
-  exchange(args: ExchangeArgs): PendingMessage;
-  reply(args: ReplyArgs): PendingMessage;
-  query(args: QueryArgs): PendingMessage;
+  get id(): string {
+    return this.state.id;
+  }
+
+  get state(): KeyState {
+    return lastEntry(getEntries(this)).state;
+  }
+
+  get messages(): readonly KeyEventMessage[] {
+    return getEntries(this).map((entry) => entry.message);
+  }
+
+  get events(): readonly LogEvent[] {
+    return getEntries(this).map(logEvent);
+  }
+
+  rotate(args: RotateArgs): PendingEvent {
+    return new Pending(follow(getEntries(this), createRotation(this.state, args)));
+  }
+
+  interact(anchors: readonly Seal[]): PendingEvent {
+    return new Pending(follow(getEntries(this), createInteraction(this.state, anchors)));
+  }
+
+  exchange(args: ExchangeArgs): PendingMessage {
+    return pendingMessage(findSpeaker(this), createExchange(this.state, args));
+  }
+
+  reply(args: ReplyArgs): PendingMessage {
+    return pendingMessage(findSpeaker(this), createReply(this.state, args));
+  }
+
+  query(args: QueryArgs): PendingMessage {
+    return pendingMessage(findSpeaker(this), createQuery(this.state, args));
+  }
 
   /**
    * The next event, or one that is in the log already with more signatures or receipts. Throws, and changes
    * nothing, when it disagrees with the log or lacks something.
    */
-  commit(event: PendingEvent): void;
+  commit(event: PendingEvent): void {
+    const entries = combine(getEntries(this), getPendingEntries(event));
+    verifyComplete(entries);
+    chains.set(this, entries);
+  }
 }
 
 /** The next event of a log, until it has everything it needs. The events before it can be pending too. */
@@ -118,7 +159,7 @@ export interface PendingEvent {
    * its event by its SAID.
    */
   attach(...messages: readonly KeriMessage[]): PendingEvent;
-  /** The log of the delegator, where the anchor is looked up */
+  /** The delegator, in whose log the anchor is looked up */
   anchor(delegator: Identifier): PendingEvent;
 }
 
@@ -128,7 +169,7 @@ interface Entry {
   readonly message: KeyEventMessage;
   /** After this event */
   readonly state: KeyState;
-  /** The log that anchors this event, once it is found */
+  /** Who anchors this event, once the anchor is found */
   readonly delegator: Identifier | null;
   /** For a rotation, the next keys it reveals, which its signatures must meet too */
   readonly priorNext: { digests: readonly string[]; threshold: Threshold } | null;
@@ -136,15 +177,15 @@ interface Entry {
 
 type Entries = readonly Entry[];
 
-// Logs and pending events are only made here, so one that is not in this map was not verified.
+// Identifiers and pending events are only made here, so one that is not in this map was not verified.
 const chains = new WeakMap<object, Entries>();
 
 /**
  * With the keys of the latest establishment event, or of the one that `at` names. Throws when that event, or
  * one before it, is not signed. Receipts and an anchor may be missing.
  */
-export function findSpeaker(log: Identifier | PendingEvent, at?: Speaker["establishment"]): Speaker {
-  const entries = getEntries(log);
+export function findSpeaker(identifier: Identifier | PendingEvent, at?: Speaker["establishment"]): Speaker {
+  const entries = getEntries(identifier);
   const { state } = lastEntry(entries);
   const establishments = entries.filter(({ body }) => isInception(body) || isRotation(body));
   const latest = lastEntry(establishments);
@@ -170,43 +211,35 @@ export function findSpeaker(log: Identifier | PendingEvent, at?: Speaker["establ
   };
 }
 
-function getEntries(log: Identifier | PendingEvent): Entries {
-  const entries = chains.get(log);
+function getEntries(identifier: Identifier | PendingEvent): Entries {
+  const entries = chains.get(identifier);
   if (!entries) {
-    throw new Error("Not a log or pending event made by keri");
+    throw new Error("Not an identifier or pending event made by keri");
   }
   return entries;
 }
 
-function getCommittedEntries(log: Identifier): Entries {
-  if (!(log instanceof Log)) {
-    throw new Error("Not a committed log made by keri");
+function getCommittedEntries(identifier: Identifier): Entries {
+  if (!(identifier instanceof Identifier)) {
+    throw new Error("Not an identifier made by keri");
   }
-  return getEntries(log);
+  return getEntries(identifier);
 }
-
-export const Identifier: { from(event: PendingEvent): Identifier } = {
-  from(event) {
-    const entries = getPendingEntries(event);
-    verifyComplete(entries);
-    return new Log(entries);
-  },
-};
 
 export function incept(args: InceptArgs): PendingEvent {
   return new Pending(follow([], createInception(args)));
 }
 
 /**
- * An event made by someone else, as the next one in `log`, or as an inception without it. Signatures in
+ * An event made by someone else, as the next one of `identifier`, or as an inception without it. Signatures in
  * the message are verified and kept. An event that the log already has is accepted again.
  */
-export function propose(message: KeriMessage, log?: Identifier | PendingEvent | null): PendingEvent {
+export function propose(message: KeriMessage, identifier?: Identifier | PendingEvent | null): PendingEvent {
   if (message.kind !== "key-event") {
     throw new Error(`A ${message.kind} message is not a key event`);
   }
 
-  const entries = log ? getEntries(log) : [];
+  const entries = identifier ? getEntries(identifier) : [];
   const { d } = signedBody(message);
   const position = entries.findIndex((entry) => entry.body.d === d);
 
@@ -219,53 +252,50 @@ export function propose(message: KeriMessage, log?: Identifier | PendingEvent | 
   return new Pending(delegator ? tryAnchor(followed, delegator) : followed);
 }
 
-export function isLog(value: object): value is Identifier {
-  return value instanceof Log;
-}
-
 export function isPending(value: object): value is PendingEvent {
   return value instanceof Pending;
 }
 
-/** The same log, apart from what is committed to the other one later */
-export function copyLog(log: Identifier): Identifier {
-  return new Log(getEntries(log));
+/** The same identifier, apart from what is committed to the other one later */
+export function copyIdentifier(identifier: Identifier): Identifier {
+  return Identifier.from(reopen(identifier));
 }
 
-/** The log as its last event, which evidence and later events can be added to */
-export function reopen(log: Identifier): PendingEvent {
-  return new Pending(getEntries(log));
+/** The identifier as its last event, which evidence and later events can be added to */
+export function reopen(identifier: Identifier): PendingEvent {
+  return new Pending(getEntries(identifier));
 }
 
-/** The log, with what `pending` adds to it. Throws when they disagree. */
-export function join(log: Identifier, pending: PendingEvent): PendingEvent {
-  return new Pending(combine(getEntries(log), getEntries(pending)));
+/** The identifier, with what `pending` adds to it. Throws when they disagree. */
+export function join(identifier: Identifier, pending: PendingEvent): PendingEvent {
+  return new Pending(combine(getEntries(identifier), getEntries(pending)));
 }
 
 /** The log before the event at `sequence`, or null when that is its inception */
-export function before(log: Identifier | PendingEvent, sequence: number): PendingEvent | null {
-  const entries = getEntries(log).slice(0, sequence);
+export function before(identifier: Identifier | PendingEvent, sequence: number): PendingEvent | null {
+  const entries = getEntries(identifier).slice(0, sequence);
   return entries.length > 0 ? new Pending(entries) : null;
 }
 
 /** How far the event at `sequence` has come: 2 when it is complete, 1 when it is signed, 0 when it is not */
-export function getStanding(log: Identifier | PendingEvent, sequence: number): number {
-  const entry = getEntries(log)[sequence];
+export function getStanding(identifier: Identifier | PendingEvent, sequence: number): number {
+  const entry = getEntries(identifier)[sequence];
   if (isComplete(entry)) {
     return 2;
   }
   return findMissing(entry).signatures.length === 0 ? 1 : 0;
 }
 
-/** The part of `event` that is complete as a log, and what is still pending after it */
-export function settle(event: PendingEvent): { log: Identifier | null; pending: PendingEvent | null } {
+/** The part of `event` that is complete, as an identifier, and what is still pending after it */
+export function settle(event: PendingEvent): { identifier: Identifier | null; pending: PendingEvent | null } {
   const entries = getEntries(event);
   const incomplete = entries.findIndex((entry) => !isComplete(entry));
 
   if (incomplete === -1) {
-    return { log: new Log(entries), pending: null };
+    return { identifier: Identifier.from(event), pending: null };
   }
-  return { log: incomplete === 0 ? null : new Log(entries.slice(0, incomplete)), pending: event };
+  const complete = before(event, incomplete);
+  return { identifier: complete && Identifier.from(complete), pending: event };
 }
 
 /** A receipt of an event, for a witness to send back */
@@ -273,54 +303,6 @@ export function createReceipt(event: PendingEvent, by: Signer | Signature): Rece
   const { message } = lastEntry(getEntries(event));
   // Not a signature indexed by the witnesses, since KERIpy sends it with the key and expects that back.
   return receipt(message, [signWith(by, message.raw)]);
-}
-
-class Log implements Identifier {
-  constructor(entries: Entries) {
-    chains.set(this, entries);
-  }
-
-  get id(): string {
-    return this.state.id;
-  }
-
-  get state(): KeyState {
-    return lastEntry(getEntries(this)).state;
-  }
-
-  get messages(): readonly KeyEventMessage[] {
-    return getEntries(this).map((entry) => entry.message);
-  }
-
-  get events(): readonly LogEvent[] {
-    return getEntries(this).map(logEvent);
-  }
-
-  rotate(args: RotateArgs): PendingEvent {
-    return new Pending(follow(getEntries(this), createRotation(this.state, args)));
-  }
-
-  interact(anchors: readonly Seal[]): PendingEvent {
-    return new Pending(follow(getEntries(this), createInteraction(this.state, anchors)));
-  }
-
-  exchange(args: ExchangeArgs): PendingMessage {
-    return pendingMessage(findSpeaker(this), createExchange(this.state, args));
-  }
-
-  reply(args: ReplyArgs): PendingMessage {
-    return pendingMessage(findSpeaker(this), createReply(this.state, args));
-  }
-
-  query(args: QueryArgs): PendingMessage {
-    return pendingMessage(findSpeaker(this), createQuery(this.state, args));
-  }
-
-  commit(event: PendingEvent): void {
-    const entries = combine(getEntries(this), getPendingEntries(event));
-    verifyComplete(entries);
-    chains.set(this, entries);
-  }
 }
 
 class Pending implements PendingEvent {
@@ -589,13 +571,16 @@ function tryAnchor(entries: Entries, delegator: Identifier): Entries {
 
     const seal: SourceSeal = { sequence: Number.parseInt(anchoring.body.s, 16), digest: anchoring.body.d };
     // A copy, so that what is committed to the delegator later is not seen from here
-    return { ...entry, delegator: copyLog(delegator), message: { ...entry.message, sourceSeals: [seal] } };
+    return { ...entry, delegator: copyIdentifier(delegator), message: { ...entry.message, sourceSeals: [seal] } };
   });
 }
 
-/** The event of a committed log that anchors the event `target`, or null */
-export function findAnchoring(log: Identifier, target: { i: string; s: string; d: string }): KeyEventMessage | null {
-  const anchoring = getCommittedEntries(log).find(({ body }) =>
+/** The event in the log of `anchorer` that anchors the event `target`, or null */
+export function findAnchoring(
+  anchorer: Identifier,
+  target: { i: string; s: string; d: string },
+): KeyEventMessage | null {
+  const anchoring = getCommittedEntries(anchorer).find(({ body }) =>
     body.a.some((seal) => seal.i === target.i && seal.s === target.s && seal.d === target.d),
   );
   return anchoring?.message ?? null;

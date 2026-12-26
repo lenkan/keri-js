@@ -8,7 +8,6 @@ import { encode, type KeyEventMessage, parse, serialize } from "../events/main.t
 import { createInception, type Seal } from "../key-events/main.ts";
 import { generateKeyPair } from "../keys/main.ts";
 import {
-  createCredential,
   createReceipt,
   createRegistry,
   Identifier,
@@ -30,12 +29,12 @@ function sign(event: PendingEvent): Identifier {
   return Identifier.from(event.sign(first));
 }
 
-function createLog(version: 1 | 2 = 1): Identifier {
+function createIdentifier(version: 1 | 2 = 1): Identifier {
   return sign(incept({ version, keys: [first.publicKey], next: [second.publicKeyDigest] }));
 }
 
-function anchor(log: Identifier, seal: Seal): Identifier {
-  return sign(log.interact([seal]));
+function anchor(identifier: Identifier, seal: Seal): Identifier {
+  return sign(identifier.interact([seal]));
 }
 
 function witnessed(): PendingEvent {
@@ -60,25 +59,24 @@ function forged(message: KeyEventMessage): KeyEventMessage {
 }
 
 function issued() {
-  let issuer = createLog();
+  let issuer = createIdentifier();
   const creating = createRegistry(issuer);
   issuer = anchor(issuer, creating.seal);
   const registry = Registry.from(creating.anchor(issuer));
 
-  const credential = createCredential({ registry, schema: SCHEMA, claims: { LEI: "1" } });
-  const issuing = issue(credential);
+  const issuing = issue({ registry, schema: SCHEMA, claims: { LEI: "1" } });
   issuer = anchor(issuer, issuing.seal);
-  return { issuer, registry, credential, issuance: Issuance.from(issuing.anchor(issuer)) };
+  return { issuer, registry, credential: issuing.credential, issuance: Issuance.from(issuing.anchor(issuer)) };
 }
 
 describe(basename(import.meta.url), () => {
   describe("what is given", () => {
     async function committedAfterVerify() {
       const inception = witnessed();
-      const log = Identifier.from(receipted(inception));
-      const event = log.interact([]).sign(first);
-      const result = await verify([encode([log, event])]);
-      const identifier = result.identifiers.get(log.id) as Identifier;
+      const alice = Identifier.from(receipted(inception));
+      const event = alice.interact([]).sign(first);
+      const result = await verify([encode([alice, event])]);
+      const identifier = result.identifiers.get(alice.id) as Identifier;
       identifier.commit(receipted(event));
       const later = identifier.interact([]).sign(first);
       identifier.commit(receipted(later));
@@ -106,45 +104,45 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should drop and report a pending event that the log disagrees with", async () => {
-      const log = createLog();
-      const other = log.interact([{ kind: "digest", digest: SCHEMA }]);
-      const result = await verify([log, encode([other.message])]);
-      log.commit(log.interact([]).sign(first));
+      const alice = createIdentifier();
+      const other = alice.interact([{ kind: "digest", digest: SCHEMA }]);
+      const result = await verify([alice, encode([other.message])]);
+      alice.commit(alice.interact([]).sign(first));
 
-      const again = await verify([log, result]);
+      const again = await verify([alice, result]);
 
       assert.equal(again.pending.size, 0);
       assert.match(again.problems[0].detail, /disagrees with/);
     });
 
     test("should not change when something is committed to the result", async () => {
-      const log = createLog();
+      const alice = createIdentifier();
 
-      const result = await verify([log]);
-      result.identifiers.get(log.id)?.commit(log.interact([]).sign(first));
+      const result = await verify([alice]);
+      result.identifiers.get(alice.id)?.commit(alice.interact([]).sign(first));
 
-      assert.equal(log.state.sequence, 0);
+      assert.equal(alice.state.sequence, 0);
     });
 
     test("should not change the result when something is committed to it", async () => {
-      const log = createLog();
+      const alice = createIdentifier();
 
-      const result = await verify([log]);
-      log.commit(log.interact([]).sign(first));
+      const result = await verify([alice]);
+      alice.commit(alice.interact([]).sign(first));
 
-      assert.equal(result.identifiers.get(log.id)?.state.sequence, 0);
+      assert.equal(result.identifiers.get(alice.id)?.state.sequence, 0);
     });
 
     test("should be as it was when `verify` was called, whatever is committed while a stream is read", async () => {
-      const log = createLog();
+      const alice = createIdentifier();
       async function* stream() {
-        log.commit(log.interact([]).sign(first));
+        alice.commit(alice.interact([]).sign(first));
         yield new Uint8Array();
       }
 
-      const result = await verify([stream(), log]);
+      const result = await verify([stream(), alice]);
 
-      assert.equal(result.identifiers.get(log.id)?.state.sequence, 0);
+      assert.equal(result.identifiers.get(alice.id)?.state.sequence, 0);
       assert.deepEqual([...result.changed], []);
     });
 
@@ -171,9 +169,9 @@ describe(basename(import.meta.url), () => {
       const result = await verify([await readFixture("cesr_20")]);
 
       assert.deepEqual(result.problems, []);
-      const [log] = result.identifiers.values();
-      assert.equal(log.state.version, 2);
-      assert.equal(log.state.sequence, 2);
+      const [alice] = result.identifiers.values();
+      assert.equal(alice.state.version, 2);
+      assert.equal(alice.state.sequence, 2);
     });
 
     test("should give a delegated log, and its delegator, in a stream from KERIpy", async () => {
@@ -185,150 +183,150 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should give the log in a stream", async () => {
-      const log = createLog();
+      const alice = createIdentifier();
 
-      const result = await verify([encode([log])]);
+      const result = await verify([encode([alice])]);
 
       assert.deepEqual(result.problems, []);
-      assert.deepEqual(result.identifiers.get(log.id)?.state, log.state);
+      assert.deepEqual(result.identifiers.get(alice.id)?.state, alice.state);
     });
 
     test("should give logs in version 2", async () => {
-      const log = createLog(2);
+      const alice = createIdentifier(2);
 
-      const result = await verify([encode([log])]);
+      const result = await verify([encode([alice])]);
 
-      assert.equal(result.identifiers.get(log.id)?.state.version, 2);
+      assert.equal(result.identifiers.get(alice.id)?.state.version, 2);
     });
 
     test("should take messages, and anything that has them, as a stream", async () => {
-      const log = createLog();
+      const alice = createIdentifier();
 
-      const result = await verify([{ messages: log.messages }]);
+      const result = await verify([{ messages: alice.messages }]);
 
-      assert.deepEqual(result.identifiers.get(log.id)?.state, log.state);
+      assert.deepEqual(result.identifiers.get(alice.id)?.state, alice.state);
     });
 
     test("should put the events of a log in order", async () => {
-      const log = anchor(createLog(), { kind: "digest", digest: SCHEMA });
+      const alice = anchor(createIdentifier(), { kind: "digest", digest: SCHEMA });
 
-      const result = await verify([encode(log.messages.toReversed())]);
+      const result = await verify([encode(alice.messages.toReversed())]);
 
-      assert.equal(result.identifiers.get(log.id)?.state.sequence, 1);
+      assert.equal(result.identifiers.get(alice.id)?.state.sequence, 1);
     });
 
     test("should not say that a log it knows has changed when nothing is new", async () => {
-      const log = createLog();
+      const alice = createIdentifier();
 
-      const result = await verify([log, encode([log])]);
+      const result = await verify([alice, encode([alice])]);
 
       assert.deepEqual([...result.changed], []);
     });
 
     test("should say that a log has changed when it is new, and when it got an event", async () => {
-      const log = createLog();
-      const next = anchor(log, { kind: "digest", digest: SCHEMA });
+      const alice = createIdentifier();
+      const next = anchor(alice, { kind: "digest", digest: SCHEMA });
 
-      const received = await verify([encode([log])]);
+      const received = await verify([encode([alice])]);
       const continued = await verify([received, encode([next])]);
 
-      assert.deepEqual([...received.changed], [log.id]);
-      assert.deepEqual([...continued.changed], [log.id]);
+      assert.deepEqual([...received.changed], [alice.id]);
+      assert.deepEqual([...continued.changed], [alice.id]);
     });
 
     test("should say that a log has changed when only its pending event got a signature", async () => {
-      const log = Identifier.from(receipted(witnessed()));
-      const interaction = log.interact([]);
-      const earlier = await verify([log, encode([interaction.message])]);
+      const alice = Identifier.from(receipted(witnessed()));
+      const interaction = alice.interact([]);
+      const earlier = await verify([alice, encode([interaction.message])]);
 
       const signed = interaction.sign(first);
       const result = await verify([earlier, encode([signed.message])]);
 
-      assert.deepEqual([...result.changed], [log.id]);
+      assert.deepEqual([...result.changed], [alice.id]);
     });
 
     test("should keep what it knows when that comes after what is received", async () => {
-      const log = createLog();
-      const one = anchor(log, { kind: "digest", digest: SCHEMA });
-      const other = anchor(log, { kind: "digest", digest: log.state.digest });
+      const alice = createIdentifier();
+      const one = anchor(alice, { kind: "digest", digest: SCHEMA });
+      const other = anchor(alice, { kind: "digest", digest: alice.state.digest });
 
       const result = await verify([encode([other]), one]);
 
-      assert.equal(result.identifiers.get(log.id)?.state.digest, one.state.digest);
+      assert.equal(result.identifiers.get(alice.id)?.state.digest, one.state.digest);
       assert.deepEqual([...result.changed], []);
     });
 
     test("should continue a log from an earlier result", async () => {
-      const log = createLog();
-      const earlier = await verify([encode([log])]);
-      const next = anchor(log, { kind: "digest", digest: SCHEMA });
+      const alice = createIdentifier();
+      const earlier = await verify([encode([alice])]);
+      const next = anchor(alice, { kind: "digest", digest: SCHEMA });
 
       const result = await verify([earlier, encode([next.messages[1]])]);
 
       assert.deepEqual(result.problems, []);
-      assert.equal(result.identifiers.get(log.id)?.state.sequence, 1);
+      assert.equal(result.identifiers.get(alice.id)?.state.sequence, 1);
     });
 
     test("should keep the first of two events with the same sequence number", async () => {
-      const log = createLog();
-      const one = anchor(log, { kind: "digest", digest: SCHEMA });
-      const other = anchor(log, { kind: "digest", digest: one.messages[1].body.d });
+      const alice = createIdentifier();
+      const one = anchor(alice, { kind: "digest", digest: SCHEMA });
+      const other = anchor(alice, { kind: "digest", digest: one.messages[1].body.d });
 
       const result = await verify([one, encode([other.messages[1]])]);
 
       assert.match(result.problems[0].detail, /disagrees with/);
-      assert.equal(result.identifiers.get(log.id)?.state.digest, one.state.digest);
+      assert.equal(result.identifiers.get(alice.id)?.state.digest, one.state.digest);
     });
 
     test("should replace a pending event that is not signed with one that is", async () => {
-      const log = createLog();
-      const unsigned = log.interact([{ kind: "digest", digest: SCHEMA }]);
-      const signed = anchor(log, { kind: "digest", digest: log.state.digest });
-      const earlier = await verify([log, encode([unsigned.message])]);
+      const alice = createIdentifier();
+      const unsigned = alice.interact([{ kind: "digest", digest: SCHEMA }]);
+      const signed = anchor(alice, { kind: "digest", digest: alice.state.digest });
+      const earlier = await verify([alice, encode([unsigned.message])]);
 
       const result = await verify([earlier, encode([signed.messages[1]])]);
 
       assert.deepEqual(result.problems, []);
-      assert.equal(result.identifiers.get(log.id)?.state.digest, signed.state.digest);
+      assert.equal(result.identifiers.get(alice.id)?.state.digest, signed.state.digest);
       assert.equal(result.pending.size, 0);
     });
 
     test("should replace an unsigned event that comes first in the same stream", async () => {
-      const log = createLog();
-      const unsigned = log.interact([{ kind: "digest", digest: SCHEMA }]);
-      const signed = anchor(log, { kind: "digest", digest: log.state.digest });
+      const alice = createIdentifier();
+      const unsigned = alice.interact([{ kind: "digest", digest: SCHEMA }]);
+      const signed = anchor(alice, { kind: "digest", digest: alice.state.digest });
 
-      const result = await verify([log, encode([unsigned.message, signed.messages[1]])]);
+      const result = await verify([alice, encode([unsigned.message, signed.messages[1]])]);
 
       assert.deepEqual(result.problems, []);
-      assert.equal(result.identifiers.get(log.id)?.state.digest, signed.state.digest);
+      assert.equal(result.identifiers.get(alice.id)?.state.digest, signed.state.digest);
     });
 
     test("should replace a pending event that lacks receipts with one that is complete", async () => {
-      const log = Identifier.from(receipted(witnessed()));
-      const one = log.interact([{ kind: "digest", digest: SCHEMA }]);
-      const other = log.interact([]);
-      const earlier = await verify([log, encode([one.sign(first)])]);
+      const alice = Identifier.from(receipted(witnessed()));
+      const one = alice.interact([{ kind: "digest", digest: SCHEMA }]);
+      const other = alice.interact([]);
+      const earlier = await verify([alice, encode([one.sign(first)])]);
 
       const result = await verify([earlier, encode([receipted(other.sign(first))])]);
 
       assert.deepEqual(result.problems, []);
-      assert.equal(result.identifiers.get(log.id)?.state.digest, other.state.digest);
+      assert.equal(result.identifiers.get(alice.id)?.state.digest, other.state.digest);
     });
 
     test("should keep a pending event that is signed against one that is not", async () => {
-      const log = Identifier.from(receipted(witnessed()));
-      const one = log.interact([{ kind: "digest", digest: SCHEMA }]);
-      const other = log.interact([]);
+      const alice = Identifier.from(receipted(witnessed()));
+      const one = alice.interact([{ kind: "digest", digest: SCHEMA }]);
+      const other = alice.interact([]);
 
-      const result = await verify([log, encode([one.sign(first), other.message])]);
+      const result = await verify([alice, encode([one.sign(first), other.message])]);
 
       assert.match(result.problems[0].detail, /disagrees with/);
-      assert.equal(result.pending.get(log.id)?.seal.digest, one.seal.digest);
+      assert.equal(result.pending.get(alice.id)?.seal.digest, one.seal.digest);
     });
 
     test("should report a forged signature, and give no log", async () => {
-      const [inception] = createLog().messages;
+      const [inception] = createIdentifier().messages;
 
       const result = await verify([encode([forged(inception)])]);
 
@@ -337,25 +335,25 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should report an event whose threshold cannot be met, and give the other logs", async () => {
-      const log = createLog();
+      const alice = createIdentifier();
       const unmeetable = createInception({ keys: [second.publicKey], threshold: 2, next: [] });
 
-      const result = await verify([encode([unmeetable, ...log.messages])]);
+      const result = await verify([encode([unmeetable, ...alice.messages])]);
 
       assert.match(result.problems[0].detail, /Invalid signing threshold/);
-      assert.equal(result.identifiers.get(log.id)?.state.sequence, 0);
+      assert.equal(result.identifiers.get(alice.id)?.state.sequence, 0);
     });
 
     test("should give an event that lacks a receipt as pending, and the log before it", async () => {
-      const log = Identifier.from(receipted(witnessed()));
-      const interaction = log.interact([]);
+      const alice = Identifier.from(receipted(witnessed()));
+      const interaction = alice.interact([]);
       const signed = interaction.sign(first);
 
       const result = await verify([encode([signed])]);
 
       assert.deepEqual(result.problems, []);
-      assert.equal(result.identifiers.get(log.id)?.state.sequence, 0);
-      assert.deepEqual(result.pending.get(log.id)?.missing.receipts, [w1.publicKey, w2.publicKey]);
+      assert.equal(result.identifiers.get(alice.id)?.state.sequence, 0);
+      assert.deepEqual(result.pending.get(alice.id)?.missing.receipts, [w1.publicKey, w2.publicKey]);
     });
 
     test("should commit a pending event when its receipts arrive", async () => {
@@ -374,10 +372,10 @@ describe(basename(import.meta.url), () => {
       const dip = incept({
         keys: [second.publicKey],
         next: [third.publicKeyDigest],
-        delegator: createLog().id,
+        delegator: createIdentifier().id,
       });
       const delegate = dip.sign(second);
-      const delegator = anchor(createLog(), delegate.seal);
+      const delegator = anchor(createIdentifier(), delegate.seal);
 
       const result = await verify([encode([delegate, delegator])]);
 
@@ -389,10 +387,10 @@ describe(basename(import.meta.url), () => {
       const dip = incept({
         keys: [second.publicKey],
         next: [third.publicKeyDigest],
-        delegator: createLog().id,
+        delegator: createIdentifier().id,
       });
       const inception = dip.sign(second);
-      const delegator = anchor(createLog(), inception.seal);
+      const delegator = anchor(createIdentifier(), inception.seal);
       const interaction = Identifier.from(inception.anchor(delegator)).interact([]);
       const delegate = Identifier.from(interaction.sign(second));
 
@@ -403,7 +401,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should give a delegated log as pending until its delegator has anchored it", async () => {
-      const delegator = createLog();
+      const delegator = createIdentifier();
       const dip = incept({ keys: [second.publicKey], next: [third.publicKeyDigest], delegator: delegator.id });
       const delegate = dip.sign(second);
 
@@ -458,7 +456,7 @@ describe(basename(import.meta.url), () => {
 
     test("should report an issuance that the issuer has not anchored", async () => {
       const { registry, credential, issuance } = issued();
-      const issuer = createLog();
+      const issuer = createIdentifier();
 
       const result = await verify([encode([issuer, registry, issuance])]);
 
@@ -526,33 +524,33 @@ describe(basename(import.meta.url), () => {
 
   describe("routed messages", () => {
     test("should give a message signed by a log that it knows", async () => {
-      const log = createLog();
-      const reply = log.reply({ route: "/end/role/add", data: { role: "mailbox" } });
+      const alice = createIdentifier();
+      const reply = alice.reply({ route: "/end/role/add", data: { role: "mailbox" } });
       const signed = SignedMessage.from(reply.sign(first));
 
-      const result = await verify([log, encode([signed])]);
+      const result = await verify([alice, encode([signed])]);
 
       assert.deepEqual(result.problems, []);
-      assert.equal(result.messages[0].sender, log.id);
+      assert.equal(result.messages[0].sender, alice.id);
     });
 
     test("should report a message from a sender that it does not know, and refer to it", async () => {
-      const log = createLog();
-      const reply = log.reply({ route: "/end/role/add", data: { role: "mailbox" } });
+      const alice = createIdentifier();
+      const reply = alice.reply({ route: "/end/role/add", data: { role: "mailbox" } });
       const signed = SignedMessage.from(reply.sign(first));
 
       const result = await verify([encode([signed])]);
 
       assert.equal(result.messages.length, 0);
       assert.match(result.problems[0].detail, /is not known/);
-      assert.ok(result.referenced.includes(log.id));
+      assert.ok(result.referenced.includes(alice.id));
     });
 
     test("should report a message with a signature by another key", async () => {
-      const log = createLog();
-      const reply = log.reply({ route: "/end/role/add", data: { role: "mailbox" } });
+      const alice = createIdentifier();
+      const reply = alice.reply({ route: "/end/role/add", data: { role: "mailbox" } });
       const [message] = await Array.fromAsync(parse(encode([reply.message])));
-      const other = createLog();
+      const other = createIdentifier();
 
       const result = await verify([other, encode([message])]);
 
@@ -561,9 +559,9 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should give only the messages that are new", async () => {
-      const log = createLog();
-      const reply = log.reply({ route: "/end/role/add", data: { role: "mailbox" } });
-      const earlier = await verify([log, encode([SignedMessage.from(reply.sign(first))])]);
+      const alice = createIdentifier();
+      const reply = alice.reply({ route: "/end/role/add", data: { role: "mailbox" } });
+      const earlier = await verify([alice, encode([SignedMessage.from(reply.sign(first))])]);
 
       const result = await verify([earlier]);
 
@@ -573,7 +571,7 @@ describe(basename(import.meta.url), () => {
 
   describe("input", () => {
     test("should read an ArrayBuffer", async () => {
-      const alice = createLog();
+      const alice = createIdentifier();
       const bytes = encode(alice.messages);
 
       const result = await verify([new Uint8Array(bytes).buffer]);
@@ -583,7 +581,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should read a ReadableStream that cannot be iterated", async () => {
-      const alice = createLog();
+      const alice = createIdentifier();
       const bytes = encode(alice.messages);
       const stream = new ReadableStream<Uint8Array>({
         start(controller) {
@@ -615,7 +613,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should throw on a result with a registry that keri did not make", async () => {
-      const registry: Registry = { id: "Eregistry", issuer: "Eissuer", messages: [] };
+      const registry = { id: "Eregistry", issuer: "Eissuer", messages: [] } as unknown as Registry;
       const result: Verification = {
         identifiers: new Map(),
         pending: new Map(),
@@ -631,7 +629,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should report a key event that is not well formed", async () => {
-      const [inception] = createLog().messages;
+      const [inception] = createIdentifier().messages;
       const stream = new TextDecoder().decode(encode([inception])).replace('"kt":"1"', '"kt":"x"');
 
       const result = await verify([stream]);

@@ -4,7 +4,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
-  createCredential,
   createRegistry,
   type Encodable,
   encode,
@@ -25,12 +24,12 @@ const SCHEMA = "EBfdlu8R27Fbx-ehrqwImnK-8Cm79sqbAQ4MmvEAYqao";
 const HOLDER = "EK6sRsUxUa4baTVYf_e2ketpucvddhhKHStYA7ho4foC";
 const [issuerKey, holderKey, verifierKey, next] = Array.from({ length: 4 }, () => generateKeyPair());
 
-function createLog(key: KeyPair): Identifier {
+function createIdentifier(key: KeyPair): Identifier {
   return Identifier.from(incept({ keys: [key.publicKey], next: [next.publicKeyDigest] }).sign(key));
 }
 
 class Verifier {
-  readonly id = createLog(verifierKey).id;
+  readonly id = createIdentifier(verifierKey).id;
   readonly stored = new Map<string, Uint8Array>();
   #known: Verification;
 
@@ -68,8 +67,8 @@ class Verifier {
 
     for (const id of result.changed) {
       // A pending event has the log before it
-      const log = result.pending.get(id) ?? result.identifiers.get(id);
-      const item = log ?? result.registries.get(id) ?? result.issuances.get(id);
+      const identifier = result.pending.get(id) ?? result.identifiers.get(id);
+      const item = identifier ?? result.registries.get(id) ?? result.issuances.get(id);
       if (item) {
         this.stored.set(id, encode([item]));
       }
@@ -85,13 +84,12 @@ class Verifier {
 
 /** The issuer, a registry and a credential issued to the holder */
 function issued(holder: Identifier) {
-  let issuer = createLog(issuerKey);
+  let issuer = createIdentifier(issuerKey);
   const creating = createRegistry(issuer);
   issuer = Identifier.from(issuer.interact([creating.seal]).sign(issuerKey));
   const registry = Registry.from(creating.anchor(issuer));
 
-  const credential = createCredential({ registry, schema: SCHEMA, issuee: holder.id, claims: { LEI: "1" } });
-  const issuing = issue(credential);
+  const issuing = issue({ registry, schema: SCHEMA, issuee: holder.id, claims: { LEI: "1" } });
   issuer = Identifier.from(issuer.interact([issuing.seal]).sign(issuerKey));
   return { issuer, registry, issuance: Issuance.from(issuing.anchor(issuer)) };
 }
@@ -113,7 +111,7 @@ async function trusting(issuer: Identifier, registry: Registry): Promise<Verifie
 
 describe("verifier", () => {
   test("should give access to the holder of a credential, and store what it learned", async () => {
-    const holder = createLog(holderKey);
+    const holder = createIdentifier(holderKey);
     const { issuer, registry, issuance } = issued(holder);
     const verifier = await trusting(issuer, registry);
 
@@ -124,7 +122,7 @@ describe("verifier", () => {
   });
 
   test("should refuse a credential that it knows is revoked, when the holder leaves out the revocation", async () => {
-    const holder = createLog(holderKey);
+    const holder = createIdentifier(holderKey);
     const { issuer, registry, issuance } = issued(holder);
     const revoked = revokeIssuance(issuer, issuance);
     const verifier = new Verifier(await verify([encode([revoked.issuer, registry, revoked.issuance])]));
@@ -135,7 +133,7 @@ describe("verifier", () => {
   });
 
   test("should refuse a credential from an issuer that it does not trust", async () => {
-    const holder = createLog(holderKey);
+    const holder = createIdentifier(holderKey);
     const { issuer, registry, issuance } = issued(holder);
     const verifier = new Verifier(await verify([]));
 
@@ -146,11 +144,11 @@ describe("verifier", () => {
   });
 
   test("should refuse a credential that is presented by someone else", async () => {
-    const holder = createLog(holderKey);
+    const holder = createIdentifier(holderKey);
     const { issuer, registry, issuance } = issued(holder);
     const verifier = await trusting(issuer, registry);
     const thiefKey = generateKeyPair();
-    const thief = createLog(thiefKey);
+    const thief = createIdentifier(thiefKey);
     const message = thief.exchange(grant({ issuance, recipient: verifier.id }));
     const stolen = encode([thief, SignedMessage.from(message.sign(thiefKey))]);
 
@@ -160,7 +158,7 @@ describe("verifier", () => {
   });
 
   test("should refuse a presentation that was made to someone else", async () => {
-    const holder = createLog(holderKey);
+    const holder = createIdentifier(holderKey);
     const { issuer, registry, issuance } = issued(holder);
     const verifier = await trusting(issuer, registry);
 
@@ -170,7 +168,7 @@ describe("verifier", () => {
   });
 
   test("should refuse a presentation signed with keys that the holder has rotated away", async () => {
-    let holder = createLog(holderKey);
+    let holder = createIdentifier(holderKey);
     const { issuer, registry, issuance } = issued(holder);
     const verifier = await trusting(issuer, registry);
     const [, signed] = present(holder, issuance, verifier.id);
@@ -182,7 +180,7 @@ describe("verifier", () => {
   });
 
   test("should give no issuance for a grant whose credential is not verified", async () => {
-    const holder = createLog(holderKey);
+    const holder = createIdentifier(holderKey);
     const { issuance } = issued(holder);
 
     const result = await verify([encode(present(holder, issuance, HOLDER))]);
@@ -192,7 +190,7 @@ describe("verifier", () => {
   });
 
   test("should admit a grant, as KERIpy does", async () => {
-    const holder = createLog(holderKey);
+    const holder = createIdentifier(holderKey);
     const { issuer, issuance } = issued(holder);
     const message = issuer.exchange(grant({ issuance, recipient: holder.id }));
     const signed = SignedMessage.from(message.sign(issuerKey));
@@ -204,7 +202,7 @@ describe("verifier", () => {
   });
 
   test("should tell the issuer which grant was admitted", async () => {
-    const holder = createLog(holderKey);
+    const holder = createIdentifier(holderKey);
     const { issuer, issuance } = issued(holder);
     const granting = issuer.exchange(grant({ issuance, recipient: holder.id, note: "Your LEI" }));
     const granted = SignedMessage.from(granting.sign(issuerKey));

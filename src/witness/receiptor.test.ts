@@ -45,9 +45,9 @@ class Network {
   }
 
   /** What someone who only asks this witness gets */
-  async log(witness: string, identifier: string): Promise<Identifier | undefined> {
-    const response = await this.fetch(new Request(`http://${witness}.example/oobi/${identifier}`));
-    return (await verify([response.body ?? ""])).identifiers.get(identifier);
+  async resolve(witness: string, id: string): Promise<Identifier | undefined> {
+    const response = await this.fetch(new Request(`http://${witness}.example/oobi/${id}`));
+    return (await verify([response.body ?? ""])).identifiers.get(id);
   }
 }
 
@@ -68,9 +68,9 @@ describe(basename(import.meta.url), () => {
     const collected = await network.receiptor(witnesses).collect(event);
 
     assert.deepEqual(collected.failures, []);
-    const log = Identifier.from(add(event, collected));
+    const alice = Identifier.from(add(event, collected));
     for (const witness of witnesses) {
-      assert.equal((await network.log(witness, log.id))?.events[0].receipts.length, 3);
+      assert.equal((await network.resolve(witness, alice.id))?.events[0].receipts.length, 3);
     }
   });
 
@@ -96,7 +96,7 @@ describe(basename(import.meta.url), () => {
     assert.equal(second.receipts.length, 1);
     assert.deepEqual(second.failures, []);
     assert.ok(add(add(event, first), second).complete);
-    assert.ok(await network.log(witnesses[0], event.id));
+    assert.ok(await network.resolve(witnesses[0], event.id));
   });
 
   test("should give the reason of the witness", async () => {
@@ -161,16 +161,16 @@ describe(basename(import.meta.url), () => {
     const [key, next] = [generateKeyPair(), generateKeyPair()];
     const receiptor = network.receiptor([old, added]);
     const event = inception([old], key, next);
-    const log = Identifier.from(add(event, await receiptor.collect(event)));
+    const alice = Identifier.from(add(event, await receiptor.collect(event)));
 
-    const rotation = log
+    const rotation = alice
       .rotate({ keys: [next.publicKey], next: [], witnesses: [old, added], witnessThreshold: 2 })
       .sign(next);
     const collected = await receiptor.collect(rotation);
 
     assert.deepEqual(collected.failures, []);
     assert.ok(add(rotation, collected).complete);
-    assert.equal((await network.log(added, log.id))?.state.sequence, 1);
+    assert.equal((await network.resolve(added, alice.id))?.state.sequence, 1);
   });
 
   test("should send a witness that was down what it missed, and nothing to one that was not", async () => {
@@ -179,19 +179,19 @@ describe(basename(import.meta.url), () => {
     const key = generateKeyPair();
     const receiptor = network.receiptor(witnesses);
     const event = inception(witnesses, key, generateKeyPair(), 2);
-    let log = Identifier.from(add(event, await receiptor.collect(event)));
+    let alice = Identifier.from(add(event, await receiptor.collect(event)));
 
     network.down.add(witnesses[2]);
-    const missed = log.interact([]).sign(key);
-    log = Identifier.from(add(missed, await receiptor.collect(missed)));
+    const missed = alice.interact([]).sign(key);
+    alice = Identifier.from(add(missed, await receiptor.collect(missed)));
     network.down.clear();
     network.requests.length = 0;
-    const interaction = log.interact([]).sign(key);
+    const interaction = alice.interact([]).sign(key);
     const { receipts, failures } = await receiptor.collect(interaction);
 
     assert.deepEqual(failures, []);
     assert.equal(receipts.length, 3);
     assert.equal(network.requests.filter((path) => path === "/receipts").length, 4);
-    assert.equal((await network.log(witnesses[2], log.id))?.state.sequence, 2);
+    assert.equal((await network.resolve(witnesses[2], alice.id))?.state.sequence, 2);
   });
 });

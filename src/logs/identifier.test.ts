@@ -39,9 +39,9 @@ describe(basename(import.meta.url), () => {
   describe("state", () => {
     test("should not let the keys of a log be reordered", () => {
       const inception = incept({ keys: [first.publicKey, second.publicKey], next: [third.publicKeyDigest] });
-      const log = Identifier.from(inception.sign(first).sign(second));
+      const alice = Identifier.from(inception.sign(first).sign(second));
 
-      assert.throws(() => (log.state.keys as string[]).reverse(), TypeError);
+      assert.throws(() => (alice.state.keys as string[]).reverse(), TypeError);
     });
 
     test("should not let the state of a pending event be changed", () => {
@@ -53,9 +53,9 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should not let the witnesses of a log be added to", () => {
-      const log = Identifier.from(signedInception());
+      const alice = Identifier.from(signedInception());
 
-      assert.throws(() => (log.state.witnesses as string[]).push(w1.publicKey), TypeError);
+      assert.throws(() => (alice.state.witnesses as string[]).push(w1.publicKey), TypeError);
     });
 
     test("should not let the weights of a threshold be changed", () => {
@@ -328,11 +328,11 @@ describe(basename(import.meta.url), () => {
         witnessThreshold: 1,
       });
       const signed = inception.sign(first).attach(createReceipt(inception, w1));
-      const log = Identifier.from(signed);
+      const alice = Identifier.from(signed);
 
-      log.commit(signed.attach(createReceipt(inception, w2)));
+      alice.commit(signed.attach(createReceipt(inception, w2)));
 
-      assert.equal(log.messages[0].witnessSignatures.length, 2);
+      assert.equal(alice.messages[0].witnessSignatures.length, 2);
     });
 
     test("should throw on a message that is not a receipt or a key event", () => {
@@ -351,40 +351,40 @@ describe(basename(import.meta.url), () => {
   });
 
   describe("commit", () => {
-    function interaction(log: Identifier, anchors: readonly Seal[] = []): PendingEvent {
-      return log.interact(anchors).sign(first);
+    function interaction(alice: Identifier, anchors: readonly Seal[] = []): PendingEvent {
+      return alice.interact(anchors).sign(first);
     }
 
     test("should add the next event to the log", () => {
-      const log = Identifier.from(signedInception());
+      const alice = Identifier.from(signedInception());
 
-      log.commit(interaction(log));
+      alice.commit(interaction(alice));
 
-      assert.equal(log.state.sequence, 1);
+      assert.equal(alice.state.sequence, 1);
     });
 
     test("should change nothing when an event is committed again", () => {
-      const log = Identifier.from(signedInception());
-      const event = interaction(log);
-      log.commit(event);
-      const messages = log.messages;
+      const alice = Identifier.from(signedInception());
+      const event = interaction(alice);
+      alice.commit(event);
+      const messages = alice.messages;
 
-      log.commit(event);
+      alice.commit(event);
 
-      assert.deepEqual(log.messages, messages);
+      assert.deepEqual(alice.messages, messages);
     });
 
     test("should add late evidence to an earlier event, and keep the later ones", () => {
       const inception = witnessedInception();
       const signed = inception.attach(createReceipt(inception, w1), createReceipt(inception, w2));
-      const log = Identifier.from(signed);
-      const event = interaction(log);
-      log.commit(event.attach(createReceipt(event, w1), createReceipt(event, w2)));
+      const alice = Identifier.from(signed);
+      const event = interaction(alice);
+      alice.commit(event.attach(createReceipt(event, w1), createReceipt(event, w2)));
 
-      log.commit(signed);
+      alice.commit(signed);
 
-      assert.equal(log.state.sequence, 1);
-      assert.equal(log.messages[1].witnessSignatures.length, 2);
+      assert.equal(alice.state.sequence, 1);
+      assert.equal(alice.messages[1].witnessSignatures.length, 2);
     });
 
     test("should accept an event that was made on a copy of the log, and keep its own receipts", () => {
@@ -399,32 +399,32 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should throw on another event with the same sequence number, and change nothing", () => {
-      const log = Identifier.from(signedInception());
-      const other = interaction(log, [{ kind: "digest", digest: log.state.digest }]);
-      log.commit(interaction(log));
-      const messages = log.messages;
+      const alice = Identifier.from(signedInception());
+      const other = interaction(alice, [{ kind: "digest", digest: alice.state.digest }]);
+      alice.commit(interaction(alice));
+      const messages = alice.messages;
 
-      assert.throws(() => log.commit(other), /disagrees with/);
-      assert.deepEqual(log.messages, messages);
+      assert.throws(() => alice.commit(other), /disagrees with/);
+      assert.deepEqual(alice.messages, messages);
     });
 
     test("should throw on an event that lacks a signature, and change nothing", () => {
-      const log = Identifier.from(signedInception());
+      const alice = Identifier.from(signedInception());
 
-      assert.throws(() => log.commit(log.interact([])), /needs a signature/);
-      assert.equal(log.state.sequence, 0);
+      assert.throws(() => alice.commit(alice.interact([])), /needs a signature/);
+      assert.equal(alice.state.sequence, 0);
     });
 
     test("should throw on an event of another log", () => {
-      const log = Identifier.from(signedInception());
+      const alice = Identifier.from(signedInception());
 
-      assert.throws(() => log.commit(signedInception(2)), /disagrees with/);
+      assert.throws(() => alice.commit(signedInception(2)), /disagrees with/);
     });
 
     test("should throw on an object that keri did not make", () => {
-      const log = Identifier.from(signedInception());
+      const alice = Identifier.from(signedInception());
 
-      assert.throws(() => log.commit({ ...interaction(log) }), /Not a pending event made by keri/);
+      assert.throws(() => alice.commit({ ...interaction(alice) }), /Not a pending event made by keri/);
     });
   });
 
@@ -557,9 +557,9 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should throw on an interaction in a log that is establishment only", () => {
-      const log = establishmentOnly();
+      const alice = establishmentOnly();
 
-      assert.throws(() => propose(createInteraction(log.state, []), log), /establishment only/);
+      assert.throws(() => propose(createInteraction(alice.state, []), alice), /establishment only/);
     });
 
     test("should throw on a rotation to a key that was not committed to", () => {
@@ -633,12 +633,12 @@ describe(basename(import.meta.url), () => {
       assert.throws(() => propose(claimed));
     });
 
-    test("should throw on a log that keri did not make", () => {
+    test("should throw on an identifier that keri did not make", () => {
       const alice = Identifier.from(signedInception());
       const interaction = alice.interact([]);
       const fake = { ...alice, state: alice.state } as Identifier;
 
-      assert.throws(() => propose(interaction.message, fake), /Not a log or pending event made by keri/);
+      assert.throws(() => propose(interaction.message, fake), /Not an identifier or pending event made by keri/);
     });
   });
 
@@ -823,7 +823,7 @@ describe(basename(import.meta.url), () => {
         delegator: company.id,
       });
 
-      assert.throws(() => inception.anchor(company as unknown as Identifier), /Not a committed log/);
+      assert.throws(() => inception.anchor(company as unknown as Identifier), /Not an identifier made by keri/);
     });
   });
 });

@@ -102,15 +102,14 @@ const team = Identifier.from(event.anchor(company));
 A registry and an issuance are not signed. The issuer anchors them in its log instead.
 
 ```ts
-import { createCredential, createRegistry, encode, Issuance, issue, Registry, SignedMessage } from "keri";
+import { createRegistry, encode, Issuance, issue, Registry, SignedMessage } from "keri";
 import { grant } from "keri/ipex";
 
 const creating = createRegistry(issuer);
 issuer.commit(issuer.interact([creating.seal]).sign(key0));
 const registry = Registry.from(creating.anchor(issuer));
 
-const credential = createCredential({ registry, schema, issuee: holder, claims: { LEI: "5493001KJTIIGC8Y1R17" } });
-const issuing = issue(credential);
+const issuing = issue({ registry, schema, issuee: holder, claims: { LEI: "5493001KJTIIGC8Y1R17" } });
 issuer.commit(issuer.interact([issuing.seal]).sign(key0));
 const issuance = Issuance.from(issuing.anchor(issuer));
 

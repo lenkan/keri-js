@@ -267,20 +267,20 @@ function rebuild(log: Log): Rebuilt[] {
   const available = new Map([...log.controllers, ...log.backers].map((key) => [key.public, signerFor(key)]));
 
   const results: Rebuilt[] = [];
-  const logs = new Map<string, Identifier>();
+  const identifiers = new Map<string, Identifier>();
   const blocked = new Map<string, string>();
   const built = new Map<string, PendingEvent>();
 
   for (const entry of log.events) {
-    const identifier = entry.sad.i as string;
-    const stalled = blocked.get(identifier);
+    const id = entry.sad.i as string;
+    const stalled = blocked.get(id);
     if (stalled) {
       results.push({ entry, error: new Error(`Not reached: ${stalled} failed earlier in the KEL`) });
       continue;
     }
 
     try {
-      const current = logs.get(identifier) ?? null;
+      const current = identifiers.get(id) ?? null;
 
       // A receipt is not a KEL event, so it is made from the event it receipts and never committed.
       if (entry.sad.t === "rct") {
@@ -317,17 +317,17 @@ function rebuild(log: Log): Rebuilt[] {
 
       const delegator = pending.state.delegator;
       if (pending.missing.anchor !== null && delegator) {
-        const anchoring = logs.get(delegator);
+        const anchoring = identifiers.get(delegator);
         assert.ok(anchoring, `${entry.name} is delegated by ${delegator}, which the log does not carry`);
         pending = pending.anchor(anchoring);
       }
 
       // `commit` throws unless every signature, receipt and anchor is there and verifies.
-      logs.set(identifier, Identifier.from(pending));
+      identifiers.set(id, Identifier.from(pending));
       built.set(pending.seal.digest, pending);
       results.push({ entry, message: pending.message, unwritable });
     } catch (error) {
-      blocked.set(identifier, entry.name);
+      blocked.set(id, entry.name);
       results.push({ entry, error });
     }
   }

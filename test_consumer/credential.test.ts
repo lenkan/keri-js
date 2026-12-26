@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  createCredential,
   createRegistry,
   encode,
   generateKeyPair,
@@ -30,14 +29,9 @@ test("issues, grants, stores, loads and revokes a credential", async () => {
   issuer = Identifier.from(issuer.interact([creating.seal]).sign(key));
   const registry = Registry.from(creating.anchor(issuer));
 
-  // A credential is a document, and its issuance is a log of its own
-  const credential = createCredential({
-    registry,
-    schema: SCHEMA,
-    issuee: HOLDER,
-    claims: { LEI: "5493001KJTIIGC8Y1R17" },
-  });
-  const issuing = issue(credential);
+  // Makes the credential, which is a document, and its issuance, which is a log of its own
+  const issuing = issue({ registry, schema: SCHEMA, issuee: HOLDER, claims: { LEI: "5493001KJTIIGC8Y1R17" } });
+  const { credential } = issuing;
   issuer = Identifier.from(issuer.interact([issuing.seal]).sign(key));
   const issuance = Issuance.from(issuing.anchor(issuer));
 
@@ -53,8 +47,8 @@ test("issues, grants, stores, loads and revokes a credential", async () => {
 
   // Revoke it, a year later and in another process
   const stored = encode([issuer, registry, issuance]);
-  const { identifiers: logs, issuances } = await verify([stored]);
-  const loadedIssuer = logs.get(issuer.id);
+  const { identifiers, issuances } = await verify([stored]);
+  const loadedIssuer = identifiers.get(issuer.id);
   const loadedIssuance = issuances.get(credential.said);
   assert.ok(loadedIssuer && loadedIssuance);
 

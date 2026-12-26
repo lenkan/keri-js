@@ -32,7 +32,7 @@ function makeWitness(store: Store = new MemoryStore()) {
   });
 }
 
-/** A controller with a signed inception. Its log is committed when it needs no receipts. */
+/** A controller with a signed inception, and its identifier when that needs no receipts. */
 function makeController(witnesses: string[] = []) {
   const key = generateKeyPair();
   const next = generateKeyPair();
@@ -45,7 +45,7 @@ function makeController(witnesses: string[] = []) {
     message: pending.message,
     signer: key,
     next,
-    log: pending.complete ? Identifier.from(pending) : null,
+    identifier: pending.complete ? Identifier.from(pending) : null,
   };
 }
 
@@ -61,22 +61,22 @@ function receiptFrom(event: PendingEvent, key: { privateKey: Uint8Array; publicK
 }
 
 /** Registers the controller with the witness the only way that matters: by being receipted. */
-async function backedBy(witness: Witness): Promise<Controller & { log: Identifier }> {
+async function backedBy(witness: Witness): Promise<Controller & { identifier: Identifier }> {
   const controller = makeController([witness.id]);
   const receipt = await witness.receipt(controller.message);
-  return { ...controller, log: Identifier.from(controller.pending.attach(receipt)) };
+  return { ...controller, identifier: Identifier.from(controller.pending.attach(receipt)) };
 }
 
-function interaction(log: Identifier, signer: KeyPair, data = ""): KeyEventMessage {
-  const pending = log.interact(data ? [{ kind: "digest", digest: digest(data) }] : []);
+function interaction(identifier: Identifier, signer: KeyPair, data = ""): KeyEventMessage {
+  const pending = identifier.interact(data ? [{ kind: "digest", digest: digest(data) }] : []);
   return pending.sign(signer).message;
 }
 
 function committed(controller: Controller): Identifier {
-  if (!controller.log) {
+  if (!controller.identifier) {
     throw new Error("The controller needs receipts first");
   }
-  return controller.log;
+  return controller.identifier;
 }
 
 /** Unsigned, since the witness does not check who forwards */
@@ -223,10 +223,10 @@ describe(basename(import.meta.url), () => {
       })
         .sign(one)
         .sign(two);
-      const log = Identifier.from(
+      const identifier = Identifier.from(
         inception.attach(await witness.receipt(inception.message)).attach(createReceipt(inception, other)),
       );
-      const partly = log.interact([]).sign(one);
+      const partly = identifier.interact([]).sign(one);
 
       await assert.rejects(() => witness.receipt(partly.message), /Threshold not met/);
       await witness.receipt(partly.sign(two).message);
@@ -261,9 +261,9 @@ describe(basename(import.meta.url), () => {
 
     test("should reject a second event at a sequence number it has receipted", async () => {
       const witness = makeWitness();
-      const { log, signer } = await backedBy(witness);
-      const first = interaction(log, signer, "first");
-      const second = interaction(log, signer, "second");
+      const { identifier, signer } = await backedBy(witness);
+      const first = interaction(identifier, signer, "first");
+      const second = interaction(identifier, signer, "second");
 
       await witness.receipt(first);
       await assert.rejects(() => witness.receipt(second), /Expected sequence number 2, got 1/);
@@ -273,9 +273,9 @@ describe(basename(import.meta.url), () => {
       const store = new MemoryStore();
       const witness = makeWitness(store);
       const otherWorker = makeWitness(store);
-      const { id, log, signer } = await backedBy(witness);
-      const first = interaction(log, signer, "first");
-      const second = interaction(log, signer, "second");
+      const { id, identifier, signer } = await backedBy(witness);
+      const first = interaction(identifier, signer, "first");
+      const second = interaction(identifier, signer, "second");
 
       const results = await Promise.allSettled([witness.receipt(first), otherWorker.receipt(second)]);
 
@@ -287,7 +287,7 @@ describe(basename(import.meta.url), () => {
       const stored = await Array.fromAsync(new WitnessStorage(store).getKeyEvents(id));
       assert.deepStrictEqual(
         stored.map(({ body }) => body.d),
-        [log.state.digest, receipts[0].body.d],
+        [identifier.state.digest, receipts[0].body.d],
       );
     });
 
@@ -354,8 +354,8 @@ describe(basename(import.meta.url), () => {
 
     test("should reject when ixn controller signature is invalid", async () => {
       const witness = makeWitness();
-      const { log } = await backedBy(witness);
-      const ixn = log.interact([]).message;
+      const { identifier } = await backedBy(witness);
+      const ixn = identifier.interact([]).message;
 
       const wrongKey = generateKeyPair().privateKey;
       const badSig = signRaw(ixn.raw, wrongKey, 0);
@@ -376,8 +376,8 @@ describe(basename(import.meta.url), () => {
   describe("key event", () => {
     test("should store what came before the rotation that adds the witness, and receipt the rotation", async () => {
       const [first, added] = [makeWitness(), new Witness({ ...generateKeyPair(), store: new MemoryStore() })];
-      const { log, next } = await backedBy(first);
-      const rotation = log
+      const { identifier, next } = await backedBy(first);
+      const rotation = identifier
         .rotate({
           keys: [next.publicKey],
           next: [generateKeyPair().publicKeyDigest],
@@ -385,7 +385,7 @@ describe(basename(import.meta.url), () => {
         })
         .sign(next);
 
-      for (const message of log.messages) {
+      for (const message of identifier.messages) {
         await added.handleMessage(message);
       }
       const receipted = rotation
@@ -393,7 +393,7 @@ describe(basename(import.meta.url), () => {
         .attach(await added.receipt(rotation.message));
 
       assert.deepEqual(Identifier.from(receipted).state.witnesses, [first.id, added.id]);
-      assert.strictEqual((await Array.fromAsync(added.getKeyEvents(log.id))).length, 2);
+      assert.strictEqual((await Array.fromAsync(added.getKeyEvents(identifier.id))).length, 2);
     });
 
     test("should not store an event that lacks receipts", async () => {
@@ -427,9 +427,9 @@ describe(basename(import.meta.url), () => {
     test("should keep the event that it has when it gets another with the same sequence number", async () => {
       const witness = makeWitness();
       const controller = await backedBy(witness);
-      const kept = interaction(controller.log, controller.signer, "kept");
+      const kept = interaction(controller.identifier, controller.signer, "kept");
       await witness.receipt(kept);
-      const other = controller.log.interact([]).sign(controller.signer);
+      const other = controller.identifier.interact([]).sign(controller.signer);
 
       await witness.handleMessage(other.message);
 
@@ -676,7 +676,7 @@ describe(basename(import.meta.url), () => {
       const controller = await backedBy(witness);
       await witness.handleMessage(forwardTo(controller, "/credential", payload()));
 
-      const unsigned = controller.log.query({
+      const unsigned = controller.identifier.query({
         route: "mbx",
         query: { src: witness.id, i: controller.id, topics: { "/credential": 0 } },
       }).message;
@@ -738,7 +738,7 @@ describe(basename(import.meta.url), () => {
       const witness = makeWitness();
       const controller = await backedBy(witness);
       const stale = roleReply(controller, witness, new Date("2026-01-01T00:00:00Z"));
-      const rotation = controller.log.rotate({ keys: [controller.next.publicKey], next: [] });
+      const rotation = controller.identifier.rotate({ keys: [controller.next.publicKey], next: [] });
       await witness.receipt(rotation.sign(controller.next).message);
 
       await witness.handleMessage(stale);

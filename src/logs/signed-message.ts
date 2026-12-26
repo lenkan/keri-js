@@ -38,11 +38,8 @@ export interface PendingMessage {
   attach(...messages: readonly KeriMessage[]): PendingMessage;
 }
 
-/**
- * The signatures are verified, but only when `keri` made it. A copy or an object written by hand is not.
- * The `embeds` are parsed and not verified: `verify` them to trust them.
- */
-export interface SignedMessage {
+/** The signatures are verified. The `embeds` are parsed and not verified: `verify` them to trust them. */
+export class SignedMessage {
   readonly said: string;
   readonly kind: "query" | "reply" | "exchange";
   readonly sender: string;
@@ -58,19 +55,52 @@ export interface SignedMessage {
   readonly query: Record<string, unknown>;
   readonly data: Record<string, unknown>;
   readonly embeds: Readonly<Record<string, KeriMessage>>;
-  readonly message: RoutedMessage;
-  readonly messages: readonly KeriMessage[];
-}
+  readonly #message: RoutedMessage;
 
-export const SignedMessage: { from(message: PendingMessage): SignedMessage } = {
-  /** Throws if a signature is missing. */
-  from(message) {
-    if (!(message instanceof Pending)) {
+  // `private` is not checked in JavaScript, so the constructor is what verifies.
+  // biome-ignore lint/style/useConsistentMemberAccessibility: a constructor cannot be a `#` member
+  private constructor(pending: PendingMessage) {
+    if (!(pending instanceof Pending)) {
       throw new Error("Not a pending message made by keri");
     }
-    return message.toSigned();
-  },
-};
+
+    const { signatures } = pending.missing;
+    if (signatures.length > 0) {
+      throw new Error(`The message needs a signature from one of ${signatures.join(", ")}`);
+    }
+
+    const { message, speaker } = pending;
+    const body = signedBody(message) as Record<string, unknown>;
+    const recipient = body.rp || body.ri;
+
+    this.said = body.d as string;
+    this.kind = message.kind;
+    this.sender = speaker.id;
+    this.establishment = { kind: "event", id: speaker.id, ...speaker.establishment };
+    this.current = speaker.current;
+    this.recipient = typeof recipient === "string" ? recipient : null;
+    this.prior = typeof body.p === "string" && body.p !== "" ? body.p : null;
+    this.timestamp = new Date(body.dt as string);
+    this.route = body.r as string;
+    this.query = (body.q as Record<string, unknown> | undefined) ?? {};
+    this.data = (body.a as Record<string, unknown> | undefined) ?? {};
+    this.embeds = message.kind === "exchange" ? message.embeds : {};
+    this.#message = message;
+  }
+
+  /** Throws if a signature is missing. */
+  static from(message: PendingMessage): SignedMessage {
+    return new SignedMessage(message);
+  }
+
+  get message(): RoutedMessage {
+    return this.#message;
+  }
+
+  get messages(): readonly KeriMessage[] {
+    return [this.#message];
+  }
+}
 
 /** `message` from `speaker`, until it is signed */
 export function pendingMessage(speaker: Speaker, message: RoutedMessage): PendingMessage {
@@ -78,11 +108,11 @@ export function pendingMessage(speaker: Speaker, message: RoutedMessage): Pendin
 }
 
 class Pending implements PendingMessage {
-  readonly #speaker: Speaker;
+  readonly speaker: Speaker;
   readonly message: RoutedMessage;
 
   constructor(speaker: Speaker, message: RoutedMessage) {
-    this.#speaker = speaker;
+    this.speaker = speaker;
     this.message = message;
   }
 
@@ -95,7 +125,7 @@ class Pending implements PendingMessage {
   }
 
   get missing(): PendingMessage["missing"] {
-    const { id, keys, threshold } = this.#speaker;
+    const { id, keys, threshold } = this.speaker;
 
     if (!isTransferable(id)) {
       const signed = this.message.nonTransferableSignatures.some(({ publicKey }) => publicKey === id);
@@ -106,7 +136,7 @@ class Pending implements PendingMessage {
   }
 
   sign(by: Signer | Signature): PendingMessage {
-    const { id, keys } = this.#speaker;
+    const { id, keys } = this.speaker;
     const signed = signWith(by, this.raw);
 
     if (!keys.includes(signed.publicKey)) {
@@ -125,7 +155,7 @@ class Pending implements PendingMessage {
   }
 
   #merge(message: KeriMessage): Pending {
-    const { id, keys, establishment } = this.#speaker;
+    const { id, keys, establishment } = this.speaker;
 
     if (message.kind !== "query" && message.kind !== "reply" && message.kind !== "exchange") {
       throw new Error(`A ${message.kind} message is not a copy of this one`);
@@ -163,36 +193,8 @@ class Pending implements PendingMessage {
     return merged;
   }
 
-  toSigned(): SignedMessage {
-    const { signatures } = this.missing;
-    if (signatures.length > 0) {
-      throw new Error(`The message needs a signature from one of ${signatures.join(", ")}`);
-    }
-
-    const body = signedBody(this.message) as Record<string, unknown>;
-    const recipient = body.rp || body.ri;
-    const { id, establishment, current } = this.#speaker;
-
-    return {
-      said: body.d as string,
-      kind: this.message.kind,
-      sender: id,
-      establishment: { kind: "event", id, ...establishment },
-      current,
-      recipient: typeof recipient === "string" ? recipient : null,
-      prior: typeof body.p === "string" && body.p !== "" ? body.p : null,
-      timestamp: new Date(body.dt as string),
-      route: body.r as string,
-      query: (body.q as Record<string, unknown> | undefined) ?? {},
-      data: (body.a as Record<string, unknown> | undefined) ?? {},
-      embeds: this.message.kind === "exchange" ? this.message.embeds : {},
-      message: this.message,
-      messages: [this.message],
-    };
-  }
-
   #endorsement(): Endorsement {
-    const { id, establishment } = this.#speaker;
+    const { id, establishment } = this.speaker;
     const existing = this.message.endorsements.find((endorsement) => endorsement.id === id);
     // KERIpy names no event in the signatures of a query.
     const named = this.message.kind === "query" ? {} : { establishment };
@@ -202,13 +204,13 @@ class Pending implements PendingMessage {
   #withSignatures(signatures: string[]): Pending {
     const endorsement = { ...this.#endorsement(), signatures };
     const others = this.message.endorsements.filter(({ id }) => id !== endorsement.id);
-    return new Pending(this.#speaker, { ...this.message, endorsements: [...others, endorsement] });
+    return new Pending(this.speaker, { ...this.message, endorsements: [...others, endorsement] });
   }
 
   #withNonTransferable(signature: string): Pending {
-    const { id } = this.#speaker;
+    const { id } = this.speaker;
     const others = this.message.nonTransferableSignatures.filter(({ publicKey }) => publicKey !== id);
     const nonTransferableSignatures = [...others, { publicKey: id, signature }];
-    return new Pending(this.#speaker, { ...this.message, nonTransferableSignatures });
+    return new Pending(this.speaker, { ...this.message, nonTransferableSignatures });
   }
 }

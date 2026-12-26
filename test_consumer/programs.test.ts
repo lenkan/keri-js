@@ -33,8 +33,8 @@ describe("programs", () => {
       const rotation = alice.rotate({ keys: [second.publicKey], next: [third.publicKeyDigest] });
       alice = Identifier.from(rotation.sign(second));
 
-      const { identifiers: logs } = await verify([encode([alice])]);
-      const loaded = logs.get(alice.id);
+      const { identifiers } = await verify([encode([alice])]);
+      const loaded = identifiers.get(alice.id);
       assert.ok(loaded);
       assert.deepEqual(loaded.state, alice.state);
       assert.deepEqual(alice.state, {
@@ -64,8 +64,8 @@ describe("programs", () => {
       alice = Identifier.from(interaction.sign(first));
       alice = Identifier.from(alice.rotate({ keys: [second.publicKey], next: [third.publicKeyDigest] }).sign(second));
 
-      const { identifiers: logs } = await verify([encode([alice])]);
-      const loaded = logs.get(alice.id);
+      const { identifiers } = await verify([encode([alice])]);
+      const loaded = identifiers.get(alice.id);
       assert.ok(loaded);
       assert.deepEqual(loaded.state, alice.state);
       assert.equal(alice.state.version, 2);
@@ -156,16 +156,16 @@ describe("programs", () => {
     const nexts = [generateKeyPair(), generateKeyPair(), generateKeyPair()];
 
     /** The server, with its key in a KMS that gives plain bytes */
-    async function approve(proposal: Uint8Array, log: Identifier | null): Promise<Uint8Array> {
+    async function approve(proposal: Uint8Array, group: Identifier | null): Promise<Uint8Array> {
       const [message] = await keyEvents(proposal);
-      const pending = propose(message, log);
+      const pending = propose(message, group);
       const signature = ed25519.sign(pending.raw, server.privateKey);
       return encode([pending.sign({ publicKey: server.publicKey, signature }).message]);
     }
 
-    async function sign(key: KeyPair, proposal: Uint8Array, log: Identifier | null): Promise<Uint8Array> {
+    async function sign(key: KeyPair, proposal: Uint8Array, group: Identifier | null): Promise<Uint8Array> {
       const [message] = await keyEvents(proposal);
-      return encode([propose(message, log).sign(key).message]);
+      return encode([propose(message, group).sign(key).message]);
     }
 
     test("should commit with two signatures, and take the third after the log has moved on in version 1", async () => {
@@ -277,8 +277,8 @@ describe("programs", () => {
       company = approve(company, rotation);
       team = Identifier.from(rotation.anchor(company));
 
-      const { identifiers: logs } = await verify([encode([company, team])]);
-      assert.deepEqual(logs.get(team.id)?.state, team.state);
+      const { identifiers } = await verify([encode([company, team])]);
+      assert.deepEqual(identifiers.get(team.id)?.state, team.state);
       assert.equal(team.state.version, 2);
     });
   });

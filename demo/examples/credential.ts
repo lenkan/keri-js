@@ -1,5 +1,4 @@
 import {
-  createCredential,
   createRegistry,
   digest,
   encode,
@@ -28,15 +27,14 @@ const creating = createRegistry(acme);
 acme.commit(acme.interact([creating.seal]).sign(key0));
 const registry = Registry.from(creating.anchor(acme));
 
-const credential = createCredential({
+// Issue a credential, by anchoring it in the log of Acme
+const issuing = issue({
   registry,
   schema: digest("A badge with a name and a role"),
   issuee: alice,
   claims: { name: "Alice", role: "guest" },
 });
-
-// Issue it, by anchoring it in the log of Acme
-const issuing = issue(credential);
+const { credential } = issuing;
 acme.commit(acme.interact([issuing.seal]).sign(key0));
 const issuance = Issuance.from(issuing.anchor(acme));
 

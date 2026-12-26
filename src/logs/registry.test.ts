@@ -5,7 +5,7 @@ import type { RegistryMessage } from "../events/main.ts";
 import type { Seal } from "../key-events/main.ts";
 import { generateKeyPair } from "../keys/main.ts";
 import * as Registries from "../registries/main.ts";
-import { createCredential, createRegistry, Identifier, incept, issue, type PendingEvent, Registry } from "./main.ts";
+import { createRegistry, Identifier, incept, issue, type PendingEvent, Registry } from "./main.ts";
 import { loadRegistry } from "./registry.ts";
 
 const SCHEMA = "EBfdlu8R27Fbx-ehrqwImnK-8Cm79sqbAQ4MmvEAYqao";
@@ -79,7 +79,7 @@ describe(basename(import.meta.url), () => {
 
     test("should throw on a pending issuance", () => {
       const { registry } = created();
-      const issuing = issue(createCredential({ registry, schema: SCHEMA, claims: {} }));
+      const issuing = issue({ registry, schema: SCHEMA, claims: {} });
 
       assert.throws(() => Registry.from(issuing as never), /Not a pending registry made by keri/);
     });

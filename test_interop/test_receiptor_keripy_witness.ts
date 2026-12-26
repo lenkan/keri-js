@@ -84,9 +84,9 @@ test("collects receipts from KERIpy witnesses, also from one that a rotation add
   }).sign(first);
   const incepted = await receiptor.collect(inception);
   assert.deepEqual(incepted.failures, []);
-  const log = Identifier.from(add(inception, incepted));
+  const alice = Identifier.from(add(inception, incepted));
 
-  const rotation = log
+  const rotation = alice
     .rotate({
       keys: [second.publicKey],
       next: [third.publicKeyDigest],
@@ -104,8 +104,8 @@ test("collects receipts from KERIpy witnesses, also from one that a rotation add
   for (const { url } of [wan, wil, wes]) {
     const found = await eventually(
       async () => {
-        const response = await fetch(`${url}/oobi/${log.id}`);
-        return (await verify([response.body ?? ""])).identifiers.get(log.id);
+        const response = await fetch(`${url}/oobi/${alice.id}`);
+        return (await verify([response.body ?? ""])).identifiers.get(alice.id);
       },
       (value) => value?.events.at(-1)?.receipts.length === 3,
     );
@@ -123,22 +123,22 @@ test("reads a mailbox of a KERIpy witness", async () => {
     witnesses: [wan.aid],
   }).sign(key);
   const receiptor = createReceiptor({ fetch, witnesses: { [wan.aid]: wan.url } });
-  const log = Identifier.from(add(inception, await receiptor.collect(inception)));
+  const alice = Identifier.from(add(inception, await receiptor.collect(inception)));
 
   const hello = SignedMessage.from(
-    log.exchange({ route: "/challenge/response", recipient: log.id, data: { words: ["hello"] } }).sign(key),
+    alice.exchange({ route: "/challenge/response", recipient: alice.id, data: { words: ["hello"] } }).sign(key),
   );
   const forward = SignedMessage.from(
-    log
+    alice
       .exchange({
         route: "/fwd",
-        query: { pre: log.id, topic: "challenge" },
+        query: { pre: alice.id, topic: "challenge" },
         embeds: { evt: hello.message },
       })
       .sign(key),
   );
   const query = SignedMessage.from(
-    log.query({ route: "mbx", query: { i: log.id, src: wan.aid, topics: { "/challenge": 0 } } }).sign(key),
+    alice.query({ route: "mbx", query: { i: alice.id, src: wan.aid, topics: { "/challenge": 0 } } }).sign(key),
   );
   await fetch(createRequest(wan.url, forward.message));
 
