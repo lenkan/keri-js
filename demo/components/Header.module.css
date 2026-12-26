@@ -1,0 +1,43 @@
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--ink);
+  color: var(--on-ink);
+
+  & a {
+    padding-block: 0.5rem;
+    color: inherit;
+    text-decoration: none;
+
+    &:hover {
+      color: var(--signal);
+    }
+  }
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  height: var(--header-height);
+}
+
+.name {
+  font-family: var(--mantine-font-family-headings);
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.links {
+  display: none;
+  gap: 2rem;
+  margin-inline: auto;
+}
+
+@media (min-width: 48em) {
+  .links {
+    display: flex;
+  }
+}

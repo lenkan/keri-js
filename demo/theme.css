@@ -1,0 +1,58 @@
+/* Every color of the page. `signal` is also in `theme.ts`, for the buttons. */
+:root {
+  --ink: #0b2530;
+  --on-ink: #eef5f6;
+  --signal: #ffd23f;
+  --page: #ffffff;
+  --tint: #e6eff1;
+
+  --code-background: #061820;
+  --code-output: #0a212b;
+  --code-border: #24434f;
+  --code-text: #e3edef;
+  --code-comment: #8fa9b2;
+  --code-keyword: #ff9e80;
+  --code-value: #a5e3b5;
+  --code-function: #8fd3f4;
+  --code-failure: #ff9c94;
+
+  --header-height: 4rem;
+}
+
+/* Not `light-dark()`: the build rewrites it to something that does not follow Mantine */
+:root[data-mantine-color-scheme="dark"] {
+  --page: #10191d;
+  --tint: #18272e;
+}
+
+html {
+  scroll-padding-top: var(--header-height);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+body {
+  background: var(--page);
+}
+
+h1,
+h2 {
+  font-family: var(--mantine-font-family-headings);
+  font-weight: 700;
+}
+
+.content {
+  width: 100%;
+  max-width: 77rem;
+  margin-inline: auto;
+  padding-inline: clamp(1rem, 4vw, 3rem);
+}
+
+:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 2px;
+}

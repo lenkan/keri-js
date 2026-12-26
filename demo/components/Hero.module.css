@@ -1,0 +1,51 @@
+.hero {
+  display: flex;
+  align-items: center;
+  min-height: min(calc(100svh - var(--header-height)), 50rem);
+  padding-block: 4rem;
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.title {
+  max-width: 13ch;
+  margin: 0;
+  font-size: clamp(2.75rem, 8.5vw, 6.5rem);
+  line-height: 0.98;
+  letter-spacing: -0.02em;
+}
+
+.description {
+  max-width: 36rem;
+  margin: 1.75rem 0 2.25rem;
+  font-size: 1.25rem;
+  line-height: 1.55;
+}
+
+.install {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  height: 3.125rem;
+  padding-inline: 1.25rem;
+  border: 1px solid var(--code-border);
+  border-radius: var(--mantine-radius-default);
+  background: var(--code-background);
+  color: inherit;
+  font-size: 1rem;
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--signal);
+  }
+
+  & code {
+    font-family: var(--mantine-font-family-monospace);
+  }
+
+  & span {
+    min-width: 3.5rem;
+    color: var(--signal);
+    text-align: right;
+  }
+}

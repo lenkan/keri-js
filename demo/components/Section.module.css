@@ -1,0 +1,38 @@
+.section {
+  padding-block: clamp(4rem, 10vw, 8rem);
+  background: var(--page);
+
+  &[data-tone="tinted"] {
+    background: var(--tint);
+  }
+}
+
+.title {
+  max-width: 16ch;
+  margin: 0;
+  font-size: clamp(2.25rem, 5.5vw, 4.25rem);
+  line-height: 1.05;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+.description {
+  max-width: 38rem;
+  margin: 1.25rem 0 2.5rem;
+  font-size: 1.2rem;
+  line-height: 1.55;
+}
+
+.suggestion {
+  max-width: 45rem;
+  margin: 1.25rem 0 0;
+  line-height: 1.6;
+
+  & code {
+    padding: 0.1em 0.35em;
+    border-radius: 0.3em;
+    background: color-mix(in srgb, currentColor 12%, transparent);
+    font-family: var(--mantine-font-family-monospace);
+    font-size: 0.875em;
+  }
+}

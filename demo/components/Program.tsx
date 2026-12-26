@@ -1,0 +1,87 @@
+import { Button, Group } from "@mantine/core";
+import { type SubmitEvent, useState } from "react";
+import { run } from "../runner/run.ts";
+import { Editor } from "./Editor.tsx";
+import classes from "./Program.module.css";
+
+export interface ProgramProps {
+  fileName: string;
+  code: string;
+  /** What it can import besides `keri`, by specifier */
+  files?: Readonly<Record<string, string>>;
+}
+
+const NO_FILES = {};
+
+export function Program({ fileName, code: initialCode, files = NO_FILES }: ProgramProps) {
+  const [code, setCode] = useState(initialCode);
+  const [resets, setResets] = useState(0);
+  const [running, setRunning] = useState(false);
+  const [lines, setLines] = useState<readonly string[]>([]);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [finished, setFinished] = useState(false);
+
+  function clear(): void {
+    setLines([]);
+    setFailure(null);
+    setFinished(false);
+  }
+
+  async function submit(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    if (running) {
+      return;
+    }
+
+    clear();
+    setRunning(true);
+    try {
+      await run({ code, files }, (line) => setLines((before) => [...before, line]));
+      setFinished(true);
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : String(error));
+    }
+    setRunning(false);
+  }
+
+  function reset(): void {
+    clear();
+    setCode(initialCode);
+    setResets(resets + 1);
+  }
+
+  return (
+    <form className={classes.window} onSubmit={submit}>
+      <div className={classes.bar}>
+        <span className={classes.fileName}>{fileName}</span>
+        <Group gap="xs">
+          <Button
+            size="compact-md"
+            variant="subtle"
+            className={classes.reset}
+            disabled={running || code === initialCode}
+            onClick={reset}
+          >
+            Reset
+          </Button>
+          <Button size="compact-md" type="submit" color="signal" loading={running}>
+            Run
+          </Button>
+        </Group>
+      </div>
+      <div className={classes.panes}>
+        <div className={classes.code}>
+          <Editor key={resets} label={`${fileName}, editable`} initialCode={initialCode} onChange={setCode} />
+        </div>
+        <div className={classes.output} role="log" aria-label={`Output of ${fileName}`}>
+          {lines.length > 0 && <pre className={classes.lines}>{lines.join("\n")}</pre>}
+          {failure && <p className={classes.failure}>{failure}</p>}
+          {finished && lines.length === 0 && <p className={classes.hint}>No output.</p>}
+          {!finished && !failure && lines.length === 0 && (
+            <p className={classes.hint}>{running ? "Running…" : "Press Run to see the output."}</p>
+          )}
+        </div>
+      </div>
+    </form>
+  );
+}

@@ -1,0 +1,87 @@
+.window {
+  overflow: hidden;
+  border: 1px solid var(--code-border);
+  border-radius: 0.75rem;
+  background: var(--code-background);
+  color: var(--code-text);
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.6rem 0.75rem 0.6rem 1.25rem;
+  border-bottom: 1px solid var(--code-border);
+}
+
+.fileName {
+  font-family: var(--mantine-font-family-monospace);
+  font-size: 0.85rem;
+  color: var(--code-comment);
+}
+
+.reset {
+  color: var(--code-text);
+
+  &:hover {
+    background: var(--code-border);
+  }
+
+  &:disabled {
+    background: none;
+    color: var(--code-comment);
+    opacity: 0.6;
+  }
+}
+
+.panes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.code {
+  min-width: 0;
+}
+
+/* Above the code on a small screen, where it would otherwise be far below the button */
+.output {
+  order: -1;
+  min-width: 0;
+  padding: 1.25rem;
+  border-bottom: 1px solid var(--code-border);
+  background: var(--code-output);
+  font-family: var(--mantine-font-family-monospace);
+  font-size: 0.85rem;
+  line-height: 1.6;
+}
+
+.lines {
+  margin: 0;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.failure {
+  margin: 0;
+  color: var(--code-failure);
+  overflow-wrap: anywhere;
+}
+
+.hint {
+  margin: 0;
+  color: var(--code-comment);
+}
+
+/* The output fits a label and an identifier, and the code gets the 70 characters that Biome wraps it at */
+@media (min-width: 78em) {
+  .panes {
+    grid-template-columns: minmax(0, 1fr) 32rem;
+  }
+
+  .output {
+    order: 0;
+    border-bottom: 0;
+    border-left: 1px solid var(--code-border);
+  }
+}

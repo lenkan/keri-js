@@ -14,7 +14,7 @@ Each submodule has a `main.ts` that defines what it shows the others. `cesr` als
 
 `test_consumer/` is the exception in the other direction: it consumes the library through the package name (`keri`, `keri/cesr`) the way a dependent would, which is what makes it a test of the published surface. Unit tests under `src/` may also reach `test_utils/`, which never ships. All of this is enforced by `scripts/check-imports.ts`, run as part of `npm run lint`.
 
-`demo/` is a page in React and Mantine that also reaches the library through the package name. What it does with KERI is in `demo/keri/`, without React and with tests, and the page shows that source next to each step, so write it to be read. `.github/workflows/pages.yaml` deploys it to GitHub Pages on every push to `main`. Its dependencies are dev dependencies of the package.
+`demo/` is a page in React and Mantine that also reaches the library through the package name. It shows the programs in `demo/examples/` in an editor, and `demo/runner/` runs them in a Web Worker. The browser runs those files as they are, so they are JavaScript without types in a `.ts` file, and `examples.test.ts` runs them on Node. Write them to be read. The text around each program in `demo/App.tsx` names lines to change, so keep the two in step. The worker has the origin of the page: never run code that comes from a link. `.github/workflows/pages.yaml` deploys it to GitHub Pages on every push to `main`. Its dependencies are dev dependencies of the package.
 
 The package has four entry points: `keri`, `keri/cesr`, `keri/ipex` and `keri/witness`. There are no per-protocol subpaths. `keri/ipex` and `keri/witness` publish names that appear nowhere in `keri`, and are built on it the way a consumer would be: IPEX is one protocol of exchanges that most consumers do not need, and the witness brings a router, an SSE encoder and a storage layout that do not belong in every consumer's bundle.
 
@@ -30,7 +30,7 @@ Unit tests and vector tests run directly off `src/` with no build step, since No
 npm run test            # Unit tests, no build needed
 npm run test:vector     # CESR test vectors and KERIpy interop vectors
 npm run test:consumer   # Public surface through the package name
-npm run test:demo       # The KERI part of the demo page
+npm run test:demo       # The programs on the demo page, and what runs them
 npm run demo            # The demo page, on a local server
 npm run lint            # Biome + import boundary check
 npm run check           # tsc --noEmit

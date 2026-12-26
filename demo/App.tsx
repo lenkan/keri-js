@@ -1,56 +1,78 @@
-import { Anchor, Container, Stack, Text, Title } from "@mantine/core";
-import { useState } from "react";
-import { CredentialStep } from "./components/CredentialStep.tsx";
-import { GateStep } from "./components/GateStep.tsx";
-import { IdentifierStep } from "./components/IdentifierStep.tsx";
-import { StreamStep } from "./components/StreamStep.tsx";
-import { createPerson } from "./keri/identifier.ts";
-import { type Issuer, settle } from "./keri/issuer.ts";
-import { Network } from "./keri/network.ts";
+import { Header } from "./components/Header.tsx";
+import { Hero } from "./components/Hero.tsx";
+import { Program } from "./components/Program.tsx";
+import { Section } from "./components/Section.tsx";
+import { StreamProgram } from "./components/StreamProgram.tsx";
+import credential from "./examples/credential.ts?raw";
+import identifier from "./examples/identifier.ts?raw";
+import witnesses from "./examples/witnesses.ts?raw";
+
+const LINKS = [
+  { id: "identifier", label: "Identifiers" },
+  { id: "witnesses", label: "Witnesses" },
+  { id: "credential", label: "Credentials" },
+  { id: "verify", label: "Streams" },
+];
 
 export function App() {
-  const [network] = useState(() => new Network(["Wan", "Wil", "Wes"]));
-  const [alice] = useState(createPerson);
-  const [mallory] = useState(createPerson);
-  const [gate] = useState(() => createPerson().log.identifier);
-  const [acme, setAcme] = useState<Issuer | null>(null);
-  // What Alice has got from Acme. She keeps it when Acme revokes the badge.
-  const [held, setHeld] = useState<Issuer | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  async function change(next: Issuer): Promise<void> {
-    setBusy(true);
-    setAcme(next);
-    const settled = await settle(next, network.receiptor);
-    setAcme(settled);
-    if (settled.issuance?.status === "issued") {
-      setHeld(settled);
-    }
-    setBusy(false);
-  }
-
   return (
-    <Container component="main" size="xl" py="xl">
-      <Stack gap="xl">
-        <header>
-          <Title order={1}>keri</Title>
-          <Text>
-            Identifiers and credentials that anyone can verify. Everything on this page runs in your browser with the{" "}
-            <Anchor href="https://github.com/lenkan/keri-js">keri</Anchor> package, the witnesses too. Reload to start
-            over.
-          </Text>
-        </header>
-        <IdentifierStep network={network} acme={acme} busy={busy} onChange={change} />
-        <CredentialStep
-          witnesses={network.witnesses}
-          acme={acme}
-          holder={alice.log.identifier}
-          busy={busy}
-          onChange={change}
-        />
-        <GateStep acme={acme} held={held} alice={alice} mallory={mallory} gate={gate} />
-        <StreamStep />
-      </Stack>
-    </Container>
+    <>
+      <Header links={LINKS} />
+      <main>
+        <Hero />
+        <Section
+          id="identifier"
+          title="Create an identifier"
+          description="An identifier has a log of signed events. This program creates one, rotates its key and verifies the log."
+          suggestion={
+            <>
+              Change <code>.sign(next)</code> to <code>.sign(key)</code>. The old key cannot sign the rotation.
+            </>
+          }
+        >
+          <Program fileName="identifier.js" code={identifier} />
+        </Section>
+        <Section
+          id="witnesses"
+          tone="tinted"
+          title="Collect witness receipts"
+          description="This identifier has three witnesses and needs receipts from two of them. One is offline."
+          suggestion={
+            <>
+              Change <code>[wan]</code> to <code>[wan, wil]</code>. With two witnesses offline, the event stays pending.
+            </>
+          }
+        >
+          <Program fileName="witnesses.js" code={witnesses} />
+        </Section>
+        <Section
+          id="credential"
+          title="Issue and revoke a credential"
+          description="Acme issues a badge to Alice and then revokes it. Both are anchored in Acme's log."
+          suggestion={
+            <>
+              Change <code>[known, issued]</code> to <code>[issued]</code>. The status is then "issued", since the old
+              stream does not contain the revocation.
+            </>
+          }
+        >
+          <Program fileName="credential.js" code={credential} />
+        </Section>
+        <Section
+          id="verify"
+          tone="tinted"
+          title="Verify a stream"
+          description="Paste a CESR stream from any KERI implementation and see what it contains."
+          suggestion="Change a character in the stream and run it again."
+        >
+          <StreamProgram />
+        </Section>
+      </main>
+      <footer className="content">
+        <p>
+          <a href="https://github.com/lenkan/keri-js">Source on GitHub</a>. Apache 2.0 license.
+        </p>
+      </footer>
+    </>
   );
 }

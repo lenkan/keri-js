@@ -40,6 +40,12 @@
   },
   "overrides": [
     {
+      "includes": ["demo/examples/*.ts", "!**/*.test.ts"],
+      "formatter": {
+        "lineWidth": 70
+      }
+    },
+    {
       "includes": ["**/*.config.ts"],
       "linter": {
         "rules": {

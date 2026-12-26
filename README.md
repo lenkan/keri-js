@@ -4,7 +4,7 @@ KERI (Key Event Receipt Infrastructure) for JavaScript: key event logs, ACDC cre
 
 It does no I/O. You bring the network and the storage.
 
-[Try it in your browser](https://lenkan.dev/keri-js/). The page is in [`demo`](demo).
+[Try it in your browser](https://lenkan.dev/keri-js/). The programs on that page are in [`demo/examples`](demo/examples), and run on Node.js too.
 
 ## Install
 
