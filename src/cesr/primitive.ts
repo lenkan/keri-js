@@ -246,6 +246,18 @@ export function encodePrimitive(table: CodeTable, primitive: Primitive | Indexed
     : encodePlain(table as CodeTable<PlainFormat>, primitive);
 }
 
+/** Cuts out the primitive that a text starts with, without checking its value. */
+export function slicePrimitive(table: CodeTable, text: string): string {
+  const code = readCode(table, text);
+  const entry = getCode(table, code);
+  const chars = code.length + softLength(entry);
+  const size = entry.size ?? chars + decodeBase64Int(text.slice(code.length, chars)) * 4;
+  if (text.length < size) {
+    throw new Error(`Expected ${size} characters for code ${code}, got ${text.length}`);
+  }
+  return text.slice(0, size);
+}
+
 /** Decodes a text that is exactly one primitive */
 export function decodePrimitive<T extends CodeTable>(table: T, text: string): TablePrimitive<T>;
 export function decodePrimitive(table: CodeTable, text: string): Primitive | IndexedSignature {
