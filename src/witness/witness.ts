@@ -16,9 +16,9 @@ import {
   type Signer,
   verifyMessage,
 } from "../core/main.ts";
+import type { Store } from "../store/main.ts";
 import { type Logger, logger } from "./logger.ts";
-import type { MailboxReply } from "./sse.ts";
-import type { Store } from "./store.ts";
+import type { MailboxReply } from "./mailbox-response.ts";
 import { keriTimestamp } from "./timestamp.ts";
 import { WitnessError } from "./witness-error.ts";
 import { createRouter } from "./witness-router.ts";

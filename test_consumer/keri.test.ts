@@ -86,15 +86,23 @@ describe("keri", () => {
     assert.deepEqual(Object.keys(await import("keri/ipex")).sort(), ["admit", "grant", "readAdmit", "readGrant"]);
   });
 
-  // No per-protocol subpath: it would hand out `incept` with the namespace stripped off, the one
-  // thing the grouping exists to prevent. `keri/witness` is not one — it publishes an application
-  // over the primitives, not a slice of them.
+  test("has each side of a witness in its own entry point, and the storage in a third", async () => {
+    assert.deepEqual(Object.keys(await import("keri/controller")).sort(), [
+      "createReceiptor",
+      "createRequest",
+      "readMailbox",
+    ]);
+    assert.deepEqual(Object.keys(await import("keri/store")), ["MemoryStore"]);
+    assert.deepEqual(Object.keys(await import("keri/witness")).sort(), ["Witness", "WitnessError"]);
+  });
+
+  // The folders of `src/core` are internal: `keri` is all of them
   test("exposes no per-protocol entry points", async () => {
     for (const subpath of [
-      "keri/key-events",
-      "keri/logs",
-      "keri/registries",
-      "keri/routed-events",
+      "keri/core",
+      "keri/keys",
+      "keri/messages",
+      "keri/identifiers",
       "keri/credentials",
       "keri/encoding",
       "keri/sqlite-storage",

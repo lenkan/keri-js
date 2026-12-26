@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { generateKeyPair, incept } from "../core/main.ts";
-import { MemoryStore } from "./memory-store.ts";
+import { MemoryStore } from "../store/main.ts";
 import { WitnessStorage } from "./witness-storage.ts";
 
 const { message } = incept({ keys: [generateKeyPair().publicKey], next: [] });

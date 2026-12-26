@@ -71,7 +71,7 @@ alice.commit(event.attach(reply));
 ### Collect witness receipts
 
 ```ts
-import { createReceiptor } from "keri/witness";
+import { createReceiptor } from "keri/controller";
 
 const receiptor = createReceiptor({
   fetch,
@@ -193,7 +193,8 @@ for await (const message of parse(encode([alice]))) {
 ## Run a witness
 
 ```ts
-import { MemoryStore, Witness } from "keri/witness";
+import { MemoryStore } from "keri/store";
+import { Witness } from "keri/witness";
 
 const witness = new Witness({
   privateKey, // 32 bytes
@@ -209,7 +210,7 @@ A witness is also a mailbox. The owner asks for its messages with a signed query
 
 ```ts
 import { SignedMessage } from "keri";
-import { createRequest, readMailbox } from "keri/witness";
+import { createRequest, readMailbox } from "keri/controller";
 
 const query = SignedMessage.from(
   alice.query({ route: "mbx", query: { src: witness.id, i: alice.id, topics: { "/credential": 0 } } }).sign(key0),

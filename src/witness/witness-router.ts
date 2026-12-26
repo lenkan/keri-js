@@ -1,7 +1,7 @@
 import { decodeUtf8 } from "../cesr/main.ts";
 import { encode, type KeriMessage, parse } from "../core/main.ts";
 import { type Logger, logger } from "./logger.ts";
-import { createMailboxResponse, type MailboxReply } from "./sse.ts";
+import { createMailboxResponse, type MailboxReply } from "./mailbox-response.ts";
 import type { Witness } from "./witness.ts";
 import { WitnessError } from "./witness-error.ts";
 

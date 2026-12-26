@@ -1,6 +1,6 @@
 import { decodePrimitive, decodeUtf8, indexedSignatures } from "../cesr/main.ts";
 import { encode, type KeriMessage, type KeyEventMessage, parse, type ReplyMessage } from "../core/main.ts";
-import type { Store } from "./store.ts";
+import type { Store } from "../store/main.ts";
 import { keriTimestamp } from "./timestamp.ts";
 
 /** Newest entries retained per (id, topic). See `#prune`. */

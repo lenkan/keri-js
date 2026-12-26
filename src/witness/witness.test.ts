@@ -19,8 +19,7 @@ import {
   SignedMessage,
 } from "../core/main.ts";
 import { keyEventMessage } from "../core/messages/main.ts";
-import { MemoryStore } from "./memory-store.ts";
-import type { Store } from "./store.ts";
+import { MemoryStore, type Store } from "../store/main.ts";
 import { Witness } from "./witness.ts";
 import { WitnessError } from "./witness-error.ts";
 import { WitnessStorage } from "./witness-storage.ts";

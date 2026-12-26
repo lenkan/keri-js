@@ -1,6 +1,7 @@
 {
   "nodeModulesDir": "manual",
   "imports": {
+    "keri/store": "../../src/store/main.ts",
     "keri/witness": "../../src/witness/main.ts"
   },
   "tasks": {

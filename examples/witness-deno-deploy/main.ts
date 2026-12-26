@@ -1,4 +1,5 @@
-import { type Entry, type ScanOptions, type Store, Witness } from "keri/witness";
+import type { Entry, ScanOptions, Store } from "keri/store";
+import { Witness } from "keri/witness";
 
 /** The key one past the prefix, so a prefix scan is a `[start, end)` range. */
 function rangeEnd(prefix: string): string {
