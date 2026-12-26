@@ -32,7 +32,7 @@ function withSubject(response: Response, id: string): Response {
 function withCors(response: Response): Response {
   response.headers.set("Access-Control-Allow-Origin", "*");
   response.headers.set("Access-Control-Allow-Methods", "GET, POST");
-  response.headers.set("Access-Control-Allow-Headers", "Content-Type, CESR-ATTACHMENT");
+  response.headers.set("Access-Control-Allow-Headers", "Content-Type, CESR-ATTACHMENT, CESR-DESTINATION");
   response.headers.set("Access-Control-Expose-Headers", "Keri-Aid");
   response.headers.set("Access-Control-Max-Age", "86400");
   return response;

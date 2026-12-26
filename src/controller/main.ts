@@ -21,4 +21,4 @@ export {
   type Receiptor,
   type ReceiptorOptions,
 } from "./receiptor.ts";
-export { createRequest } from "./request.ts";
+export { type CreateRequestOptions, createRequest } from "./request.ts";

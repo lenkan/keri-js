@@ -104,18 +104,24 @@ describe(basename(import.meta.url), () => {
   });
 
   describe("cors", () => {
-    test("should answer a preflight for a request with an attachment", async () => {
+    test("should answer a preflight for a request with an attachment and a destination", async () => {
       const response = await makeWitness().fetch(
         request("/receipts", {
           method: "OPTIONS",
-          headers: { "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "cesr-attachment" },
+          headers: {
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "cesr-attachment,cesr-destination",
+          },
         }),
       );
 
       assert.strictEqual(response.status, 204);
       assert.strictEqual(response.headers.get("Access-Control-Allow-Origin"), "*");
       assert.strictEqual(response.headers.get("Access-Control-Allow-Methods"), "GET, POST");
-      assert.strictEqual(response.headers.get("Access-Control-Allow-Headers"), "Content-Type, CESR-ATTACHMENT");
+      assert.strictEqual(
+        response.headers.get("Access-Control-Allow-Headers"),
+        "Content-Type, CESR-ATTACHMENT, CESR-DESTINATION",
+      );
     });
 
     test("should let a page read an OOBI and whom it is about", async () => {

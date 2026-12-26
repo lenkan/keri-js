@@ -173,6 +173,33 @@ describe(basename(import.meta.url), () => {
     assert.equal((await network.resolve(added, alice.id))?.state.sequence, 1);
   });
 
+  test("should get a receipt from each of two witnesses at one URL", async () => {
+    const network = new Network();
+    const [old, added] = [network.add(), network.add()];
+    const [key, next] = [generateKeyPair(), generateKeyPair()];
+    const receiptor = createReceiptor({
+      // The host only has the header to tell them apart by
+      fetch: (request) => {
+        const { pathname } = new URL(request.url);
+        const destination = request.headers.get("CESR-DESTINATION");
+        return network.fetch(new Request(`http://${destination}.example${pathname}`, request));
+      },
+      witnesses: { [old]: "http://shared.example", [added]: "http://shared.example" },
+    });
+    const event = inception([old], key, next);
+    const alice = Identifier.from(add(event, await receiptor.collect(event)));
+
+    const rotation = alice
+      .rotate({ keys: [next.publicKey], next: [], witnesses: [old, added], witnessThreshold: 2 })
+      .sign(next);
+    const collected = await receiptor.collect(rotation);
+
+    assert.deepEqual(collected.failures, []);
+    assert.ok(add(rotation, collected).complete);
+    assert.equal((await network.resolve(old, alice.id))?.events[1].receipts.length, 2);
+    assert.equal((await network.resolve(added, alice.id))?.events[1].receipts.length, 2);
+  });
+
   test("should send a witness that was down what it missed, and nothing to one that was not", async () => {
     const network = new Network();
     const witnesses = [network.add(), network.add(), network.add()];
