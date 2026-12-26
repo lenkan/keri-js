@@ -69,63 +69,42 @@ export interface Problem {
   readonly detail: string;
 }
 
-export type VerifyInput = ParseInput | Encodable | Verification;
+/** A stream, or a list of what `encode` takes */
+export type VerifyInput = ParseInput | readonly Encodable[];
+
+/** An earlier result, or a list of what is in one */
+export type VerifyKnown = Verification | readonly KnownItem[];
+
+type KnownItem = Identifier | PendingEvent | Registry | Issuance;
 
 /**
- * Identifiers and earlier results are known: they are verified already, and win over the streams and messages that
- * are received, wherever they are in the list. Where two that are known disagree the first one wins, and so
- * does the first of two that are received. A pending event gives way to one that has come further: a complete
- * one, or a signed one when it is not signed.
+ * Verifies all of `input`, also an identifier that is in it. Only what is `known` is taken as verified already, and
+ * it wins over the input. Without it, a sender can leave out a revocation that you have seen before.
+ *
+ * Where two in the input disagree the first one wins, and so does the first of two that are known. A pending event
+ * gives way to one that has come further: a complete one, or a signed one when it is not signed.
  */
-export async function verify(input: readonly VerifyInput[]): Promise<Verification> {
-  if (!Array.isArray(input)) {
-    throw new TypeError("Expected a list, such as verify([stream])");
-  }
+export async function verify(input: VerifyInput, known: VerifyKnown = []): Promise<Verification> {
+  // Before the first await, so that what is committed while a stream is read does not get in
+  const start = new Known(known);
 
-  const known = new Known();
   const received: KeriMessage[] = [];
   const unreadable: Problem[] = [];
 
-  for (const item of input) {
-    if (!isInput(item)) {
-      throw new TypeError(
-        `Expected a list of streams, bytes, messages, identifiers and results, got ${Object.prototype.toString.call(item)}`,
-      );
-    }
-  }
-
-  // Before the first await, so that what is committed while a stream is read does not get in
-  for (const item of input) {
-    if (isStream(item)) {
-      continue;
-    }
-    if (typeof item === "object" && "referenced" in item) {
-      known.addResult(item);
-    } else if (isKnown(item)) {
-      known.add(item);
-    }
-  }
-
-  for (const item of input) {
-    if (isStream(item)) {
-      try {
-        for await (const message of parse(item)) {
-          received.push(message);
-        }
-      } catch (error) {
-        const detail = `The rest of a stream cannot be read: ${describe(error)}`;
-        unreadable.push({ kind: "stream", subject: null, detail });
+  if (isStream(input)) {
+    try {
+      for await (const message of parse(input)) {
+        received.push(message);
       }
-    } else if (!("referenced" in item) && !isKnown(item)) {
-      if ("messages" in item) {
-        received.push(...item.messages);
-      } else {
-        received.push(item);
-      }
+    } catch (error) {
+      const detail = `The rest of the stream cannot be read: ${describe(error)}`;
+      unreadable.push({ kind: "stream", subject: null, detail });
     }
+  } else {
+    received.push(...readList(input));
   }
 
-  const verified = new Run(known, received).run();
+  const verified = new Run(start, received).run();
   return { ...verified, problems: [...unreadable, ...verified.problems] };
 }
 
@@ -136,25 +115,37 @@ class Known {
   readonly issuances = new Map<string, Issuance>();
   readonly referenced = new Set<string>();
 
-  addResult(result: Verification): void {
+  constructor(known: VerifyKnown) {
+    if (isResult(known)) {
+      this.#addResult(known);
+    } else if (Array.isArray(known)) {
+      for (const item of known) {
+        this.#add(item);
+      }
+    } else {
+      throw new TypeError(`Expected an earlier result as what is known, or a list, got ${typeName(known)}`);
+    }
+  }
+
+  #addResult(result: Verification): void {
     for (const identifier of result.identifiers.values()) {
-      this.add(identifier);
+      this.#add(identifier);
     }
     for (const pending of result.pending.values()) {
-      this.add(pending);
+      this.#add(pending);
     }
     for (const registry of result.registries.values()) {
-      this.add(registry);
+      this.#add(registry);
     }
     for (const issuance of result.issuances.values()) {
-      this.add(issuance);
+      this.#add(issuance);
     }
     for (const reference of result.referenced) {
       this.referenced.add(reference);
     }
   }
 
-  add(item: Identifier | PendingEvent | Registry | Issuance): void {
+  #add(item: KnownItem): void {
     if (item instanceof Identifier) {
       keep(this.identifiers, item.id, copyIdentifier(item));
     } else if (isPending(item)) {
@@ -205,7 +196,8 @@ class Run {
     for (const id of this.#pending.keys()) {
       this.#reconcile(id);
     }
-    for (const id of new Set([...this.#keyEvents.keys(), ...this.#receipts.keys()])) {
+    // Also what was pending, since its delegator can have anchored it by now
+    for (const id of new Set([...this.#keyEvents.keys(), ...this.#receipts.keys(), ...this.#pending.keys()])) {
       this.#loadIdentifier(id);
     }
     for (const [id, inception] of this.#inceptions) {
@@ -365,7 +357,10 @@ class Run {
     if (current && !current.complete && current.state.delegator) {
       const delegator = this.#loadIdentifier(current.state.delegator);
       if (delegator?.state.doNotDelegate) {
-        this.#report("identifier", id, `Its delegator ${delegator.id} does not delegate`);
+        // Not when both are only known, or one such log would be a problem in every later call
+        if (this.#keyEvents.has(id) || this.#keyEvents.has(delegator.id)) {
+          this.#report("identifier", id, `Its delegator ${delegator.id} does not delegate`);
+        }
       } else if (delegator) {
         try {
           current = current.anchor(delegator);
@@ -474,38 +469,47 @@ class Run {
   }
 }
 
-function isKnown(item: VerifyInput): item is Identifier | PendingEvent | Registry | Issuance {
+function readList(input: readonly Encodable[]): KeriMessage[] {
+  if (!Array.isArray(input)) {
+    throw new TypeError(`Expected a stream, or a list of messages and logs, got ${typeName(input)}`);
+  }
+
+  return input.flatMap((item: unknown) => {
+    if (!isEncodable(item)) {
+      throw new TypeError(
+        `Expected a list of messages and logs, got ${typeName(item)} in it. A stream goes by itself, as in verify(stream, known)`,
+      );
+    }
+    return "messages" in item ? item.messages : [item];
+  });
+}
+
+function isStream(input: unknown): input is ParseInput {
   return (
-    item instanceof Identifier ||
-    item instanceof Registry ||
-    item instanceof Issuance ||
-    (typeof item === "object" && isPending(item))
+    typeof input === "string" ||
+    input instanceof Uint8Array ||
+    input instanceof ArrayBuffer ||
+    input instanceof ReadableStream ||
+    (typeof input === "object" && input !== null && Symbol.asyncIterator in input)
   );
 }
 
-function isStream(item: VerifyInput): item is ParseInput {
+/** A result has `messages` too, but those are not all that is in it */
+function isEncodable(item: unknown): item is Encodable {
   return (
-    typeof item === "string" ||
-    item instanceof Uint8Array ||
-    item instanceof ArrayBuffer ||
-    item instanceof ReadableStream ||
-    Symbol.asyncIterator in item
+    typeof item === "object" &&
+    item !== null &&
+    !isResult(item) &&
+    ("messages" in item || ("kind" in item && typeof item.kind === "string"))
   );
 }
 
-function isInput(item: unknown): item is VerifyInput {
-  if (typeof item === "string") {
-    return true;
-  }
-  if (typeof item !== "object" || item === null) {
-    return false;
-  }
-  return (
-    isStream(item as VerifyInput) ||
-    "referenced" in item ||
-    "messages" in item ||
-    ("kind" in item && typeof item.kind === "string")
-  );
+function isResult(value: unknown): value is Verification {
+  return typeof value === "object" && value !== null && "referenced" in value;
+}
+
+function typeName(value: unknown): string {
+  return Object.prototype.toString.call(value);
 }
 
 /** First seen holds a sequence number only against an event that has come less far. */

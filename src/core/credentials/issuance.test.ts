@@ -53,7 +53,7 @@ describe(basename(import.meta.url), () => {
       assert.equal(issuance.status, "issued");
       assert.equal(issuance.anchor, issuer.messages[2]);
 
-      const issued = await verify([encode([issuer, registry, issuance])]);
+      const issued = await verify(encode([issuer, registry, issuance]));
       assert.deepEqual(issued.problems, []);
       assert.equal(issued.issuances.get(credential.said)?.status, "issued");
 
@@ -62,7 +62,7 @@ describe(basename(import.meta.url), () => {
       const revoked = Issuance.from(revoking.anchor(issuer));
 
       assert.equal(revoked.status, "revoked");
-      const report = await verify([encode([issuer, registry, revoked])]);
+      const report = await verify(encode([issuer, registry, revoked]));
       assert.deepEqual(report.problems, []);
       assert.equal(report.issuances.get(credential.said)?.status, "revoked");
     });
@@ -71,14 +71,14 @@ describe(basename(import.meta.url), () => {
       const inception = createRegistryInception({ issuer: createIssuer(2).id });
       const { i, d } = inception.body;
       let issuer = anchor(createIssuer(2), { kind: "event", id: i, sequence: 0, digest: d });
-      const registry = (await verify([encode([issuer, inception])])).registries.get(i);
+      const registry = (await verify(encode([issuer, inception]))).registries.get(i);
       assert.ok(registry);
 
       const issuing = issue({ registry, schema: SCHEMA, claims: { LEI: "1" } });
       issuer = anchor(issuer, issuing.seal);
       const issuance = Issuance.from(issuing.anchor(issuer));
 
-      const report = await verify([encode([issuer, registry, issuance])]);
+      const report = await verify(encode([issuer, registry, issuance]));
       assert.deepEqual(report.problems, []);
       assert.equal(report.issuances.get(issuing.credential.said)?.status, "issued");
     });
@@ -111,7 +111,7 @@ describe(basename(import.meta.url), () => {
       const claims = { age: 42, member: true, middleName: null, roles: ["a", { b: 1.5 }] };
       const { issuer, registry, issuance } = issued(claims);
 
-      const result = await verify([encode([issuer, registry, issuance])]);
+      const result = await verify(encode([issuer, registry, issuance]));
 
       assert.deepEqual(result.issuances.get(issuance.credential.said)?.credential.claims, claims);
     });
@@ -177,9 +177,7 @@ describe(basename(import.meta.url), () => {
 
       const revoking = issuance.revoke({ timestamp: revokedAt });
       const afterRevoke = anchor(afterIssue, revoking.seal);
-      const { issuances } = await verify([
-        encode([afterRevoke, registry, Issuance.from(revoking.anchor(afterRevoke))]),
-      ]);
+      const { issuances } = await verify(encode([afterRevoke, registry, Issuance.from(revoking.anchor(afterRevoke))]));
       assert.deepEqual(issuances.get(credential.said)?.issuedAt, issuedAt);
       assert.deepEqual(issuances.get(credential.said)?.revokedAt, revokedAt);
     });

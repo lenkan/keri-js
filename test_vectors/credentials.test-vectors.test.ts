@@ -279,7 +279,7 @@ describe(path.parse(import.meta.url).base, () => {
           });
 
           test("settles the same key state", async () => {
-            const { identifiers } = await verify([stream]);
+            const { identifiers } = await verify(stream);
 
             for (const [id, expected] of Object.entries(log.states)) {
               const settled = identifiers.get(id);
@@ -291,7 +291,7 @@ describe(path.parse(import.meta.url).base, () => {
           // The claim the whole fixture exists to make: KERIpy's own bytes, read end to end, give issued
           // credentials, and the edge of one names the other.
           test("verifies the chain KERIpy issued", async () => {
-            const result = await verify([stream]);
+            const result = await verify(stream);
 
             assert.deepStrictEqual(result.problems, []);
             assert.strictEqual(result.issuances.size, 2);
@@ -319,7 +319,7 @@ describe(path.parse(import.meta.url).base, () => {
         });
 
         test("verifies no issuance, and says why", async () => {
-          const result = await verify([bare]);
+          const result = await verify(bare);
 
           assert.strictEqual(result.issuances.size, 0);
           assert.match(result.problems[0].detail, /has no registry/);

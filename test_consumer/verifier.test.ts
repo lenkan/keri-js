@@ -40,7 +40,7 @@ class Verifier {
   /** What the verifier answers: the claims, or why not */
   async present(stream: Uint8Array): Promise<Record<string, unknown> | string> {
     // With what it knows, since the sender can leave out a revocation
-    const result = await verify([this.#known, stream]);
+    const result = await verify(stream, this.#known);
 
     const message = result.messages.find(({ route }) => route === "/ipex/grant");
     const presented = message && readGrant(message);
@@ -106,7 +106,7 @@ function present(holder: Identifier, issuance: Issuance, recipient: string): Enc
 }
 
 async function trusting(issuer: Identifier, registry: Registry): Promise<Verifier> {
-  return new Verifier(await verify([encode([issuer, registry])]));
+  return new Verifier(await verify(encode([issuer, registry])));
 }
 
 describe("verifier", () => {
@@ -125,7 +125,7 @@ describe("verifier", () => {
     const holder = createIdentifier(holderKey);
     const { issuer, registry, issuance } = issued(holder);
     const revoked = revokeIssuance(issuer, issuance);
-    const verifier = new Verifier(await verify([encode([revoked.issuer, registry, revoked.issuance])]));
+    const verifier = new Verifier(await verify(encode([revoked.issuer, registry, revoked.issuance])));
 
     const answer = await verifier.present(encode(present(holder, issuance, verifier.id)));
 
@@ -183,7 +183,7 @@ describe("verifier", () => {
     const holder = createIdentifier(holderKey);
     const { issuance } = issued(holder);
 
-    const result = await verify([encode(present(holder, issuance, HOLDER))]);
+    const result = await verify(encode(present(holder, issuance, HOLDER)));
 
     assert.equal(readGrant(result.messages[0])?.credentialSaid, issuance.credential.said);
     assert.equal(result.issuances.size, 0);
@@ -208,7 +208,7 @@ describe("verifier", () => {
     const granted = SignedMessage.from(granting.sign(issuerKey));
     const admitted = SignedMessage.from(holder.exchange(admit(granted.said, { note: "Thanks" })).sign(holderKey));
 
-    const { messages } = await verify([encode([holder, admitted])]);
+    const { messages } = await verify(encode([holder, admitted]));
 
     assert.deepEqual(readAdmit(messages[0]), {
       said: admitted.said,

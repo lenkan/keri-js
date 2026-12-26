@@ -50,8 +50,8 @@ export function App() {
           description="Acme issues a badge to Alice and then revokes it. Both are anchored in Acme's log."
           suggestion={
             <>
-              Change <code>[known, issued]</code> to <code>[issued]</code>. The status is then "issued", since the old
-              stream does not contain the revocation.
+              Change <code>verify(issued, known)</code> to <code>verify(issued)</code>. The status is then "issued",
+              since the old stream does not contain the revocation.
             </>
           }
         >

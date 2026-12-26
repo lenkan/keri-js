@@ -123,7 +123,7 @@ describe(basename(import.meta.url), () => {
 
     test("verifies an exchange that embeds a message", async () => {
       assert.ok(fwd);
-      const result = await verify([alice, fwd.raw + fwd.attachments]);
+      const result = await verify(fwd.raw + fwd.attachments, [alice]);
       assert.deepEqual(result.problems, []);
       assert.equal(result.messages[0].route, "/fwd");
     });

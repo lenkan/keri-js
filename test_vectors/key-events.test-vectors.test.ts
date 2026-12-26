@@ -421,7 +421,7 @@ describe(path.parse(import.meta.url).base, () => {
           // The fixture carries KERIpy's own witness signatures, so a backered log has to clear its own
           // backer threshold to settle.
           test("settles the same key state", async () => {
-            const result = await verify([stream]);
+            const result = await verify(stream);
 
             assert.deepStrictEqual(result.problems, []);
             const version = log.version.endsWith("2.0") ? 2 : 1;

@@ -49,7 +49,7 @@ describe("keri", () => {
     assert.deepEqual(Identifier.from(propose(read)).state, alice.state);
     assert.ok(encodeAttachments(read).startsWith("-V"));
 
-    const result = await verify([stream]);
+    const result = await verify(stream);
     assert.deepEqual(result.problems, []);
     assert.deepEqual([...result.identifiers.keys()], [alice.id]);
   });

@@ -37,7 +37,7 @@ test("issues, grants, stores, loads and revokes a credential", async () => {
 
   // Send it to the holder, with everything that proves it
   const signed = SignedMessage.from(issuer.exchange(grant({ issuance, recipient: HOLDER })).sign(key));
-  const received = await verify([encode([issuer, registry, signed])]);
+  const received = await verify(encode([issuer, registry, signed]));
 
   assert.deepEqual(received.problems, []);
   const message = received.messages.find(({ route }) => route === "/ipex/grant");
@@ -47,7 +47,7 @@ test("issues, grants, stores, loads and revokes a credential", async () => {
 
   // Revoke it, a year later and in another process
   const stored = encode([issuer, registry, issuance]);
-  const { identifiers, issuances } = await verify([stored]);
+  const { identifiers, issuances } = await verify(stored);
   const loadedIssuer = identifiers.get(issuer.id);
   const loadedIssuance = issuances.get(credential.said);
   assert.ok(loadedIssuer && loadedIssuance);
@@ -57,7 +57,7 @@ test("issues, grants, stores, loads and revokes a credential", async () => {
   const revoked = Issuance.from(revoking.anchor(laterIssuer));
   assert.equal(revoked.status, "revoked");
 
-  const later = await verify([received, encode([laterIssuer, revoked])]);
+  const later = await verify(encode([laterIssuer, revoked]), received);
   assert.deepEqual(later.problems, []);
   assert.equal(later.issuances.get(credential.said)?.status, "revoked");
 });

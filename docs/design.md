@@ -19,7 +19,7 @@ No network, no storage and no `node:` imports. Values are never modified: only `
 - `commit` changes a log in place. With a new value for each event, keeping the old one by mistake would fork the identifier.
 - Receipts and signatures that arrive after the commit are committed like an event: the log takes an event that it has already.
 - A log does not know about registries, credentials or IPEX. It anchors seals. A registry and an issuance are logs of their own.
-- `verify` does not call back to load anything. What is known is passed in.
+- `verify` keeps nothing, and does not call back to load anything. What is known is passed in, apart from what is received. An `Identifier` that is received is verified again, so what is trusted follows from where it is passed and not from its type.
 - The functions that make a bare message, with nothing checked, are not public. Two ways to do it is how checks get skipped.
 - Loading a log replays it. A trusted snapshot would be faster, but is a way past rule 1.
 - `keri/controller` and `keri/witness` are the two sides of one protocol, and do not import each other. A witness does not ship what a controller needs, and the other way around. Both can use the `Store` of `keri/store`.

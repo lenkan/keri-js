@@ -39,7 +39,7 @@ acme.commit(acme.interact([issuing.seal]).sign(key0));
 const issuance = Issuance.from(issuing.anchor(acme));
 
 const issued = encode([acme, registry, issuance]);
-const before = await verify([issued]);
+const before = await verify(issued);
 console.log("Claims:", credential.claims);
 console.log("Status:", before.issuances.get(credential.said)?.status);
 
@@ -49,6 +49,6 @@ issuance.commit(revoking.anchor(acme));
 const revoked = encode([acme, registry, issuance]);
 
 // Verify the old stream again, now that the revocation is known
-const known = await verify([revoked]);
-const after = await verify([known, issued]);
+const known = await verify(revoked);
+const after = await verify(issued, known);
 console.log("Status:", after.issuances.get(credential.said)?.status);

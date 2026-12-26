@@ -89,4 +89,4 @@ export type {
   UnknownMessage,
 } from "./messages/main.ts";
 export { encode, encodeAttachments, parse } from "./messages/main.ts";
-export { type Problem, type Verification, type VerifyInput, verify } from "./verify.ts";
+export { type Problem, type Verification, type VerifyInput, type VerifyKnown, verify } from "./verify.ts";
