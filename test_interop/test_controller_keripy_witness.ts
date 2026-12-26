@@ -29,6 +29,16 @@ async function receipt(controller: Controller, id: string): Promise<PendingEvent
   return event;
 }
 
+/** KERIpy takes what is posted to "/" some time after it has answered */
+async function eventually<T>(read: () => Promise<T>, done: (value: T) => boolean): Promise<T> {
+  let value = await read();
+  for (let attempt = 0; attempt < 50 && !done(value); attempt++) {
+    await sleep(100);
+    value = await read();
+  }
+  return value;
+}
+
 test("incepts, anchors and rotates with KERIpy witnesses", async () => {
   const [wan, wil, wes] = await Promise.all([
     startKeripyWitness({ signal }),
@@ -49,9 +59,15 @@ test("incepts, anchors and rotates with KERIpy witnesses", async () => {
   await controller.rotate(id, { witnesses: [wan.aid, wil.aid, wes.aid], witnessThreshold: 3 });
   assert.ok((await receipt(controller, id)).complete);
 
-  // Someone else learns of it from the witness that came last
-  const bob = createController();
-  const alice = await bob.introduce(`${wes.url}/oobi/${id}`);
-  assert.equal(alice.state.sequence, 2);
-  assert.deepEqual(alice.state, (await controller.load(id)).state);
+  // Each witness has the receipts of the others, and gives them to someone who asks only that witness
+  const { state } = await controller.load(id);
+  assert.equal(state.sequence, 2);
+  for (const { url } of [wan, wil, wes]) {
+    const alice = await eventually(
+      () => createController().introduce(`${url}/oobi/${id}`),
+      ({ events }) => events.at(2)?.receipts.length === 3,
+    );
+    assert.deepEqual(alice.state, state);
+    assert.equal(alice.events[2].receipts.length, 3);
+  }
 });
