@@ -17,7 +17,7 @@ This codebase reads and writes **both CESR v1 and v2**. KERI/ACDC events default
 | One primitive to and from text | `src/cesr/primitive.ts` |
 | Types of the structure | `src/cesr/frames.ts` |
 | Version string | `src/cesr/version-string.ts` |
-| Messages and their attachments | `src/events/read.ts`, `src/events/write.ts` |
+| Messages and their attachments | `src/events/parse.ts`, `src/events/encode.ts` |
 
 ## 2. What CESR is
 

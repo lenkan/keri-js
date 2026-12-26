@@ -3,7 +3,7 @@ import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { decodePrimitive, digests } from "../cesr/main.ts";
 import { type DigestCode, digest, digestCode, digestWith, indexOfCommitment } from "./digest.ts";
-import { generateKeyPair } from "./keys.ts";
+import { generateKeyPair } from "./key-pair.ts";
 
 /** Of "abc", which the specification of each algorithm has the digest of */
 function hash(code: DigestCode): string {

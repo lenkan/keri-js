@@ -3,8 +3,8 @@ import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { signRaw } from "../../test_utils/signing.ts";
 import { encodePrimitive, keys as keyCodes } from "../cesr/main.ts";
-import { generateKeyPair } from "./keys.ts";
-import { verifyIndexedSignature, verifySignature } from "./verify.ts";
+import { generateKeyPair } from "./key-pair.ts";
+import { verifyIndexedSignature, verifySignature } from "./verify-signature.ts";
 
 const payload = new TextEncoder().encode("payload");
 const [first, second] = [generateKeyPair(), generateKeyPair()];

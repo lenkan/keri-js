@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
-import { issue } from "./credential-event.ts";
+import { issue } from "./issuance-event.ts";
 
 describe(basename(import.meta.url), () => {
   test("should create issuance event", () => {
