@@ -32,7 +32,7 @@ function makeWitness(store: Store = new MemoryStore()) {
 }
 
 /** A controller with a signed inception, and its identifier when that needs no receipts. */
-function makeController(witnesses: string[] = []) {
+function makeIdentifier(witnesses: string[] = []) {
   const key = generateKeyPair();
   const next = generateKeyPair();
   const inception = incept({ keys: [key.publicKey], next: [next.publicKeyDigest], witnesses });
@@ -48,7 +48,7 @@ function makeController(witnesses: string[] = []) {
   };
 }
 
-type Controller = ReturnType<typeof makeController>;
+type TestIdentifier = ReturnType<typeof makeIdentifier>;
 
 /** The `rct` that `key` would post, receipting `event`, whether or not the signature is valid */
 function receiptFrom(event: PendingEvent, key: { privateKey: Uint8Array; publicKey: string }): ReceiptMessage {
@@ -60,8 +60,8 @@ function receiptFrom(event: PendingEvent, key: { privateKey: Uint8Array; publicK
 }
 
 /** Registers the controller with the witness the only way that matters: by being receipted. */
-async function backedBy(witness: Witness): Promise<Controller & { identifier: Identifier }> {
-  const controller = makeController([witness.id]);
+async function backedBy(witness: Witness): Promise<TestIdentifier & { identifier: Identifier }> {
+  const controller = makeIdentifier([witness.id]);
   const receipt = await witness.receipt(controller.message);
   return { ...controller, identifier: Identifier.from(controller.pending.attach(receipt)) };
 }
@@ -71,7 +71,7 @@ function interaction(identifier: Identifier, signer: KeyPair, data = ""): KeyEve
   return pending.sign(signer).message;
 }
 
-function committed(controller: Controller): Identifier {
+function committed(controller: TestIdentifier): Identifier {
   if (!controller.identifier) {
     throw new Error("The controller needs receipts first");
   }
@@ -79,19 +79,24 @@ function committed(controller: Controller): Identifier {
 }
 
 /** Unsigned, since the witness does not check who forwards */
-function forwardTo(controller: Controller, topic: string, payload: KeriMessage): RoutedMessage {
+function forwardTo(controller: TestIdentifier, topic: string, payload: KeriMessage): RoutedMessage {
   const { id } = controller;
   return committed(controller).exchange({ route: "/fwd", query: { pre: id, topic }, embeds: { evt: payload } }).message;
 }
 
-function pollFor(controller: Controller, src: string, topics: Record<string, number>, as: Controller = controller) {
+function pollFor(
+  controller: TestIdentifier,
+  src: string,
+  topics: Record<string, number>,
+  as: TestIdentifier = controller,
+) {
   const query = committed(as).query({ route: "mbx", query: { src, i: controller.id, topics } });
   return SignedMessage.from(query.sign(as.signer)).message;
 }
 
 /** Any message is a valid mailbox payload; an icp is the cheapest one to make. */
 function payload() {
-  return makeController().message;
+  return makeIdentifier().message;
 }
 
 /** Rewrites the identifier a signature group claims to belong to, leaving the signature itself alone. */
@@ -100,7 +105,7 @@ function claimIdentifier<M extends RoutedMessage>(message: M, id: string): M {
   return { ...message, endorsements };
 }
 
-function roleReply(controller: Controller, witness: Witness, timestamp: Date) {
+function roleReply(controller: TestIdentifier, witness: Witness, timestamp: Date) {
   const reply = committed(controller).reply({
     route: "/end/role/add",
     data: { cid: controller.id, role: "mailbox", eid: witness.id },
@@ -183,7 +188,7 @@ describe(basename(import.meta.url), () => {
   describe("receipt()", () => {
     test("should endorse a valid event and return a receipt", async () => {
       const witness = makeWitness();
-      const msg = makeController([witness.id]).message;
+      const msg = makeIdentifier([witness.id]).message;
 
       const receipt = await witness.receipt(msg);
 
@@ -197,7 +202,7 @@ describe(basename(import.meta.url), () => {
 
     test("should reject when witness is not a backer for the identifier", async () => {
       const witness = makeWitness();
-      const msg = makeController().message; // no witnesses listed
+      const msg = makeIdentifier().message; // no witnesses listed
 
       await assert.rejects(() => witness.receipt(msg), WitnessError);
       assert.strictEqual((await Array.fromAsync(witness.getKeyEvents(msg.body.i))).length, 0);
@@ -205,7 +210,7 @@ describe(basename(import.meta.url), () => {
 
     test("should reject when no controller signatures are present", async () => {
       const witness = makeWitness();
-      const msg = { ...makeController().message, signatures: [] };
+      const msg = { ...makeIdentifier().message, signatures: [] };
 
       await assert.rejects(() => witness.receipt(msg), WitnessError);
     });
@@ -233,7 +238,7 @@ describe(basename(import.meta.url), () => {
 
     test("should store the event so getKeyEvents returns it", async () => {
       const witness = makeWitness();
-      const msg = makeController([witness.id]).message;
+      const msg = makeIdentifier([witness.id]).message;
 
       await witness.receipt(msg);
 
@@ -244,7 +249,7 @@ describe(basename(import.meta.url), () => {
 
     test("should answer a repeated request with the same receipt", async () => {
       const witness = makeWitness();
-      const { message, pending, signer } = makeController([witness.id]);
+      const { message, pending, signer } = makeIdentifier([witness.id]);
       const first = await witness.receipt(message);
       const ixn = interaction(Identifier.from(pending.attach(first)), signer);
 
@@ -294,7 +299,7 @@ describe(basename(import.meta.url), () => {
       const store = new MemoryStore();
       const witness = makeWitness(store);
       const otherWorker = makeWitness(store);
-      const { message } = makeController([witness.id]);
+      const { message } = makeIdentifier([witness.id]);
 
       const [first, second] = await Promise.all([witness.receipt(message), otherWorker.receipt(message)]);
 
@@ -304,7 +309,7 @@ describe(basename(import.meta.url), () => {
     test("should receipt an event again when the first attempt failed to store it", async () => {
       const store = new MemoryStore();
       const witness = makeWitness(store);
-      const { id, message } = makeController([witness.id]);
+      const { id, message } = makeIdentifier([witness.id]);
 
       const put = mock.method(store, "put", async () => {
         throw new Error("Out of space");
@@ -319,7 +324,7 @@ describe(basename(import.meta.url), () => {
     test("should reject an identifier that belongs to someone else", async () => {
       const witness = makeWitness();
       const victim = await backedBy(witness);
-      const stranger = makeController([witness.id]);
+      const stranger = makeIdentifier([witness.id]);
       const unsigned = keyEventMessage({ ...stranger.message.body, i: victim.id });
       const forged = { ...unsigned, signatures: [signRaw(unsigned.raw, stranger.signer.privateKey, 0)] };
 
@@ -342,7 +347,7 @@ describe(basename(import.meta.url), () => {
 
     test("should reject when icp controller signature is invalid", async () => {
       const witness = makeWitness();
-      const icp = makeController([witness.id]).message;
+      const icp = makeIdentifier([witness.id]).message;
 
       const wrongKey = generateKeyPair().privateKey;
       const badSig = signRaw(icp.raw, wrongKey, 0);
@@ -398,7 +403,7 @@ describe(basename(import.meta.url), () => {
     test("should not store an event that lacks receipts", async () => {
       const witness = makeWitness();
       const other = generateKeyPair({ nonTransferable: true });
-      const { id, message } = makeController([other.publicKey]);
+      const { id, message } = makeIdentifier([other.publicKey]);
 
       await witness.handleMessage(message);
 
@@ -407,7 +412,7 @@ describe(basename(import.meta.url), () => {
 
     test("should not store an event that lacks signatures", async () => {
       const witness = makeWitness();
-      const { id, message } = makeController();
+      const { id, message } = makeIdentifier();
 
       await witness.handleMessage({ ...message, signatures: [] });
 
@@ -416,7 +421,7 @@ describe(basename(import.meta.url), () => {
 
     test("should not store an event without the ones before it", async () => {
       const witness = makeWitness();
-      const controller = makeController();
+      const controller = makeIdentifier();
 
       await witness.handleMessage(interaction(committed(controller), controller.signer));
 
@@ -448,7 +453,7 @@ describe(basename(import.meta.url), () => {
         nonTransferable: true,
       });
 
-      const controller = makeController([otherPub]);
+      const controller = makeIdentifier([otherPub]);
       const rctMsg = receiptFrom(controller.pending, { privateKey: otherKey, publicKey: otherPub });
 
       await witness.handleMessage(rctMsg);
@@ -463,7 +468,7 @@ describe(basename(import.meta.url), () => {
         insecureSeed: "other-witness",
         nonTransferable: true,
       });
-      const controller = makeController([otherPub]);
+      const controller = makeIdentifier([otherPub]);
       await new WitnessStorage(store).saveEvent(controller.message, new Date());
 
       const witness = makeWitness(store);
@@ -483,7 +488,7 @@ describe(basename(import.meta.url), () => {
         nonTransferable: true,
       });
 
-      const { message: icp, pending } = makeController([witness.id, otherPub]);
+      const { message: icp, pending } = makeIdentifier([witness.id, otherPub]);
       await witness.receipt(icp);
 
       const before = await Array.fromAsync(witness.getKeyEvents(icp.body.i));
@@ -501,7 +506,7 @@ describe(basename(import.meta.url), () => {
       const witness = makeWitness();
       const other = generateKeyPair({ nonTransferable: true });
       const stranger = generateKeyPair({ nonTransferable: true });
-      const { message: icp, pending } = makeController([witness.id, other.publicKey]);
+      const { message: icp, pending } = makeIdentifier([witness.id, other.publicKey]);
       await witness.receipt(icp);
       const before = await Array.fromAsync(witness.getKeyEvents(icp.body.i));
 
@@ -517,7 +522,7 @@ describe(basename(import.meta.url), () => {
       const witness = makeWitness();
       const valid = generateKeyPair({ nonTransferable: true });
       const forged = generateKeyPair({ nonTransferable: true });
-      const { message: icp, pending } = makeController([witness.id, forged.publicKey, valid.publicKey]);
+      const { message: icp, pending } = makeIdentifier([witness.id, forged.publicKey, valid.publicKey]);
       await witness.receipt(icp);
       const before = await Array.fromAsync(witness.getKeyEvents(icp.body.i));
 
@@ -536,7 +541,7 @@ describe(basename(import.meta.url), () => {
     test("should keep its own signature when one is forged in its name", async () => {
       const witness = makeWitness();
       const stranger = generateKeyPair({ nonTransferable: true });
-      const { message: icp, pending, signer } = makeController([witness.id]);
+      const { message: icp, pending, signer } = makeIdentifier([witness.id]);
       const own = await witness.receipt(icp);
       const before = await Array.fromAsync(witness.getKeyEvents(icp.body.i));
 
@@ -555,7 +560,7 @@ describe(basename(import.meta.url), () => {
       const own = generateKeyPair({ insecureSeed: "test-witness" });
       const removed = generateKeyPair({ nonTransferable: true });
       const late = generateKeyPair({ nonTransferable: true });
-      const { message: icp, pending, next } = makeController([removed.publicKey, witness.id, late.publicKey]);
+      const { message: icp, pending, next } = makeIdentifier([removed.publicKey, witness.id, late.publicKey]);
       const lateReceipt = receiptFrom(pending, late);
       const removedReceipt = receiptFrom(pending, removed);
       const rotation = Identifier.from(
@@ -635,7 +640,7 @@ describe(basename(import.meta.url), () => {
     test("should refuse a deposit for an identifier the witness does not back", async () => {
       const store = new MemoryStore();
       const witness = makeWitness(store);
-      const stranger = makeController(); // never receipted, so never backed
+      const stranger = makeIdentifier(); // never receipted, so never backed
 
       await witness.handleMessage(forwardTo(stranger, "/credential", payload()));
 
@@ -712,7 +717,7 @@ describe(basename(import.meta.url), () => {
 
     test("should refuse a query for an identifier the witness does not back", async () => {
       const witness = makeWitness();
-      const stranger = makeController();
+      const stranger = makeIdentifier();
 
       const replies = await witness.handleMessage(pollFor(stranger, witness.id, { "/credential": 0 }));
 
