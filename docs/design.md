@@ -23,6 +23,10 @@ No network, no storage and no `node:` imports. Values are never modified: only `
 - The functions that make a bare message, with nothing checked, are not public. Two ways to do it is how checks get skipped.
 - Loading a log replays it. A trusted snapshot would be faster, but is a way past rule 1.
 - `keri/controller` and `keri/witness` are the two sides of one protocol, and do not import each other. A witness does not ship what a controller needs, and the other way around. Both can use the `Store` of `keri/store`.
+- `Controller` takes the `id` of an identifier, and loads its log for each call. An `Identifier` that the caller holds may be older than the store, and signing from it would fork the log.
+- `Controller` claims the sequence number in the store before an event leaves it. An event that is not complete blocks the next one, and cannot be withdrawn, since a witness may have receipted it.
+- A `Keystore` signs, and never gives out a private key. It makes keys at random, and finds the next one by its digest, so nothing has to say which key belongs to which identifier.
+- `Controller` believes a location only when the one who is there has signed it.
 - `keri/witness` works with several workers on one store. It loads the log for each request, and claims the sequence number in the store before it signs.
 
 ## What KERIpy writes and `keri` does not
@@ -40,8 +44,9 @@ No network, no storage and no `node:` imports. Values are never modified: only `
 
 ## Not included
 
-- Key management, and the storage of a controller: those are built on top of `keri`. `keri/controller` only has what talks to witnesses
-- Groups of identifiers. In `keri` a group is keys and a threshold
+- A `Keystore` and a `Store` that last. The package only has those in memory
+- Registries and credentials in `Controller`. Make them with `keri`, and anchor them with `interact`
+- Groups of identifiers. In `keri` a group is keys and a threshold, and `Controller` makes identifiers with one key
 - Recovery and reserve rotations, and groups of weights in a threshold
 - ACDC v2: SAIDs over the most compact form, and blinded registries
 - Validating claims against their schema

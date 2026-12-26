@@ -190,6 +190,39 @@ for await (const message of parse(encode([alice]))) {
 
 `parse` does not verify anything. `keri/cesr` reads and writes the CESR frames below the messages.
 
+## Run a controller
+
+`Controller` does the above for you: it makes the keys, stores the logs, and never signs two events with the same sequence number.
+
+```ts
+import { Controller, MemoryKeystore } from "keri/controller";
+import { MemoryStore } from "keri/store";
+
+const controller = new Controller({
+  keystore: new MemoryKeystore(), // both lose everything on restart
+  store: new MemoryStore(),
+  fetch,
+});
+
+const witness = await controller.introduce("https://witness.example.com/oobi/B…");
+
+const { id } = await controller.incept({ witnesses: [witness.id] });
+const { event, failures } = await controller.receipt(id);
+event.complete; // when it is not, call `receipt` again
+
+await controller.rotate(id);
+await controller.receipt(id);
+
+const alice = await controller.load(id); // an `Identifier`
+const message = await controller.sign(alice.exchange({ route: "/hello", recipient }));
+```
+
+`incept`, `rotate` and `interact` store the event before anyone else sees it. Until it is complete no other event can follow it, and `loadPending` gives it back, also after a restart.
+
+A delegated event also waits for its delegator. Send `event.seal` to it, and when it is anchored, `introduce` the delegator again.
+
+The private keys stay in the `Keystore`: an interface with `create`, `list` and `sign`, for a KMS, an encrypted file or WebCrypto. A `Store` that several processes share must have an atomic `create`.
+
 ## Run a witness
 
 ```ts
