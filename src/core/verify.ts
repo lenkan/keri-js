@@ -407,13 +407,13 @@ class Run {
 
   #loadIssuance(said: string): void {
     const transactions = this.#transactions.get(said) ?? [];
-    const revocation = transactions.find((event) => signedBody(event).t === "rev");
+    const issuances = transactions.filter((event) => signedBody(event).t === "iss");
+    const revocations = transactions.filter((event) => signedBody(event).t === "rev");
     let issuance = this.#issuances.get(said);
 
     try {
       if (!issuance) {
         const credential = this.#credentials.get(said);
-        const iss = transactions.find((event) => signedBody(event).t === "iss");
         if (!credential) {
           throw new Error("The credential is not in the input");
         }
@@ -421,7 +421,7 @@ class Run {
         if (ri === undefined) {
           throw new Error("It has no registry, so its status cannot be checked");
         }
-        if (!iss) {
+        if (issuances.length === 0) {
           throw new Error("Its issuance is not in the input");
         }
 
@@ -430,12 +430,18 @@ class Run {
           throw new Error(`Registry ${ri} is not known`);
         }
 
-        issuance = loadIssuance(credential, iss, registry, this.#issuer(registry.issuer));
+        const issuer = this.#issuer(registry.issuer);
+        issuance = loadFirst(issuances, (event) => loadIssuance(credential, event, registry, issuer));
         this.#issuances.set(said, issuance);
       }
 
-      if (revocation && issuance.status === "issued") {
-        this.#issuances.set(said, loadRevocation(issuance, revocation, this.#issuer(issuance.credential.issuer)));
+      if (revocations.length > 0 && issuance.status === "issued") {
+        const current = issuance;
+        const issuer = this.#issuer(current.credential.issuer);
+        this.#issuances.set(
+          said,
+          loadFirst(revocations, (event) => loadRevocation(current, event, issuer)),
+        );
       }
     } catch (error) {
       this.#report("issuance", said, error);
@@ -566,6 +572,22 @@ function sequenceNumber(event: KeyEventMessage): number {
 
 function isMalformed({ body }: UnknownMessage): boolean {
   return isMessageType(body.t) || (typeof body.v === "string" && body.v.startsWith("ACDC"));
+}
+
+/**
+ * The first event that loads. Registry events are not signed, so anyone can put one that is not anchored before the
+ * real one, and it must not hide it. Throws why the first one failed when none loads.
+ */
+function loadFirst<T>(events: readonly RegistryMessage[], load: (event: RegistryMessage) => T): T {
+  const failures: unknown[] = [];
+  for (const event of events) {
+    try {
+      return load(event);
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  throw failures[0];
 }
 
 function add<T>(map: Map<string, T[]>, key: string, value: T): void {

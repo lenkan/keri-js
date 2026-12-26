@@ -531,6 +531,44 @@ describe(basename(import.meta.url), () => {
       assert.equal(result.issuances.get(credential.said)?.status, "issued");
     });
 
+    test("should find the revocation that is anchored after one that is not", async () => {
+      const { issuer, registry, credential, issuance } = issued();
+      const [stray] = issuance.revoke({ timestamp: new Date("2020-01-01") }).messages.slice(-1);
+      const revoking = issuance.revoke();
+      const later = anchor(issuer, revoking.seal);
+      const revoked = Issuance.from(revoking.anchor(later));
+
+      const result = await verify(encode([later, registry, stray, revoked]));
+
+      assert.deepEqual(result.problems, []);
+      assert.equal(result.issuances.get(credential.said)?.status, "revoked");
+      assert.deepEqual(result.issuances.get(credential.said)?.revokedAt, revoked.revokedAt);
+    });
+
+    test("should find it for an issuance that is known", async () => {
+      const { issuer, registry, credential, issuance } = issued();
+      const [stray] = issuance.revoke({ timestamp: new Date("2020-01-01") }).messages.slice(-1);
+      const revoking = issuance.revoke();
+      const later = anchor(issuer, revoking.seal);
+      const revoked = Issuance.from(revoking.anchor(later));
+
+      const result = await verify(encode([later, stray, revoked]), [issuer, registry, issuance]);
+
+      assert.deepEqual(result.problems, []);
+      assert.equal(result.issuances.get(credential.said)?.status, "revoked");
+    });
+
+    test("should find the issuance after one with a changed date", async () => {
+      const { issuer, registry, credential, issuance } = issued();
+      const decoder = new TextDecoder();
+      const changed = decoder.decode(encode([issuance.messages[1]])).replace(/"dt":"\d{4}/, '"dt":"2020');
+
+      const result = await verify(changed + decoder.decode(encode([issuer, registry, issuance])));
+
+      assert.deepEqual(result.problems, []);
+      assert.deepEqual(result.issuances.get(credential.said)?.issuedAt, issuance.issuedAt);
+    });
+
     test("should report a credential with a changed claim", async () => {
       const { issuer, registry, credential, issuance } = issued();
       const stream = new TextDecoder().decode(encode([issuer, registry, issuance])).replace('"LEI":"1"', '"LEI":"2"');
