@@ -10,7 +10,15 @@ The verifier and mailbox-service implementations and the apps that composed them
 
 Each folder in `src/` is one entry point of the package. `cesr` is bytes, `core` is `keri` itself and is built on it, `store` is an interface that uses nothing, and the others are built on `core/main.ts` the way a consumer would be. The design, and why, is in `docs/design.md`.
 
-What is planned is in `docs/roadmap.md`. Update it in the same change that finishes, drops or adds an entry.
+The north star is at the top of `docs/design.md`. Question what does not lead towards it, also when the user asks for it.
+
+What is planned is in `docs/roadmap.md`. It is short on purpose:
+
+- Remove an entry in the same change that finishes it. If it left a decision behind, put that in `docs/design.md`.
+- Only the user adds, moves or drops an entry. Suggest it, and wait for an answer.
+- An entry in Now or Planned says what is true when it is done. One in Maybe says what would make us do it.
+- A list that is full takes a new entry only when another one leaves.
+- Read the whole roadmap against the north star each time you change it, and say what no longer fits.
 
 `src/core/` is split by subject, and not by layer: `keys`, then `messages` (the fields of every message, and reading and writing them), then `identifiers` (key events, seals, receipts, signed messages, and `Identifier`), then `credentials` (`Registry`, `Issuance`, `Credential`). Each uses only those before it. What makes a bare event is next to the class that uses it. `verify.ts` is next to `main.ts`, since it needs all of them.
 
