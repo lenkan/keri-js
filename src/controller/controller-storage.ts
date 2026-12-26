@@ -92,7 +92,7 @@ export class ControllerStorage {
 
   /** With the stored log of each delegator that something in `text` waits for */
   async verify(text: string): Promise<Verification> {
-    const result = await verify([text]);
+    const result = await verify(text);
     const wanted = new Set(Array.from(result.pending.values(), ({ state }) => state.delegator));
 
     const delegators: Identifier[] = [];
@@ -102,7 +102,7 @@ export class ControllerStorage {
         delegators.push(identifier);
       }
     }
-    return delegators.length === 0 ? result : verify([...delegators, text]);
+    return delegators.length === 0 ? result : verify(text, delegators);
   }
 
   /** Where a witness says that it is. An old message does not replace a newer one. */

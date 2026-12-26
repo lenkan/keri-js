@@ -33,7 +33,7 @@ describe("programs", () => {
       const rotation = alice.rotate({ keys: [second.publicKey], next: [third.publicKeyDigest] });
       alice = Identifier.from(rotation.sign(second));
 
-      const { identifiers } = await verify([encode([alice])]);
+      const { identifiers } = await verify(encode([alice]));
       const loaded = identifiers.get(alice.id);
       assert.ok(loaded);
       assert.deepEqual(loaded.state, alice.state);
@@ -64,7 +64,7 @@ describe("programs", () => {
       alice = Identifier.from(interaction.sign(first));
       alice = Identifier.from(alice.rotate({ keys: [second.publicKey], next: [third.publicKeyDigest] }).sign(second));
 
-      const { identifiers } = await verify([encode([alice])]);
+      const { identifiers } = await verify(encode([alice]));
       const loaded = identifiers.get(alice.id);
       assert.ok(loaded);
       assert.deepEqual(loaded.state, alice.state);
@@ -103,7 +103,7 @@ describe("programs", () => {
         })
         .sign(second);
 
-      const { pending } = await verify([encode([rotation])]);
+      const { pending } = await verify(encode([rotation]));
       const loaded = pending.get(rotation.id);
       assert.ok(loaded);
       assert.deepEqual(loaded.missing.receipts, [w2.publicKey, w3.publicKey, w4.publicKey]);
@@ -140,7 +140,7 @@ describe("programs", () => {
         })
         .sign(second);
 
-      const { pending } = await verify([encode([rotation])]);
+      const { pending } = await verify(encode([rotation]));
       const loaded = pending.get(rotation.id);
       assert.ok(loaded);
       alice = Identifier.from(
@@ -277,7 +277,7 @@ describe("programs", () => {
       company = approve(company, rotation);
       team = Identifier.from(rotation.anchor(company));
 
-      const { identifiers } = await verify([encode([company, team])]);
+      const { identifiers } = await verify(encode([company, team]));
       assert.deepEqual(identifiers.get(team.id)?.state, team.state);
       assert.equal(team.state.version, 2);
     });

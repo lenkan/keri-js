@@ -25,7 +25,7 @@ function witnessIds(): string[] {
 
 async function resolve(oobi: string): Promise<Identifier | undefined> {
   const response = await fetch(new Request(oobi));
-  const { identifiers } = await verify([response.body ?? ""]);
+  const { identifiers } = await verify(response.body ?? "");
   return identifiers.get(response.headers.get("Keri-Aid") ?? "");
 }
 
@@ -122,7 +122,7 @@ describe("keri/witness", () => {
     const [reply] = await Array.fromAsync(readMailbox(response));
 
     assert.equal(reply.id, 0);
-    const { messages } = await verify([sender, reply.message]);
+    const { messages } = await verify([reply.message], [sender]);
     assert.deepEqual(messages[0].data, { text: "Hello" });
   });
 });

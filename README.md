@@ -129,8 +129,8 @@ The holder answers with `holder.exchange(admit(message.said))`. `exchange`, `rep
 import { verify } from "keri";
 import { readGrant } from "keri/ipex";
 
-const known = await verify([stored]);
-const result = await verify([known, received]);
+const known = await verify(stored);
+const result = await verify(received, known);
 
 result.identifiers; // by their `id`, as are `pending` and `registries`
 result.issuances; // by the SAID of the credential
@@ -151,14 +151,16 @@ Then check what `verify` cannot know:
 - `presented.sender` is the issuee when a credential is presented, or the issuer when it is issued to you.
 - `message.current` is true. Otherwise it is signed with keys that have been rotated away.
 
-What you know wins over what you receive, so nobody can hide a revocation you have seen.
+Always pass what you know. It wins over what you receive, so nobody can hide a revocation you have seen. Without it, a sender can leave the revocation out and the credential looks issued.
+
+`result` is what you know the next time. Keep it only when you accept what you received: anyone can make an identifier that verifies. It has the identifiers, pending events, registries and issuances of both, but not a message or a credential that could not be verified yet. `known` can also be a list, such as `[alice]`.
 
 ### Save and restore
 
 ```ts
 await save(encode([event])); // an identifier, or a pending event with the log before it
 
-const { identifiers, pending } = await verify([await load()]);
+const { identifiers, pending } = await verify(await load());
 identifiers.get(event.id); // the part that is complete
 pending.get(event.id)?.missing;
 ```
@@ -167,7 +169,7 @@ pending.get(event.id)?.missing;
 
 ```ts
 const response = await fetch(oobi);
-const { identifiers, messages } = await verify([response.body]);
+const { identifiers, messages } = await verify(response.body);
 
 const witness = identifiers.get(response.headers.get("Keri-Aid"));
 const [location] = messages
@@ -176,7 +178,7 @@ const [location] = messages
 location.data.url; // "https://w1.example.com"
 ```
 
-The OOBI of a controller also has the location of its witness, signed by that witness. Resolve the witness first, and pass the result to `verify` too.
+The OOBI of a controller also has the location of its witness, signed by that witness. Resolve the witness first, and pass the result to `verify` as what is known.
 
 ### Read and write streams
 

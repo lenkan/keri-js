@@ -1,9 +1,8 @@
 import { verify } from "keri";
 import { stream } from "./stream.ts";
 
-const { identifiers, issuances, messages, problems } = await verify([
-  stream,
-]);
+const { identifiers, issuances, messages, problems } =
+  await verify(stream);
 
 for (const { id, events } of identifiers.values()) {
   console.log("Identifier:", id);

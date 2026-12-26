@@ -47,7 +47,7 @@ class Network {
   /** What someone who only asks this witness gets */
   async resolve(witness: string, id: string): Promise<Identifier | undefined> {
     const response = await this.fetch(new Request(`http://${witness}.example/oobi/${id}`));
-    return (await verify([response.body ?? ""])).identifiers.get(id);
+    return (await verify(response.body ?? "")).identifiers.get(id);
   }
 }
 

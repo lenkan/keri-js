@@ -32,7 +32,7 @@ alice.commit(rotation);
 console.log("New key:", alice.state.keys[0]);
 
 // Encode the log, and verify it as someone else would
-const { identifiers } = await verify([encode([alice])]);
+const { identifiers } = await verify(encode([alice]));
 const verified = identifiers.get(alice.id);
 
 console.log("Verified:", verified?.id);
