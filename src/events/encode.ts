@@ -7,11 +7,11 @@ import {
   encodeUtf8,
   type Group,
   type GroupContent,
+  identifiers,
   indexedSignatures,
   keys,
   type numbers,
   type paths,
-  prefixes,
   signatures,
   type TablePrimitive,
   VersionString,
@@ -84,7 +84,7 @@ function sourceSeals(seals: readonly SourceSeal[], major: 1 | 2): Out[] {
       ? []
       : [
           {
-            prefix: decodePrimitive(prefixes, id),
+            id: decodePrimitive(identifiers, id),
             snu: numberPrimitive(sequence, major),
             digest: decodePrimitive(digests, digest),
           },
@@ -109,7 +109,7 @@ function nonTransferableSignatures(couples: readonly NonTransferableSignature[])
       type: "group",
       name: "NonTransReceiptCouples",
       items: couples.map((couple) => ({
-        prefix: decodePrimitive(keys, couple.publicKey),
+        id: decodePrimitive(keys, couple.publicKey),
         sig: decodePrimitive(signatures, couple.signature),
       })),
     },
@@ -121,7 +121,7 @@ function endorsementGroups(endorsements: readonly Endorsement[], major: 1 | 2): 
     establishment
       ? [
           {
-            prefix: decodePrimitive(prefixes, id),
+            id: decodePrimitive(identifiers, id),
             snu: numberPrimitive(establishment.sequence, major),
             digest: decodePrimitive(digests, establishment.digest),
             sigs: controllerSignatures(signatures),
@@ -130,7 +130,7 @@ function endorsementGroups(endorsements: readonly Endorsement[], major: 1 | 2): 
       : [],
   );
   const latest = endorsements.flatMap(({ id, establishment, signatures }) =>
-    establishment ? [] : [{ prefix: decodePrimitive(prefixes, id), sigs: controllerSignatures(signatures) }],
+    establishment ? [] : [{ id: decodePrimitive(identifiers, id), sigs: controllerSignatures(signatures) }],
   );
 
   return [

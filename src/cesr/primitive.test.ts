@@ -5,7 +5,7 @@ import { AID, indexedSig, KEY, SAID, SIGNATURE } from "../../test_utils/samples.
 import type { TablePrimitive } from "./frames.ts";
 import { decodePrimitive, encodePrimitive } from "./primitive.ts";
 import { indexedSignatures } from "./tables/indexed-signatures.ts";
-import { dates, digests, keys, numbers, paths, prefixes, signatures, tags } from "./tables/primitives.ts";
+import { dates, digests, identifiers, keys, numbers, paths, signatures, tags } from "./tables/primitives.ts";
 import type { CodeTable } from "./tables/table.ts";
 
 /** Without the type check, to pass values that do not fit */
@@ -14,16 +14,16 @@ function encodeValue(table: CodeTable, value: object): string {
 }
 
 describe(basename(import.meta.url), () => {
-  test("should read and write a prefix that is a key", () => {
-    const prefix = decodePrimitive(prefixes, AID);
-    assert.equal(prefix.code, "D");
-    assert.equal(encodePrimitive(prefixes, prefix), AID);
+  test("should read and write an identifier that is a key", () => {
+    const id = decodePrimitive(identifiers, AID);
+    assert.equal(id.code, "D");
+    assert.equal(encodePrimitive(identifiers, id), AID);
   });
 
-  test("should read and write a prefix that is a digest", () => {
-    const prefix = decodePrimitive(prefixes, SAID);
-    assert.equal(prefix.code, "E");
-    assert.equal(encodePrimitive(prefixes, prefix), SAID);
+  test("should read and write an identifier that is a digest", () => {
+    const id = decodePrimitive(identifiers, SAID);
+    assert.equal(id.code, "E");
+    assert.equal(encodePrimitive(identifiers, id), SAID);
   });
 
   test("should read and write a key", () => {

@@ -4,12 +4,12 @@ import {
   digests,
   encodePrimitive,
   type GroupContent,
+  identifiers,
   indexedSignatures,
   keys,
   type ParseInput,
   type Primitive,
   parse as parseFrames,
-  prefixes,
   signatures,
 } from "../cesr/main.ts";
 import { type CheckedBody, checkBody, isFieldMap } from "./body.ts";
@@ -76,7 +76,7 @@ function readAttachments(content: readonly Content[]): Attachments {
       case "NonTransReceiptCouples":
         result.nonTransferableSignatures.push(
           ...group.items.map((item) => ({
-            publicKey: encodePrimitive(keys, item.prefix),
+            publicKey: encodePrimitive(keys, item.id),
             signature: encodePrimitive(signatures, item.sig),
           })),
         );
@@ -92,7 +92,7 @@ function readAttachments(content: readonly Content[]): Attachments {
       case "SealSourceTriples":
         result.sourceSeals.push(
           ...group.items.map((item) => ({
-            id: encodePrimitive(prefixes, item.prefix),
+            id: encodePrimitive(identifiers, item.id),
             sequence: readNumber(item.snu),
             digest: encodePrimitive(digests, item.digest),
           })),
@@ -101,7 +101,7 @@ function readAttachments(content: readonly Content[]): Attachments {
       case "TransIdxSigGroups":
         result.endorsements.push(
           ...group.items.map((item) => ({
-            id: encodePrimitive(prefixes, item.prefix),
+            id: encodePrimitive(identifiers, item.id),
             establishment: { sequence: readNumber(item.snu), digest: encodePrimitive(digests, item.digest) },
             signatures: item.sigs.items.map((sig) => encodePrimitive(indexedSignatures, sig.sig)),
           })),
@@ -110,7 +110,7 @@ function readAttachments(content: readonly Content[]): Attachments {
       case "TransLastIdxSigGroups":
         result.endorsements.push(
           ...group.items.map((item) => ({
-            id: encodePrimitive(prefixes, item.prefix),
+            id: encodePrimitive(identifiers, item.id),
             signatures: item.sigs.items.map((sig) => encodePrimitive(indexedSignatures, sig.sig)),
           })),
         );

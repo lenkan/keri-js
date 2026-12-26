@@ -152,7 +152,7 @@ describe(basename(import.meta.url), () => {
       );
 
       assert.strictEqual(response.status, 400);
-      assert.deepEqual(await response.json(), { error: "Witness is not a backer for this AID" });
+      assert.deepEqual(await response.json(), { error: "Witness is not a backer for this identifier" });
     });
 
     test("should say that the body cannot be read", async () => {

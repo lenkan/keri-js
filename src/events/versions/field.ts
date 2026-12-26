@@ -1,4 +1,4 @@
-import { type CodeTable, decodePrimitive, digests, keys, prefixes } from "../../cesr/main.ts";
+import { type CodeTable, decodePrimitive, digests, identifiers, keys } from "../../cesr/main.ts";
 import type { EncodedThreshold } from "../../keys/main.ts";
 
 export interface Field<T = unknown> {
@@ -133,12 +133,12 @@ export const said: Field<string> = { ...primitive("SAID", digests), said: "alway
 export const timestamp = text("timestamp");
 export const nonce = text("nonce");
 
-export const identifier = primitive("identifier", prefixes);
+export const identifier = primitive("identifier", identifiers);
 /** The SAID of the inception, or the only key of the identifier */
-export const inceptedIdentifier: Field<string> = { ...primitive("identifier", prefixes), said: "derived" };
+export const inceptedIdentifier: Field<string> = { ...primitive("identifier", identifiers), said: "derived" };
 /** Never a key, since a key alone would not commit to the delegator or the issuer */
 export const derivedIdentifier: Field<string> = { ...primitive("identifier", digests), said: "always" };
-export const delegator = primitive("delegator", prefixes);
+export const delegator = primitive("delegator", identifiers);
 export const sequenceNumber = hex("sequence number");
 export const priorEvent = primitive("SAID of the prior event", digests);
 export const signingThreshold = threshold("signing threshold");
@@ -154,9 +154,9 @@ export const seals: Field<FieldMap[]> = { name: "seals", is: isList(isFieldMap) 
 
 export const receiptedEvent = primitive("SAID of the receipted event", digests);
 
-export const sender = primitive("sender", prefixes);
-export const senderOrEmpty = primitiveOrEmpty("sender", prefixes);
-export const recipientOrEmpty = primitiveOrEmpty("recipient", prefixes);
+export const sender = primitive("sender", identifiers);
+export const senderOrEmpty = primitiveOrEmpty("sender", identifiers);
+export const recipientOrEmpty = primitiveOrEmpty("recipient", identifiers);
 export const exchangeOrEmpty = primitiveOrEmpty("SAID of the first message of the exchange", digests);
 export const priorMessageOrEmpty = primitiveOrEmpty("SAID of the prior message", digests);
 export const route = text("route");
@@ -165,7 +165,7 @@ export const query = map("query");
 export const attributes = map("attributes");
 export const embeds = map("embedded messages") as Field<Record<string, string | FieldMap>>;
 
-export const issuer = primitive("issuer", prefixes);
+export const issuer = primitive("issuer", identifiers);
 export const registry = primitive("registry", digests);
 export const credential = primitive("SAID of the credential", digests);
 export const schema = primitive("SAID of the schema", digests);

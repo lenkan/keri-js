@@ -1,4 +1,4 @@
-import { decodePrimitive, keys, prefixes, VersionString } from "../cesr/main.ts";
+import { decodePrimitive, identifiers, keys, VersionString } from "../cesr/main.ts";
 import {
   type DipEventBody,
   type DrtEventBody,
@@ -119,7 +119,7 @@ function verifyInception(body: Inception): void {
   // Covers `i` too, unless it is a key.
   verifyEventSaid(body);
 
-  if (body.t === "dip" || !Object.hasOwn(keys.codes, decodePrimitive(prefixes, body.i).code)) {
+  if (body.t === "dip" || !Object.hasOwn(keys.codes, decodePrimitive(identifiers, body.i).code)) {
     return;
   }
 

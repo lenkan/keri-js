@@ -14,7 +14,7 @@ import {
 export interface CredentialSubject {
   /** Subject SAID */
   d: string;
-  /** Issuee AID */
+  /** Identifier of the issuee */
   i?: string;
   /** Issuance timestamp */
   dt?: string;
