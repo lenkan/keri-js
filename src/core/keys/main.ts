@@ -1,10 +1,4 @@
-/**
- * Keys, the signatures made with them, and how many of them are enough.
- *
- * Everything here is below any particular message type: a `Signer` does not know
- * what it is signing, and `verifySignature` does not know which log the key came
- * from. Attaching a signature to a message is each protocol's own job.
- */
+/** Keys, the signatures made with them, and how many of them are enough. */
 export { type DigestCode, digest, digestCode, digestWith, indexOfCommitment } from "./digest.ts";
 export { type GenerateKeyPairOptions, generateKeyPair, isTransferable, type KeyPair } from "./key-pair.ts";
 export {

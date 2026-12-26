@@ -32,20 +32,13 @@ export interface Store {
   last(prefix: string): Promise<string | null>;
 
   /**
-   * `put` for a key that must not already exist — false when it did, rather than
-   * a throw. The same split Elasticsearch draws between `op_type=index` and
-   * `op_type=create`.
+   * Writes only when the key does not exist, atomically. False when it does. Use the conditional write of the
+   * backend, such as `ON CONFLICT DO NOTHING`, a versionstamp check or `attribute_not_exists`.
    *
    * It decides which event is the first one seen at a sequence number, which is
    * the only one that gets a receipt. For a controller, it is the only one that
-   * leaves it.
-   *
-   * Mailbox ordinals are allocated by reading the tail and writing the next one,
-   * which two concurrent deposits would both resolve to the same value — the
-   * later write silently replacing the earlier deposit. Every backend worth
-   * storing a witness in has a conditional write (`ON CONFLICT DO NOTHING`, a
-   * versionstamp check, `attribute_not_exists`), so this is not optional: a
-   * store with one writer simply never loses the race.
+   * leaves it. It also keeps two concurrent deposits in a mailbox from getting
+   * the same ordinal, where one would replace the other.
    */
   create(key: string, value: string): Promise<boolean>;
 }

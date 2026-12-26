@@ -1,10 +1,8 @@
 /**
  * A KERI witness: receipts key events, holds mailboxes, and serves OOBIs.
  *
- * Unlike the rest of the package this one has a shape — it hands back a
- * `fetch(request)` and reads and writes through a `Store` you supply. It still
- * does no I/O of its own: the request comes from your runtime and the storage
- * is yours, so the same `Witness` runs on Workers, Deno, Node and Lambda.
+ * You supply the `Store`, and pass each request to its `fetch`. It does no I/O of its own, so it runs on Workers,
+ * Deno, Node and Lambda.
  */
 
 export type { Logger } from "./logger.ts";

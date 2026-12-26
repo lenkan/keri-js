@@ -12,7 +12,6 @@ import {
   verifyCredentialSaid,
 } from "./credential-message.ts";
 
-/** A document, and nothing about its status. The `Issuance` it comes from says whether it is revoked. */
 export interface Credential {
   readonly said: string;
   readonly schema: string;

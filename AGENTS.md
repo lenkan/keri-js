@@ -44,6 +44,15 @@ npm run check           # tsc --noEmit
 
 Default to none. A name and a type usually carry the intent already, and a comment that restates them is noise that goes stale. Write one only for something the code cannot say: a footgun, an ordering dependency, an invariant enforced elsewhere, a deliberate deviation from an obvious alternative. One line beats three. Never preface a function with a sentence that paraphrases its signature.
 
+Write for a reader who has only the code in front of them. Do not record what changed, what was discussed, or what something is not, unless a reader would get it wrong without being told. The reason for a change goes in the commit message. After a round of feedback, reread the comments you added, and delete those that answer the feedback.
+
+- Bad: `/** By the SAID of the credential. Not one that its issuer has revoked in a log without the revocation itself. */` The second sentence is the bug that was just fixed.
+- Good: `/** By the SAID of the credential */`
+- Bad: `/** The load, not its result. […] which caching the resolved value could not do. */` It argues against an alternative that is not in the code.
+- Good: `/** Holds the promise, so that a write also drops a load in flight. */`
+
+A "not" is right when it warns of a trap: `// Not event.missing, which is about the first incomplete event`.
+
 ## Markdown
 
 One line per paragraph or list item. No manual word wrapping.

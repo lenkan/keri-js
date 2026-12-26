@@ -49,7 +49,6 @@ export function grant(args: GrantArgs): ExchangeArgs {
   };
 }
 
-/** Accepts the grant with this SAID. Like KERIpy, it names the grant and not its sender. */
 export function admit(grantSaid: string, options: AdmitOptions = {}): ExchangeArgs {
   return { route: "/ipex/admit", prior: grantSaid, data: { m: options.note ?? "" } };
 }

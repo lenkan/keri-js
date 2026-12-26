@@ -56,8 +56,7 @@ interface Signable<T> {
 }
 
 /**
- * Makes identifiers with keys of its keystore, and stores their logs. It takes the `id` of an identifier and not an
- * `Identifier`, since one that you hold may be old.
+ * Makes identifiers with keys of its keystore, and stores their logs.
  *
  * `incept`, `rotate` and `interact` sign an event and store it, and send it to nobody. The event counts when it is
  * complete, and until then no other can follow it.

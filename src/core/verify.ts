@@ -45,7 +45,7 @@ export interface Verification {
   /** Valid events that still lack something. `identifiers` has the ones before them, if they are complete. */
   readonly pending: ReadonlyMap<string, PendingEvent>;
   readonly registries: ReadonlyMap<string, Registry>;
-  /** By the SAID of the credential. Not one that its issuer has revoked in a log without the revocation itself. */
+  /** By the SAID of the credential */
   readonly issuances: ReadonlyMap<string, Issuance>;
   /** Signed by a sender that is in `identifiers`. Only those that are new in this call. */
   readonly messages: readonly SignedMessage[];
@@ -453,10 +453,7 @@ class Run {
     }
   }
 
-  /**
-   * The log of the issuer can say that a credential is revoked when the revocation itself was left out. Also for what
-   * is known, since the log can be newer.
-   */
+  /** A sender can leave out a revocation, but not its anchor in the log of the issuer. */
   #dropRevoked(): void {
     const revoked = new Map<string, Set<unknown>>();
 
