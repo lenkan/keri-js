@@ -70,6 +70,12 @@ describe(basename(import.meta.url), () => {
     assert.doesNotThrow(() => verifyCredentialSaid(encodeEvent({ ...body, a })));
   });
 
+  test("should throw on an issuee that is not a string", () => {
+    const issuee = { id: args.issuer } as unknown as string;
+
+    assert.throws(() => createCredential({ ...args, issuee, claims: {} }), /The issuee is not a string/);
+  });
+
   test("should throw on a body that was changed outside its sections", () => {
     const { body } = createCredential({ ...args, claims: {} });
 

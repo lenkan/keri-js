@@ -82,6 +82,9 @@ export function createExchange(sender: Sender, args: ExchangeArgs): ExchangeMess
   verifyKeyOrder(args.query, "query");
 
   const recipient = args.recipient ?? "";
+  if (typeof recipient !== "string") {
+    throw new Error("The recipient is not a string, such as the `id` of an identifier");
+  }
   const fields = {
     p: args.prior ?? "",
     dt: timestamp(args.timestamp),

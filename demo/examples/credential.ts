@@ -4,18 +4,20 @@ import {
   digest,
   encode,
   generateKeyPair,
+  Identifier,
+  Issuance,
   incept,
   issue,
-  revoke,
+  Registry,
   verify,
 } from "keri";
 
 const key0 = generateKeyPair();
 const key1 = generateKeyPair();
 const next = [key1.publicKeyDigest];
-let acme = incept({ keys: [key0.publicKey], next })
-  .sign(key0)
-  .commit();
+const acme = Identifier.from(
+  incept({ keys: [key0.publicKey], next }).sign(key0),
+);
 const alice = incept({
   keys: [generateKeyPair().publicKey],
   next,
@@ -23,8 +25,8 @@ const alice = incept({
 
 // Create a registry, which records what is issued and revoked
 const creating = createRegistry(acme);
-acme = acme.interact([creating.seal]).sign(key0).commit();
-const registry = creating.anchor(acme).commit();
+acme.commit(acme.interact([creating.seal]).sign(key0));
+const registry = Registry.from(creating.anchor(acme));
 
 const credential = createCredential({
   registry,
@@ -35,21 +37,18 @@ const credential = createCredential({
 
 // Issue it, by anchoring it in the log of Acme
 const issuing = issue(credential);
-acme = acme.interact([issuing.seal]).sign(key0).commit();
-const issuance = issuing.anchor(acme).commit();
+acme.commit(acme.interact([issuing.seal]).sign(key0));
+const issuance = Issuance.from(issuing.anchor(acme));
 
 const issued = encode([acme, registry, issuance]);
 const before = await verify([issued]);
 console.log("Claims:", credential.claims);
 console.log("Status:", before.issuances.get(credential.said)?.status);
 
-const revoking = revoke(issuance);
-acme = acme.interact([revoking.seal]).sign(key0).commit();
-const revoked = encode([
-  acme,
-  registry,
-  revoking.anchor(acme).commit(),
-]);
+const revoking = issuance.revoke();
+acme.commit(acme.interact([revoking.seal]).sign(key0));
+issuance.commit(revoking.anchor(acme));
+const revoked = encode([acme, registry, issuance]);
 
 // Verify the old stream again, now that the revocation is known
 const known = await verify([revoked]);

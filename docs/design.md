@@ -11,12 +11,13 @@ With `keri` you hold verified logs, propose events, and add the evidence they ne
 5. **Keys can be anywhere.** `sign` takes a signature as well as a signer, so signing can be async and on another machine. Only `parse` and `verify` are async, since they read streams.
 6. **The version is chosen once, in `incept`.** What follows in a log is of its version, and a receipt is of the version of its event.
 
-No network, no storage, no `node:` imports, and values are never modified.
+No network, no storage and no `node:` imports. Values are never modified: only `commit` changes something, and only a log.
 
 ## Decisions
 
-- Evidence is signatures, receipts and anchors, with one method for each: `sign`, `receipt` and `anchor`. They throw on evidence that is not valid. Someone who wants to drop it catches the error.
-- A log takes receipts and signatures that arrive after the commit.
+- Evidence is signatures, receipts and anchors, with one method for each: `sign`, `attach` and `anchor`. `attach` takes receipts and signed copies, as they arrive in a stream. They throw on evidence that is not valid. Someone who wants to drop it catches the error.
+- `commit` changes a log in place. With a new value for each event, keeping the old one by mistake would fork the identifier.
+- Receipts and signatures that arrive after the commit are committed like an event: the log takes an event that it has already.
 - A log does not know about registries, credentials or IPEX. It anchors seals. A registry and an issuance are logs of their own.
 - `verify` does not call back to load anything. What is known is passed in.
 - The functions that make a bare message, with nothing checked, are not public. Two ways to do it is how checks get skipped.

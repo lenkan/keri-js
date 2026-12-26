@@ -5,11 +5,13 @@ import {
   createCredential,
   createRegistry,
   generateKeyPair,
-  type Identifier,
+  Identifier,
+  Issuance,
   incept,
   issue,
-  revoke,
+  Registry,
   type Seal,
+  SignedMessage,
 } from "../main.ts";
 import { admit, grant, readAdmit, readGrant } from "./main.ts";
 
@@ -19,19 +21,17 @@ const GRANT = "EEXV71avZSL6fKJnQky_oxHqRPlNYR3zNGD-OpJe0DJa";
 const [key, next] = [generateKeyPair(), generateKeyPair()];
 
 function anchor(issuer: Identifier, seal: Seal): Identifier {
-  return issuer.interact([seal]).sign(key).commit();
+  return Identifier.from(issuer.interact([seal]).sign(key));
 }
 
 function issued() {
-  let issuer = incept({ keys: [key.publicKey], next: [next.publicKeyDigest] })
-    .sign(key)
-    .commit();
+  let issuer = Identifier.from(incept({ keys: [key.publicKey], next: [next.publicKeyDigest] }).sign(key));
   const creating = createRegistry(issuer);
   issuer = anchor(issuer, creating.seal);
-  const registry = creating.anchor(issuer).commit();
+  const registry = Registry.from(creating.anchor(issuer));
   const issuing = issue(createCredential({ registry, schema: SCHEMA, issuee: HOLDER, claims: {} }));
   issuer = anchor(issuer, issuing.seal);
-  return { issuer, issuance: issuing.anchor(issuer).commit() };
+  return { issuer, issuance: Issuance.from(issuing.anchor(issuer)) };
 }
 
 describe(basename(import.meta.url), () => {
@@ -39,7 +39,7 @@ describe(basename(import.meta.url), () => {
     test("should be read back from the signed message", () => {
       const { issuer, issuance } = issued();
       const granting = issuer.exchange(grant({ issuance, recipient: HOLDER, note: "Your LEI" }));
-      const message = granting.sign(key).commit();
+      const message = SignedMessage.from(granting.sign(key));
 
       assert.deepEqual(readGrant(message), {
         said: message.said,
@@ -59,8 +59,8 @@ describe(basename(import.meta.url), () => {
 
     test("should throw on a credential that is revoked", () => {
       const { issuer, issuance } = issued();
-      const revoking = revoke(issuance);
-      const revoked = revoking.anchor(anchor(issuer, revoking.seal)).commit();
+      const revoking = issuance.revoke();
+      const revoked = Issuance.from(revoking.anchor(anchor(issuer, revoking.seal)));
 
       assert.throws(() => grant({ issuance: revoked, recipient: HOLDER }), /is revoked/);
     });
@@ -69,10 +69,7 @@ describe(basename(import.meta.url), () => {
   describe("admit", () => {
     test("should be read back from the signed message", () => {
       const { issuer } = issued();
-      const message = issuer
-        .exchange(admit(GRANT, { note: "Thanks" }))
-        .sign(key)
-        .commit();
+      const message = SignedMessage.from(issuer.exchange(admit(GRANT, { note: "Thanks" })).sign(key));
 
       assert.deepEqual(readAdmit(message), {
         said: message.said,
@@ -91,14 +88,14 @@ describe(basename(import.meta.url), () => {
     test("should give null for another message", () => {
       const { issuer } = issued();
 
-      assert.equal(readGrant(issuer.exchange(admit(GRANT)).sign(key).commit()), null);
+      assert.equal(readGrant(SignedMessage.from(issuer.exchange(admit(GRANT)).sign(key))), null);
     });
 
     test("should give null for a grant without a credential", () => {
       const { issuer } = issued();
       const message = issuer.exchange({ route: "/ipex/grant", recipient: HOLDER, data: { m: "", i: HOLDER } });
 
-      assert.equal(readGrant(message.sign(key).commit()), null);
+      assert.equal(readGrant(SignedMessage.from(message.sign(key))), null);
     });
   });
 
@@ -107,14 +104,14 @@ describe(basename(import.meta.url), () => {
       const { issuer, issuance } = issued();
       const message = issuer.exchange(grant({ issuance, recipient: HOLDER }));
 
-      assert.equal(readAdmit(message.sign(key).commit()), null);
+      assert.equal(readAdmit(SignedMessage.from(message.sign(key))), null);
     });
 
     test("should give null for an admit that names no grant", () => {
       const { issuer } = issued();
       const message = issuer.exchange({ route: "/ipex/admit", data: { m: "" } });
 
-      assert.equal(readAdmit(message.sign(key).commit()), null);
+      assert.equal(readAdmit(SignedMessage.from(message.sign(key))), null);
     });
   });
 });

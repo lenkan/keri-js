@@ -128,7 +128,7 @@ State-preserving — anchors external data via seals in `a`. Signed by current k
 
 Field order: `[v, t, d, i, s]`.
 
-Body is just a reference to a key event; the signatures are attached via CESR groups, and are over the **receipted event's** bytes, not the receipt's. A witness names itself by its position in the event's `b`, using the `WitnessIdxSigs` group (count code `B` in v1, `L` in v2); anyone else non-transferable names itself by prefix, using `NonTransReceiptCouples` (`C` in v1, `M` in v2) carrying `(prefix, signature)` couples. `event.receipt(receipt)` turns a couple whose prefix is in `b` into an indexed signature, and ignores the couples of anyone else. Transferable signers use a `TransIdxSigGroups` seal instead, which this codebase does not read on a receipt.
+Body is just a reference to a key event; the signatures are attached via CESR groups, and are over the **receipted event's** bytes, not the receipt's. A witness names itself by its position in the event's `b`, using the `WitnessIdxSigs` group (count code `B` in v1, `L` in v2); anyone else non-transferable names itself by prefix, using `NonTransReceiptCouples` (`C` in v1, `M` in v2) carrying `(prefix, signature)` couples. `event.attach(receipt)` turns a couple whose prefix is in `b` into an indexed signature, and ignores the couples of anyone else. Transferable signers use a `TransIdxSigGroups` seal instead, which this codebase does not read on a receipt.
 
 In v1 the attachments of an `rct` and an `exn` are not in an attachment group, as KERIpy's habitat writes them. KERIpy's controller depends on it for a receipt: it strips one count code off the receipt a witness returns, and forwards the rest to the other witnesses.
 

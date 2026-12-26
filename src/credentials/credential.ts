@@ -90,6 +90,11 @@ export function createCredential(args: CredentialMessageArgs): CredentialMessage
     throw new Error(`"${metadata}" is not a claim, it is a field of the attribute section`);
   }
 
+  // An object here would be written as `{}` without complaint
+  if (args.issuee && typeof args.issuee !== "string") {
+    throw new Error("The issuee is not a string, such as the `id` of an identifier");
+  }
+
   verifyKeyOrder(args.claims, "claims");
   verifyKeyOrder(args.edges, "edges");
   verifyKeyOrder(args.rules, "rules");

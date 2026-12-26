@@ -6,7 +6,7 @@ import {
   digest,
   encode,
   generateKeyPair,
-  type Identifier,
+  Identifier,
   incept,
   type KeyEventMessage,
   type KeyPair,
@@ -28,15 +28,10 @@ describe("programs", () => {
     test("should create, interact, rotate, store and load in version 1", async () => {
       const [first, second, third] = [generateKeyPair(), generateKeyPair(), generateKeyPair()];
 
-      let alice = incept({ keys: [first.publicKey], next: [second.publicKeyDigest] })
-        .sign(first)
-        .commit();
-      alice = alice
-        .interact([{ kind: "digest", digest: digest(contract) }])
-        .sign(first)
-        .commit();
+      let alice = Identifier.from(incept({ keys: [first.publicKey], next: [second.publicKeyDigest] }).sign(first));
+      alice = Identifier.from(alice.interact([{ kind: "digest", digest: digest(contract) }]).sign(first));
       const rotation = alice.rotate({ keys: [second.publicKey], next: [third.publicKeyDigest] });
-      alice = rotation.sign(second).commit();
+      alice = Identifier.from(rotation.sign(second));
 
       const { identifiers: logs } = await verify([encode([alice])]);
       const loaded = logs.get(alice.id);
@@ -62,15 +57,12 @@ describe("programs", () => {
     test("should create, interact, rotate, store and load in version 2", async () => {
       const [first, second, third] = [generateKeyPair(), generateKeyPair(), generateKeyPair()];
 
-      let alice = incept({ version: 2, keys: [first.publicKey], next: [second.publicKeyDigest] })
-        .sign(first)
-        .commit();
+      let alice = Identifier.from(
+        incept({ version: 2, keys: [first.publicKey], next: [second.publicKeyDigest] }).sign(first),
+      );
       const interaction = alice.interact([{ kind: "digest", digest: digest(contract) }]);
-      alice = interaction.sign(first).commit();
-      alice = alice
-        .rotate({ keys: [second.publicKey], next: [third.publicKeyDigest] })
-        .sign(second)
-        .commit();
+      alice = Identifier.from(interaction.sign(first));
+      alice = Identifier.from(alice.rotate({ keys: [second.publicKey], next: [third.publicKeyDigest] }).sign(second));
 
       const { identifiers: logs } = await verify([encode([alice])]);
       const loaded = logs.get(alice.id);
@@ -93,13 +85,13 @@ describe("programs", () => {
         witnesses: [w1.publicKey, w2.publicKey, w3.publicKey],
         witnessThreshold: 2,
       }).sign(first);
-      inception = inception.receipt(createReceipt(inception, w1));
+      inception = inception.attach(createReceipt(inception, w1));
       assert.deepEqual(inception.missing.receipts, [w2.publicKey, w3.publicKey]);
-      inception = inception.receipt(createReceipt(inception, w2));
+      inception = inception.attach(createReceipt(inception, w2));
       assert.deepEqual(inception.missing.receipts, []);
 
-      let alice = inception.commit();
-      alice = alice.receipt(createReceipt(inception, w3));
+      let alice = Identifier.from(inception);
+      alice.commit(inception.attach(createReceipt(inception, w3)));
       assert.equal(alice.messages[0].witnessSignatures.length, 3);
 
       const rotation = alice
@@ -116,11 +108,9 @@ describe("programs", () => {
       assert.ok(loaded);
       assert.deepEqual(loaded.missing.receipts, [w2.publicKey, w3.publicKey, w4.publicKey]);
 
-      alice = loaded
-        .receipt(createReceipt(loaded, w2))
-        .receipt(createReceipt(loaded, w3))
-        .receipt(createReceipt(loaded, w4))
-        .commit();
+      alice = Identifier.from(
+        loaded.attach(createReceipt(loaded, w2)).attach(createReceipt(loaded, w3)).attach(createReceipt(loaded, w4)),
+      );
       assert.deepEqual(alice.state.witnesses, [w2.publicKey, w3.publicKey, w4.publicKey]);
     });
 
@@ -135,11 +125,11 @@ describe("programs", () => {
         witnesses: [w1.publicKey, w2.publicKey, w3.publicKey],
         witnessThreshold: 2,
       }).sign(first);
-      inception = inception.receipt(createReceipt(inception, w1));
-      inception = inception.receipt(createReceipt(inception, w2));
+      inception = inception.attach(createReceipt(inception, w1));
+      inception = inception.attach(createReceipt(inception, w2));
 
-      let alice = inception.commit();
-      alice = alice.receipt(createReceipt(inception, w3));
+      let alice = Identifier.from(inception);
+      alice.commit(inception.attach(createReceipt(inception, w3)));
 
       const rotation = alice
         .rotate({
@@ -153,11 +143,9 @@ describe("programs", () => {
       const { pending } = await verify([encode([rotation])]);
       const loaded = pending.get(rotation.id);
       assert.ok(loaded);
-      alice = loaded
-        .receipt(createReceipt(loaded, w2))
-        .receipt(createReceipt(loaded, w3))
-        .receipt(createReceipt(loaded, w4))
-        .commit();
+      alice = Identifier.from(
+        loaded.attach(createReceipt(loaded, w2)).attach(createReceipt(loaded, w3)).attach(createReceipt(loaded, w4)),
+      );
       assert.equal(alice.state.version, 2);
       assert.deepEqual(alice.state.witnesses, [w2.publicKey, w3.publicKey, w4.publicKey]);
     });
@@ -191,14 +179,14 @@ describe("programs", () => {
 
       const fromPhone = await sign(phone, encode([inception.message]), null);
       const [fromServer] = await keyEvents(await approve(encode([inception.message]), null));
-      let group = inception.merge(fromServer).commit();
+      let group = Identifier.from(inception.attach(fromServer));
 
       const signed = group.interact([{ kind: "digest", digest: digest(contract) }]).sign(laptop);
       const [approved] = await keyEvents(await approve(encode([signed.message]), group));
-      group = signed.merge(approved).commit();
+      group = Identifier.from(signed.attach(approved));
 
       const [late] = await keyEvents(fromPhone);
-      group = group.merge(late);
+      group.commit(propose(late, group));
 
       assert.equal(group.messages[0].signatures.length, 3);
       assert.equal(group.messages[1].signatures.length, 2);
@@ -216,14 +204,14 @@ describe("programs", () => {
 
       const fromPhone = await sign(phone, encode([inception.message]), null);
       const [fromServer] = await keyEvents(await approve(encode([inception.message]), null));
-      let group = inception.merge(fromServer).commit();
+      let group = Identifier.from(inception.attach(fromServer));
 
       const signed = group.interact([{ kind: "digest", digest: digest(contract) }]).sign(laptop);
       const [approved] = await keyEvents(await approve(encode([signed.message]), group));
-      group = signed.merge(approved).commit();
+      group = Identifier.from(signed.attach(approved));
 
       const [late] = await keyEvents(fromPhone);
-      group = group.merge(late);
+      group.commit(propose(late, group));
 
       assert.equal(group.messages[0].signatures.length, 3);
       assert.equal(group.state.version, 2);
@@ -235,14 +223,12 @@ describe("programs", () => {
 
     function createCompany(version: 1 | 2): Identifier {
       const [key, next] = companyKeys;
-      return incept({ version, keys: [key.publicKey], next: [next.publicKeyDigest] })
-        .sign(key)
-        .commit();
+      return Identifier.from(incept({ version, keys: [key.publicKey], next: [next.publicKeyDigest] }).sign(key));
     }
 
     /** The company anchors the event, and gives its log back */
     function approve(company: Identifier, event: PendingEvent): Identifier {
-      return company.interact([event.seal]).sign(companyKeys[0]).commit();
+      return Identifier.from(company.interact([event.seal]).sign(companyKeys[0]));
     }
 
     test("should be anchored by its delegator at inception and rotation in version 1", async () => {
@@ -257,15 +243,14 @@ describe("programs", () => {
       assert.equal(inception.missing.anchor, company.id);
 
       company = approve(company, inception);
-      let team = inception.anchor(company).commit();
+      let team = Identifier.from(inception.anchor(company));
 
       const rotation = team.rotate({ keys: [second.publicKey], next: [third.publicKeyDigest] }).sign(second);
       assert.equal(rotation.missing.anchor, company.id);
 
       company = approve(company, rotation);
-      team = rotation.anchor(company).commit();
+      team = Identifier.from(rotation.anchor(company));
 
-      assert.equal(team.delegator, company);
       assert.equal(team.state.delegator, company.id);
       assert.deepEqual(
         team.messages.map((message) => message.sourceSeals),
@@ -285,12 +270,12 @@ describe("programs", () => {
       }).sign(first);
 
       company = approve(company, inception);
-      let team = inception.anchor(company).commit();
+      let team = Identifier.from(inception.anchor(company));
 
       const rotation = team.rotate({ keys: [second.publicKey], next: [third.publicKeyDigest] }).sign(second);
 
       company = approve(company, rotation);
-      team = rotation.anchor(company).commit();
+      team = Identifier.from(rotation.anchor(company));
 
       const { identifiers: logs } = await verify([encode([company, team])]);
       assert.deepEqual(logs.get(team.id)?.state, team.state);

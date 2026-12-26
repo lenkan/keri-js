@@ -17,13 +17,22 @@ import * as Registries from "../registries/main.ts";
 import { findAnchoring, type Identifier } from "./key-event-log.ts";
 
 /** Not signed. It counts when the issuer has anchored its seal. */
-export interface PendingTransaction<Log> {
+export interface PendingRegistry {
+  /** Of the registry */
+  readonly id: string;
   readonly seal: EventSeal;
   readonly messages: readonly KeriMessage[];
   /** The log of the issuer, where the anchor is looked up. Throws when it is not there. */
-  anchor(issuer: Identifier): PendingTransaction<Log>;
-  /** Throws until it is anchored. */
-  commit(): Log;
+  anchor(issuer: Identifier): PendingRegistry;
+}
+
+/** An issuance or a revocation. Not signed: it counts when the issuer has anchored its seal. */
+export interface PendingIssuance {
+  readonly credential: Credential;
+  readonly seal: EventSeal;
+  readonly messages: readonly KeriMessage[];
+  /** The log of the issuer, where the anchor is looked up. Throws when it is not there. */
+  anchor(issuer: Identifier): PendingIssuance;
 }
 
 export interface Registry {
@@ -48,7 +57,7 @@ export interface Credential {
   readonly messages: readonly KeriMessage[];
 }
 
-/** Made by `issue` and `verify`. The times are what the issuer says. */
+/** Made by `Issuance.from` and `verify`. The times are what the issuer says. */
 export interface Issuance {
   readonly credential: Credential;
   readonly status: "issued" | "revoked";
@@ -58,6 +67,14 @@ export interface Issuance {
   readonly anchor: KeyEventMessage;
   /** The credential, and its issuance and revocation */
   readonly messages: readonly KeriMessage[];
+
+  /** Throws when it is revoked already. */
+  revoke(options?: RevokeOptions): PendingIssuance;
+  /**
+   * The issuance or the revocation of this credential, once it is anchored. One that is here already is accepted
+   * again. Throws, and changes nothing, when it disagrees or is not anchored.
+   */
+  commit(event: PendingIssuance): void;
 }
 
 export interface RegistryOptions {
@@ -96,34 +113,110 @@ class RegistryLog implements Registry {
   }
 }
 
-class IssuanceLog implements Issuance {
-  readonly credential: Credential;
-  readonly status: "issued" | "revoked";
-  readonly issuedAt: Date;
-  readonly revokedAt: Date | null;
-  readonly anchor: KeyEventMessage;
-  readonly messages: readonly KeriMessage[];
+type IssuanceState = Pick<Issuance, "credential" | "status" | "issuedAt" | "revokedAt" | "anchor" | "messages">;
 
-  constructor(issuance: Issuance) {
-    this.credential = issuance.credential;
-    this.status = issuance.status;
-    this.issuedAt = issuance.issuedAt;
-    this.revokedAt = issuance.revokedAt;
-    this.anchor = issuance.anchor;
-    this.messages = issuance.messages;
+class IssuanceLog implements Issuance {
+  #state: IssuanceState;
+
+  constructor(state: IssuanceState) {
+    this.#state = state;
+  }
+
+  get credential(): Credential {
+    return this.#state.credential;
+  }
+
+  get status(): "issued" | "revoked" {
+    return this.#state.status;
+  }
+
+  get issuedAt(): Date {
+    return this.#state.issuedAt;
+  }
+
+  get revokedAt(): Date | null {
+    return this.#state.revokedAt;
+  }
+
+  get anchor(): KeyEventMessage {
+    return this.#state.anchor;
+  }
+
+  get messages(): readonly KeriMessage[] {
+    return this.#state.messages;
+  }
+
+  revoke(options: RevokeOptions = {}): PendingIssuance {
+    verifyIssued(this);
+
+    const state = this.#state;
+    const { credential, messages } = state;
+    const event = Registries.revoke({
+      credential: credential.said,
+      registry: credential.registry,
+      issuance: signedBody(readIssuanceEvent(this)).d,
+      timestamp: options.timestamp,
+    });
+
+    return new PendingIssuanceEvent(credential, {
+      issuer: credential.issuer,
+      event,
+      before: messages,
+      finish: (anchoring) => revoked(state, event, anchoring),
+      anchoring: null,
+    });
+  }
+
+  commit(event: PendingIssuance): void {
+    const next = finishIssuance(event);
+    if (next.credential.said !== this.credential.said) {
+      throw new Error(`It is of ${next.credential.said}, not ${this.credential.said}`);
+    }
+
+    // The issuance, and then the revocation
+    for (const position of [1, 2]) {
+      const [mine, theirs] = [this.messages[position], next.messages[position]];
+      if (mine && theirs && signedBody(mine).d !== signedBody(theirs).d) {
+        throw new Error(`Event ${signedBody(theirs).d} disagrees with ${signedBody(mine).d}, which the log has`);
+      }
+    }
+
+    if (next.status === "revoked" && this.status === "issued") {
+      const messages = [...this.messages, ...next.messages.slice(this.messages.length)];
+      this.#state = { ...this.#state, status: next.status, revokedAt: next.revokedAt, messages };
+    }
   }
 }
 
+export const Registry: { from(event: PendingRegistry): Registry } = {
+  from(event) {
+    if (!(event instanceof PendingRegistryEvent)) {
+      throw new Error("Not a pending registry made by keri");
+    }
+    return finish(event.transaction);
+  },
+};
+
+export const Issuance: { from(event: PendingIssuance): Issuance } = {
+  from(event) {
+    return new IssuanceLog(finishIssuance(event));
+  },
+};
+
 /** Throws on an issuer in version 2, whose registries, credentials and grants are not supported yet. */
-export function createRegistry(issuer: Identifier, options: RegistryOptions = {}): PendingTransaction<Registry> {
+export function createRegistry(issuer: Identifier, options: RegistryOptions = {}): PendingRegistry {
   const { id, state } = issuer;
   if (state.version !== 1) {
     throw new Error(`${id} is in version ${state.version}, and registries are only supported in version 1`);
   }
 
   const event = Registries.incept({ issuer: id, nonce: options.nonce });
-  return new Pending(id, event, [], (anchoring) => {
-    return new RegistryLog(signedBody(event).i, id, [attachSourceSeal(event, anchoring)]);
+  return new PendingRegistryEvent({
+    issuer: id,
+    event,
+    before: [],
+    finish: (anchoring) => new RegistryLog(signedBody(event).i, id, [attachSourceSeal(event, anchoring)]),
+    anchoring: null,
   });
 }
 
@@ -132,30 +225,22 @@ export function createCredential(args: CredentialArgs): Credential {
   return readCredential(Credentials.createCredential({ ...args, issuer, registry }));
 }
 
-export function issue(credential: Credential, options: IssueOptions = {}): PendingTransaction<Issuance> {
+export function issue(credential: Credential, options: IssueOptions = {}): PendingIssuance {
   const [message] = credential.messages;
   if (message?.kind !== "credential") {
     throw new Error(`${credential.said} has no credential message`);
   }
 
   // From the message and not from the other fields, which someone can have changed in a copy
-  const { said, registry, issuer } = readCredential(message);
-  const event = Registries.issue({ credential: said, registry, timestamp: options.timestamp });
-  return new Pending(issuer, event, [message], (anchoring) => issued(message, event, anchoring));
-}
-
-/** Throws when it is revoked already, or not an issuance that `issue` or `verify` made. */
-export function revoke(issuance: Issuance, options: RevokeOptions = {}): PendingTransaction<Issuance> {
-  verifyIssued(issuance);
-
-  const { credential, messages } = issuance;
-  const event = Registries.revoke({
-    credential: credential.said,
-    registry: credential.registry,
-    issuance: signedBody(readIssuanceEvent(issuance)).d,
-    timestamp: options.timestamp,
+  const read = readCredential(message);
+  const event = Registries.issue({ credential: read.said, registry: read.registry, timestamp: options.timestamp });
+  return new PendingIssuanceEvent(read, {
+    issuer: read.issuer,
+    event,
+    before: [message],
+    finish: (anchoring) => issued(message, event, anchoring),
+    anchoring: null,
   });
-  return new Pending(credential.issuer, event, messages, (anchoring) => revoked(issuance, event, anchoring));
 }
 
 /** A registry, from its inception and the log of its issuer. Throws when the issuer has not anchored it. */
@@ -195,7 +280,7 @@ export function loadIssuance(
   }
   verifyEventSaid(body);
 
-  return issued(message, issuance, requireAnchoring(issuer, body));
+  return new IssuanceLog(issued(message, issuance, requireAnchoring(issuer, body)));
 }
 
 /** Throws when it is not the revocation of `issuance`, anchored by the issuer. */
@@ -209,7 +294,7 @@ export function loadRevocation(issuance: Issuance, revocation: RegistryMessage, 
   }
   verifyEventSaid(body);
 
-  return revoked(issuance, revocation, requireAnchoring(issuer, body));
+  return new IssuanceLog(revoked(snapshot(issuance), revocation, requireAnchoring(issuer, body)));
 }
 
 export function isRegistry(value: object): value is Registry {
@@ -218,6 +303,11 @@ export function isRegistry(value: object): value is Registry {
 
 export function isIssuance(value: object): value is Issuance {
   return value instanceof IssuanceLog;
+}
+
+/** The same issuance, apart from what is committed to the other one later */
+export function copyIssuance(issuance: Issuance): Issuance {
+  return new IssuanceLog(snapshot(issuance));
 }
 
 export function readEdges(body: CredentialBody): Record<string, string> {
@@ -266,30 +356,34 @@ function issued(
   message: CredentialMessage,
   issuance: RegistryMessage<IssueEventBody>,
   anchor: KeyEventMessage,
-): Issuance {
+): IssuanceState {
   const iss = seal(issuance, anchor);
   const document = attachSourceSeal({ ...message, sourceSeals: [] }, iss);
-  return new IssuanceLog({
+  return {
     credential: readCredential(document),
     status: "issued",
     issuedAt: new Date(signedBody(iss).dt),
     revokedAt: null,
     anchor,
     messages: [document, iss],
-  });
+  };
 }
 
 function revoked(
-  issuance: Issuance,
+  issuance: IssuanceState,
   revocation: RegistryMessage<RevokeEventBody>,
   anchoring: KeyEventMessage,
-): Issuance {
-  return new IssuanceLog({
+): IssuanceState {
+  return {
     ...issuance,
     status: "revoked",
     revokedAt: new Date(signedBody(revocation).dt),
     messages: [...issuance.messages, seal(revocation, anchoring)],
-  });
+  };
+}
+
+function snapshot({ credential, status, issuedAt, revokedAt, anchor, messages }: Issuance): IssuanceState {
+  return { credential, status, issuedAt, revokedAt, anchor, messages };
 }
 
 function verifyIssued(issuance: Issuance): void {
@@ -326,50 +420,73 @@ function seal<M extends RegistryMessage>(event: M, anchoring: KeyEventMessage): 
   return attachSourceSeal({ ...event, sourceSeals: [] }, anchoring);
 }
 
-class Pending<Log> implements PendingTransaction<Log> {
-  readonly #issuer: string;
-  readonly #event: RegistryMessage;
-  readonly #before: readonly KeriMessage[];
-  readonly #finish: (anchoring: KeyEventMessage) => Log;
-  readonly #anchoring: KeyEventMessage | null;
+interface Transaction<Result> {
+  readonly issuer: string;
+  readonly event: RegistryMessage;
+  /** The messages of the log before this event */
+  readonly before: readonly KeriMessage[];
+  readonly finish: (anchoring: KeyEventMessage) => Result;
+  readonly anchoring: KeyEventMessage | null;
+}
 
-  constructor(
-    issuer: string,
-    event: RegistryMessage,
-    before: readonly KeriMessage[],
-    finish: (anchoring: KeyEventMessage) => Log,
-    anchoring: KeyEventMessage | null = null,
-  ) {
-    this.#issuer = issuer;
-    this.#event = event;
-    this.#before = before;
-    this.#finish = finish;
-    this.#anchoring = anchoring;
+function anchorTransaction<Result>(transaction: Transaction<Result>, issuer: Identifier): Transaction<Result> {
+  if (issuer.id !== transaction.issuer) {
+    throw new Error(`The issuer is ${transaction.issuer}, not ${issuer.id}`);
+  }
+  return { ...transaction, anchoring: requireAnchoring(issuer, signedBody(transaction.event)) };
+}
+
+function finish<Result>({ event, issuer, anchoring, finish }: Transaction<Result>): Result {
+  if (!anchoring) {
+    throw new Error(`${signedBody(event).d} needs an anchor from ${issuer}`);
+  }
+  return finish(anchoring);
+}
+
+function finishIssuance(event: PendingIssuance): IssuanceState {
+  if (!(event instanceof PendingIssuanceEvent)) {
+    throw new Error("Not a pending issuance or revocation made by keri");
+  }
+  return finish(event.transaction);
+}
+
+class Pending<Result> {
+  readonly transaction: Transaction<Result>;
+
+  constructor(transaction: Transaction<Result>) {
+    this.transaction = transaction;
   }
 
   get seal(): EventSeal {
-    const { i, s, d } = signedBody(this.#event);
+    const { i, s, d } = signedBody(this.transaction.event);
     return { kind: "event", id: i, sequence: Number.parseInt(s, 16), digest: d };
   }
 
   get messages(): readonly KeriMessage[] {
-    return [...this.#before, this.#anchoring ? seal(this.#event, this.#anchoring) : this.#event];
+    const { before, event, anchoring } = this.transaction;
+    return [...before, anchoring ? seal(event, anchoring) : event];
+  }
+}
+
+class PendingRegistryEvent extends Pending<Registry> implements PendingRegistry {
+  get id(): string {
+    return signedBody(this.transaction.event).i;
   }
 
-  anchor(issuer: Identifier): PendingTransaction<Log> {
-    if (issuer.id !== this.#issuer) {
-      throw new Error(`The issuer is ${this.#issuer}, not ${issuer.id}`);
-    }
+  anchor(issuer: Identifier): PendingRegistry {
+    return new PendingRegistryEvent(anchorTransaction(this.transaction, issuer));
+  }
+}
 
-    const anchoring = requireAnchoring(issuer, signedBody(this.#event));
-    return new Pending(this.#issuer, this.#event, this.#before, this.#finish, anchoring);
+class PendingIssuanceEvent extends Pending<IssuanceState> implements PendingIssuance {
+  readonly credential: Credential;
+
+  constructor(credential: Credential, transaction: Transaction<IssuanceState>) {
+    super(transaction);
+    this.credential = credential;
   }
 
-  commit(): Log {
-    if (!this.#anchoring) {
-      throw new Error(`${this.seal.digest} needs an anchor from ${this.#issuer}`);
-    }
-
-    return this.#finish(this.#anchoring);
+  anchor(issuer: Identifier): PendingIssuance {
+    return new PendingIssuanceEvent(this.credential, anchorTransaction(this.transaction, issuer));
   }
 }

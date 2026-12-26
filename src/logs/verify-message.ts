@@ -8,7 +8,7 @@ import {
 } from "../events/main.ts";
 import { digestCode } from "../keys/main.ts";
 import { findSpeaker, type Identifier, type PendingEvent } from "./key-event-log.ts";
-import { pendingMessage, type SignedMessage } from "./routed-message.ts";
+import { pendingMessage, SignedMessage } from "./routed-message.ts";
 
 /**
  * Throws if it is not signed by the keys of `sender` at the establishment event that its signatures name, or at
@@ -29,12 +29,12 @@ export function verifyMessage(message: RoutedMessage, sender: Identifier | Pendi
   }
 
   const unsigned = { ...withSignedBodies(message), endorsements: [], nonTransferableSignatures: [] };
-  const pending = pendingMessage(speaker, unsigned).merge(message);
+  const pending = pendingMessage(speaker, unsigned).attach(message);
   if (pending.missing.signatures.length > 0) {
     throw new Error(`The message is not signed by enough keys of ${speaker.id}`);
   }
 
-  return pending.commit();
+  return SignedMessage.from(pending);
 }
 
 /** With every body as it is in the signed bytes, since a caller can have changed the others */

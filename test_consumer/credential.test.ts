@@ -1,6 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createCredential, createRegistry, encode, generateKeyPair, incept, issue, revoke, verify } from "keri";
+import {
+  createCredential,
+  createRegistry,
+  encode,
+  generateKeyPair,
+  Identifier,
+  Issuance,
+  incept,
+  issue,
+  Registry,
+  SignedMessage,
+  verify,
+} from "keri";
 import { grant, readGrant } from "keri/ipex";
 
 const SCHEMA = "EBfdlu8R27Fbx-ehrqwImnK-8Cm79sqbAQ4MmvEAYqao";
@@ -11,14 +23,12 @@ test("issues, grants, stores, loads and revokes a credential", async () => {
   const key = generateKeyPair();
   const next = generateKeyPair();
 
-  let issuer = incept({ keys: [key.publicKey], next: [next.publicKeyDigest] })
-    .sign(key)
-    .commit();
+  let issuer = Identifier.from(incept({ keys: [key.publicKey], next: [next.publicKeyDigest] }).sign(key));
 
   // A registry is a log of its own. The issuer only anchors its seal.
   const creating = createRegistry(issuer);
-  issuer = issuer.interact([creating.seal]).sign(key).commit();
-  const registry = creating.anchor(issuer).commit();
+  issuer = Identifier.from(issuer.interact([creating.seal]).sign(key));
+  const registry = Registry.from(creating.anchor(issuer));
 
   // A credential is a document, and its issuance is a log of its own
   const credential = createCredential({
@@ -28,14 +38,11 @@ test("issues, grants, stores, loads and revokes a credential", async () => {
     claims: { LEI: "5493001KJTIIGC8Y1R17" },
   });
   const issuing = issue(credential);
-  issuer = issuer.interact([issuing.seal]).sign(key).commit();
-  const issuance = issuing.anchor(issuer).commit();
+  issuer = Identifier.from(issuer.interact([issuing.seal]).sign(key));
+  const issuance = Issuance.from(issuing.anchor(issuer));
 
   // Send it to the holder, with everything that proves it
-  const signed = issuer
-    .exchange(grant({ issuance, recipient: HOLDER }))
-    .sign(key)
-    .commit();
+  const signed = SignedMessage.from(issuer.exchange(grant({ issuance, recipient: HOLDER })).sign(key));
   const received = await verify([encode([issuer, registry, signed])]);
 
   assert.deepEqual(received.problems, []);
@@ -51,9 +58,9 @@ test("issues, grants, stores, loads and revokes a credential", async () => {
   const loadedIssuance = issuances.get(credential.said);
   assert.ok(loadedIssuer && loadedIssuance);
 
-  const revoking = revoke(loadedIssuance);
-  const laterIssuer = loadedIssuer.interact([revoking.seal]).sign(key).commit();
-  const revoked = revoking.anchor(laterIssuer).commit();
+  const revoking = loadedIssuance.revoke();
+  const laterIssuer = Identifier.from(loadedIssuer.interact([revoking.seal]).sign(key));
+  const revoked = Issuance.from(revoking.anchor(laterIssuer));
   assert.equal(revoked.status, "revoked");
 
   const later = await verify([received, encode([laterIssuer, revoked])]);

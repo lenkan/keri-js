@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
-import { generateKeyPair, type Identifier, incept, verify } from "keri";
+import { generateKeyPair, Identifier, incept, SignedMessage, verify } from "keri";
 import { createReceiptor, createRequest, MemoryStore, type Receiptor, readMailbox, Witness } from "keri/witness";
 
 const urls = ["https://wan.example.com", "https://wil.example.com", "https://wes.example.com"];
@@ -52,9 +52,9 @@ describe("keri/witness", () => {
     }).sign(key);
     const { receipts, failures } = await receiptor.collect(event);
     for (const receipt of receipts) {
-      event = event.receipt(receipt);
+      event = event.attach(receipt);
     }
-    const log = event.commit();
+    const log = Identifier.from(event);
 
     assert.deepEqual(failures, []);
     const found = await resolve(`${urls[2]}/oobi/${log.id}`);
@@ -72,19 +72,18 @@ describe("keri/witness", () => {
       witnesses: [wan, wil],
     }).sign(key);
     for (const receipt of (await receiptor.collect(inception)).receipts) {
-      inception = inception.receipt(receipt);
+      inception = inception.attach(receipt);
     }
 
     witnesses.delete(urls[0]);
-    let rotation = inception
-      .commit()
+    let rotation = Identifier.from(inception)
       .rotate({ keys: [next.publicKey], next: [], witnesses: [wan, wil, wes], witnessThreshold: 2 })
       .sign(next);
     const { receipts, failures } = await receiptor.collect(rotation);
     for (const receipt of receipts) {
-      rotation = rotation.receipt(receipt);
+      rotation = rotation.attach(receipt);
     }
-    const log = rotation.commit();
+    const log = Identifier.from(rotation);
 
     assert.deepEqual(failures, [{ witness: wan, reason: "Fetch failed" }]);
     assert.deepEqual((await resolve(`${urls[2]}/oobi/${log.id}`))?.state, log.state);
@@ -95,31 +94,28 @@ describe("keri/witness", () => {
     const [wan] = identifiers();
     let event = incept({ keys: [key.publicKey], next: [], witnesses: [wan] }).sign(key);
     for (const receipt of (await receiptor.collect(event)).receipts) {
-      event = event.receipt(receipt);
+      event = event.attach(receipt);
     }
-    const holder = event.commit();
+    const holder = Identifier.from(event);
 
-    const sender = incept({ keys: [key.publicKey], next: [] })
-      .sign(key)
-      .commit();
-    const hello = sender
-      .exchange({ route: "/hello", recipient: holder.id, data: { text: "Hello" } })
-      .sign(key)
-      .commit();
-    const forward = sender
-      .exchange({
-        route: "/fwd",
-        query: { pre: holder.id, topic: "credential" },
-        embeds: { evt: hello.message },
-      })
-      .sign(key)
-      .commit();
+    const sender = Identifier.from(incept({ keys: [key.publicKey], next: [] }).sign(key));
+    const hello = SignedMessage.from(
+      sender.exchange({ route: "/hello", recipient: holder.id, data: { text: "Hello" } }).sign(key),
+    );
+    const forward = SignedMessage.from(
+      sender
+        .exchange({
+          route: "/fwd",
+          query: { pre: holder.id, topic: "credential" },
+          embeds: { evt: hello.message },
+        })
+        .sign(key),
+    );
     await fetch(createRequest(urls[0], forward.message));
 
-    const query = holder
-      .query({ route: "mbx", query: { src: wan, i: holder.id, topics: { "/credential": 0 } } })
-      .sign(key)
-      .commit();
+    const query = SignedMessage.from(
+      holder.query({ route: "mbx", query: { src: wan, i: holder.id, topics: { "/credential": 0 } } }).sign(key),
+    );
     const response = await fetch(createRequest(urls[0], query.message));
     const [reply] = await Array.fromAsync(readMailbox(response));
 

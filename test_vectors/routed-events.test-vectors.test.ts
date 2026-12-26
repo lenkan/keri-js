@@ -7,11 +7,12 @@ import {
   digest,
   ed25519Signer,
   encodeAttachments,
-  type Identifier,
+  Identifier,
   incept,
   type KeriMessage,
   type PendingMessage,
   parse,
+  SignedMessage,
   verify,
 } from "../src/main.ts";
 
@@ -48,11 +49,11 @@ function sender(vectors: Vectors, version: 1 | 2): Identifier {
     keys: [key.publicKey],
     next: [digest(signer(vectors.sender.next).publicKey)],
   });
-  return inception.sign(key).commit();
+  return Identifier.from(inception.sign(key));
 }
 
 function signed(vectors: Vectors, pending: PendingMessage): KeriMessage {
-  const [message] = pending.sign(signer(vectors.sender.seed)).commit().messages;
+  const [message] = SignedMessage.from(pending.sign(signer(vectors.sender.seed))).messages;
   return message;
 }
 

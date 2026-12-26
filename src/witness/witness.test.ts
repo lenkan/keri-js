@@ -9,7 +9,7 @@ import {
   createReceipt,
   digest,
   generateKeyPair,
-  type Identifier,
+  Identifier,
   incept,
   type KeriMessage,
   type KeyEventMessage,
@@ -17,6 +17,7 @@ import {
   type PendingEvent,
   type ReceiptMessage,
   type RoutedMessage,
+  SignedMessage,
 } from "../main.ts";
 import { MemoryStore } from "./memory-store.ts";
 import type { Store } from "./store.ts";
@@ -44,7 +45,7 @@ function makeController(witnesses: string[] = []) {
     message: pending.message,
     signer: key,
     next,
-    log: pending.complete ? pending.commit() : null,
+    log: pending.complete ? Identifier.from(pending) : null,
   };
 }
 
@@ -63,7 +64,7 @@ function receiptFrom(event: PendingEvent, key: { privateKey: Uint8Array; publicK
 async function backedBy(witness: Witness): Promise<Controller & { log: Identifier }> {
   const controller = makeController([witness.id]);
   const receipt = await witness.receipt(controller.message);
-  return { ...controller, log: controller.pending.receipt(receipt).commit() };
+  return { ...controller, log: Identifier.from(controller.pending.attach(receipt)) };
 }
 
 function interaction(log: Identifier, signer: KeyPair, data = ""): KeyEventMessage {
@@ -87,7 +88,7 @@ function forwardTo(controller: Controller, topic: string, payload: KeriMessage):
 
 function pollFor(controller: Controller, src: string, topics: Record<string, number>, as: Controller = controller) {
   const query = committed(as).query({ route: "mbx", query: { src, i: controller.aid, topics } });
-  return query.sign(as.signer).commit().message;
+  return SignedMessage.from(query.sign(as.signer)).message;
 }
 
 /** Any message is a valid mailbox payload; an icp is the cheapest one to make. */
@@ -107,7 +108,7 @@ function roleReply(controller: Controller, witness: Witness, timestamp: Date) {
     data: { cid: controller.aid, role: "mailbox", eid: witness.id },
     timestamp,
   });
-  return reply.sign(controller.signer).commit().message;
+  return SignedMessage.from(reply.sign(controller.signer)).message;
 }
 
 describe(basename(import.meta.url), () => {
@@ -223,10 +224,9 @@ describe(basename(import.meta.url), () => {
       })
         .sign(one)
         .sign(two);
-      const log = inception
-        .receipt(await witness.receipt(inception.message))
-        .receipt(createReceipt(inception, other))
-        .commit();
+      const log = Identifier.from(
+        inception.attach(await witness.receipt(inception.message)).attach(createReceipt(inception, other)),
+      );
       const partly = log.interact([]).sign(one);
 
       await assert.rejects(() => witness.receipt(partly.message), /Threshold not met/);
@@ -248,7 +248,7 @@ describe(basename(import.meta.url), () => {
       const witness = makeWitness();
       const { message, pending, signer } = makeController([witness.id]);
       const first = await witness.receipt(message);
-      const ixn = interaction(pending.receipt(first).commit(), signer);
+      const ixn = interaction(Identifier.from(pending.attach(first)), signer);
 
       await witness.receipt(ixn);
 
@@ -390,10 +390,10 @@ describe(basename(import.meta.url), () => {
         await added.handleMessage(message);
       }
       const receipted = rotation
-        .receipt(await first.receipt(rotation.message))
-        .receipt(await added.receipt(rotation.message));
+        .attach(await first.receipt(rotation.message))
+        .attach(await added.receipt(rotation.message));
 
-      assert.deepEqual(receipted.commit().state.witnesses, [first.id, added.id]);
+      assert.deepEqual(Identifier.from(receipted).state.witnesses, [first.id, added.id]);
       assert.strictEqual((await Array.fromAsync(added.getKeyEvents(log.id))).length, 2);
     });
 
@@ -547,7 +547,7 @@ describe(basename(import.meta.url), () => {
       const after = await Array.fromAsync(witness.getKeyEvents(icp.body.i));
       assert.deepStrictEqual(after[0].witnessSignatures, before[0].witnessSignatures);
 
-      const ixn = interaction(pending.receipt(own).commit(), signer);
+      const ixn = interaction(Identifier.from(pending.attach(own)), signer);
       const receipt = await witness.receipt(ixn);
       assert.strictEqual(receipt.body.d, ixn.body.d);
     });
@@ -560,16 +560,16 @@ describe(basename(import.meta.url), () => {
       const { message: icp, pending, next } = makeController([removed.publicKey, witness.id, late.publicKey]);
       const lateReceipt = receiptFrom(pending, late);
       const removedReceipt = receiptFrom(pending, removed);
-      const rotation = pending
-        .receipt(await witness.receipt(icp))
-        .receipt(lateReceipt)
-        .receipt(removedReceipt)
-        .commit()
-        .rotate({
-          keys: [next.publicKey],
-          next: [generateKeyPair().publicKeyDigest],
-          witnesses: [witness.id, late.publicKey],
-        });
+      const rotation = Identifier.from(
+        pending
+          .attach(await witness.receipt(icp))
+          .attach(lateReceipt)
+          .attach(removedReceipt),
+      ).rotate({
+        keys: [next.publicKey],
+        next: [generateKeyPair().publicKeyDigest],
+        witnesses: [witness.id, late.publicKey],
+      });
       await witness.receipt(rotation.sign(next).message);
 
       await witness.handleMessage(lateReceipt);

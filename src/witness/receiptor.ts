@@ -73,7 +73,7 @@ export function createReceiptor(options: ReceiptorOptions): Receiptor {
     if (!receipt) {
       throw new Error("The witness answered without a receipt");
     }
-    if (!receiptedBy(event.receipt(receipt)).includes(witness)) {
+    if (!receiptedBy(event.attach(receipt)).includes(witness)) {
       throw new Error("The witness answered with the receipt of another");
     }
     return receipt;
@@ -101,7 +101,7 @@ export function createReceiptor(options: ReceiptorOptions): Receiptor {
         ),
       );
 
-      const receipted = receipts.reduce((pending, receipt) => pending.receipt(receipt), event);
+      const receipted = event.attach(...receipts);
       const holders = receiptedBy(receipted);
       if (holders.length > 1) {
         await Promise.all(holders.map((witness) => attempt(witness, () => send(witness, "/", receipted.message))));

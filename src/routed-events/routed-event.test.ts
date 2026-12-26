@@ -59,4 +59,10 @@ describe(basename(import.meta.url), () => {
     assert.ok(read.kind === "exchange");
     assert.deepEqual(read.embeds.foo.raw, embedded.raw);
   });
+
+  test("should throw on a recipient that is not a string", () => {
+    const recipient = { id: identifier } as unknown as string;
+
+    assert.throws(() => createExchange(sender, { route: "/fwd", recipient }), /The recipient is not a string/);
+  });
 });

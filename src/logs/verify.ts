@@ -14,16 +14,19 @@ import {
 } from "../events/main.ts";
 import {
   before,
+  copyLog,
   getStanding,
   type Identifier,
   isLog,
   isPending,
   type PendingEvent,
   propose,
+  reopen,
   settle,
 } from "./key-event-log.ts";
 import type { SignedMessage } from "./routed-message.ts";
 import {
+  copyIssuance,
   type Issuance,
   isIssuance,
   isRegistry,
@@ -91,7 +94,21 @@ export async function verify(input: readonly VerifyInput[]): Promise<Verificatio
         `Expected a list of streams, bytes, messages, logs and results, got ${Object.prototype.toString.call(item)}`,
       );
     }
+  }
 
+  // Before the first await, so that what is committed while a stream is read does not get in
+  for (const item of input) {
+    if (isStream(item)) {
+      continue;
+    }
+    if (typeof item === "object" && "referenced" in item) {
+      known.addResult(item);
+    } else if (isKnown(item)) {
+      known.add(item);
+    }
+  }
+
+  for (const item of input) {
     if (isStream(item)) {
       try {
         for await (const message of parse(item)) {
@@ -101,14 +118,12 @@ export async function verify(input: readonly VerifyInput[]): Promise<Verificatio
         const detail = `The rest of a stream cannot be read: ${describe(error)}`;
         unreadable.push({ kind: "stream", subject: null, detail });
       }
-    } else if ("referenced" in item) {
-      known.addResult(item);
-    } else if (isLog(item) || isPending(item) || isRegistry(item) || isIssuance(item)) {
-      known.add(item);
-    } else if ("messages" in item) {
-      received.push(...item.messages);
-    } else {
-      received.push(item);
+    } else if (!("referenced" in item) && !isKnown(item)) {
+      if ("messages" in item) {
+        received.push(...item.messages);
+      } else {
+        received.push(item);
+      }
     }
   }
 
@@ -143,13 +158,13 @@ class Known {
 
   add(item: Identifier | PendingEvent | Registry | Issuance): void {
     if (isLog(item)) {
-      keep(this.logs, item.id, item);
+      keep(this.logs, item.id, copyLog(item));
     } else if (isPending(item)) {
       keep(this.pending, item.id, item);
     } else if (isRegistry(item)) {
       keep(this.registries, item.id, item);
     } else if (isIssuance(item)) {
-      keep(this.issuances, item.credential.said, item);
+      keep(this.issuances, item.credential.said, copyIssuance(item));
     } else {
       throw new TypeError("Not a log, pending event, registry or issuance made by keri");
     }
@@ -295,7 +310,7 @@ class Run {
     this.#loaded.add(identifier);
 
     const before = this.#known.pending.get(identifier) ?? this.#known.logs.get(identifier) ?? null;
-    let current: Identifier | PendingEvent | null = before;
+    let current: PendingEvent | null = before && isLog(before) ? reopen(before) : before;
 
     const events = (this.#keyEvents.get(identifier) ?? []).toSorted((a, b) => sequenceNumber(a) - sequenceNumber(b));
     for (const event of events) {
@@ -311,14 +326,14 @@ class Run {
         if (!current) {
           throw new Error(`The receipt is for ${signedBody(receipt).d}, and there is no log`);
         }
-        current = current.receipt(receipt);
+        current = current.attach(receipt);
       } catch (error) {
         this.#report("identifier", identifier, error);
       }
     }
 
     const delegator = current?.state.delegator;
-    if (current && isPending(current) && !current.complete && delegator) {
+    if (current && !current.complete && delegator) {
       const log = this.#loadLog(delegator);
       if (log?.state.doNotDelegate) {
         this.#report("identifier", identifier, `Its delegator ${delegator} does not delegate`);
@@ -337,7 +352,7 @@ class Run {
     }
 
     if (current && !this.#logs.has(identifier) && !this.#pending.has(identifier)) {
-      const { log, pending } = isPending(current) ? settle(current) : { log: current, pending: null };
+      const { log, pending } = settle(current);
       if (log) {
         this.#logs.set(identifier, log);
       }
@@ -430,6 +445,10 @@ class Run {
   }
 }
 
+function isKnown(item: VerifyInput): item is Identifier | PendingEvent | Registry | Issuance {
+  return typeof item === "object" && (isLog(item) || isPending(item) || isRegistry(item) || isIssuance(item));
+}
+
 function isStream(item: VerifyInput): item is ParseInput {
   return (
     typeof item === "string" ||
@@ -456,7 +475,7 @@ function isInput(item: unknown): item is VerifyInput {
 }
 
 /** First seen holds a sequence number only against an event that has come less far. */
-function next(current: Identifier | PendingEvent | null, event: KeyEventMessage): Identifier | PendingEvent {
+function next(current: PendingEvent | null, event: KeyEventMessage): PendingEvent {
   const { d } = signedBody(event);
   const sequence = sequenceNumber(event);
   const existing = current && sequence <= current.state.sequence ? current.messages[sequence] : undefined;
@@ -465,7 +484,7 @@ function next(current: Identifier | PendingEvent | null, event: KeyEventMessage)
     return propose(event, current);
   }
   if (signedBody(existing).d === d) {
-    return current.merge(event);
+    return current.attach(event);
   }
 
   const candidate = propose(event, before(current, sequence));

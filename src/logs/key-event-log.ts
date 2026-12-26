@@ -1,5 +1,6 @@
 import { decodePrimitive, indexedSignatures } from "../cesr/main.ts";
 import {
+  type KeriMessage,
   type KeyEventBody,
   type KeyEventMessage,
   type ReceiptMessage,
@@ -62,8 +63,6 @@ export interface LogEvent {
 export interface Identifier {
   readonly id: string;
   readonly state: KeyState;
-  /** The log that its events are anchored in, when it is delegated */
-  readonly delegator: Identifier | null;
   readonly messages: readonly KeyEventMessage[];
   readonly events: readonly LogEvent[];
 
@@ -74,10 +73,11 @@ export interface Identifier {
   reply(args: ReplyArgs): PendingMessage;
   query(args: QueryArgs): PendingMessage;
 
-  /** Receipts that arrive after the commit. A receipt names its event. */
-  receipt(receipt: ReceiptMessage): Identifier;
-  /** Signatures that arrive after the commit, on a copy of an event that is in the log */
-  merge(event: KeyEventMessage): Identifier;
+  /**
+   * The next event, or one that is in the log already with more signatures or receipts. Throws, and changes
+   * nothing, when it disagrees with the log or lacks something.
+   */
+  commit(event: PendingEvent): void;
 }
 
 /** The next event of a log, until it has everything it needs. The events before it can be pending too. */
@@ -87,11 +87,11 @@ export interface PendingEvent {
   readonly seal: EventSeal;
   /** This event */
   readonly message: KeyEventMessage;
-  /** The log, up to and including this event */
+  /** The log, up to and including this event. Nothing here changes: each method gives a new one. */
   readonly messages: readonly KeyEventMessage[];
   /** The same, with this event last */
   readonly events: readonly LogEvent[];
-  /** The key state as it will be when this is committed */
+  /** The key state after this event */
   readonly state: KeyState;
   /** What this event anchors. `anchor` is the other direction: the delegator anchors this event. */
   readonly anchors: readonly Seal[];
@@ -113,14 +113,13 @@ export interface PendingEvent {
   // Each of them throws when what is added is not valid, or does not belong here.
   /** With a signer, or with a signature of `raw` made somewhere else */
   sign(by: Signer | Signature): PendingEvent;
-  receipt(receipt: ReceiptMessage): PendingEvent;
+  /**
+   * Receipts, and copies of the events with signatures and receipts that someone else has collected. Each names
+   * its event by its SAID.
+   */
+  attach(...messages: readonly KeriMessage[]): PendingEvent;
   /** The log of the delegator, where the anchor is looked up */
   anchor(delegator: Identifier): PendingEvent;
-  /** A copy of this event, with signatures and receipts that someone else has collected */
-  merge(event: KeyEventMessage): PendingEvent;
-
-  /** Throws if something is missing. */
-  commit(): Identifier;
 }
 
 interface Entry {
@@ -186,6 +185,14 @@ function getCommittedEntries(log: Identifier): Entries {
   return getEntries(log);
 }
 
+export const Identifier: { from(event: PendingEvent): Identifier } = {
+  from(event) {
+    const entries = getPendingEntries(event);
+    verifyComplete(entries);
+    return new Log(entries);
+  },
+};
+
 export function incept(args: InceptArgs): PendingEvent {
   return new Pending(follow([], createInception(args)));
 }
@@ -194,7 +201,11 @@ export function incept(args: InceptArgs): PendingEvent {
  * An event made by someone else, as the next one in `log`, or as an inception without it. Signatures in
  * the message are verified and kept. An event that the log already has is accepted again.
  */
-export function propose(message: KeyEventMessage, log?: Identifier | PendingEvent | null): PendingEvent {
+export function propose(message: KeriMessage, log?: Identifier | PendingEvent | null): PendingEvent {
+  if (message.kind !== "key-event") {
+    throw new Error(`A ${message.kind} message is not a key event`);
+  }
+
   const entries = log ? getEntries(log) : [];
   const { d } = signedBody(message);
   const position = entries.findIndex((entry) => entry.body.d === d);
@@ -214,6 +225,16 @@ export function isLog(value: object): value is Identifier {
 
 export function isPending(value: object): value is PendingEvent {
   return value instanceof Pending;
+}
+
+/** The same log, apart from what is committed to the other one later */
+export function copyLog(log: Identifier): Identifier {
+  return new Log(getEntries(log));
+}
+
+/** The log as its last event, which evidence and later events can be added to */
+export function reopen(log: Identifier): PendingEvent {
+  return new Pending(getEntries(log));
 }
 
 /** The log before the event at `sequence`, or null when that is its inception */
@@ -262,10 +283,6 @@ class Log implements Identifier {
     return lastEntry(getEntries(this)).state;
   }
 
-  get delegator(): Identifier | null {
-    return findDelegator(getEntries(this));
-  }
-
   get messages(): readonly KeyEventMessage[] {
     return getEntries(this).map((entry) => entry.message);
   }
@@ -294,12 +311,10 @@ class Log implements Identifier {
     return pendingMessage(findSpeaker(this), createQuery(this.state, args));
   }
 
-  receipt(receipt: ReceiptMessage): Identifier {
-    return new Log(withReceipt(getEntries(this), receipt));
-  }
-
-  merge(event: KeyEventMessage): Identifier {
-    return new Log(mergeInto(getEntries(this), event));
+  commit(event: PendingEvent): void {
+    const entries = combine(getEntries(this), getPendingEntries(event));
+    verifyComplete(entries);
+    chains.set(this, entries);
   }
 }
 
@@ -359,8 +374,8 @@ class Pending implements PendingEvent {
     return new Pending(withSignature(getEntries(this), by));
   }
 
-  receipt(receipt: ReceiptMessage): PendingEvent {
-    return new Pending(withReceipt(getEntries(this), receipt));
+  attach(...messages: readonly KeriMessage[]): PendingEvent {
+    return new Pending(messages.reduce(attachMessage, getEntries(this)));
   }
 
   anchor(delegator: Identifier): PendingEvent {
@@ -378,29 +393,63 @@ class Pending implements PendingEvent {
 
     return new Pending(anchored);
   }
+}
 
-  merge(event: KeyEventMessage): PendingEvent {
-    return new Pending(mergeInto(getEntries(this), event));
+function getPendingEntries(event: PendingEvent): Entries {
+  if (!(event instanceof Pending)) {
+    throw new Error("Not a pending event made by keri");
   }
+  return getEntries(event);
+}
 
-  commit(): Identifier {
-    const entries = getEntries(this);
-
-    for (const entry of entries) {
-      const { signatures, receipts, anchor } = findMissing(entry);
-      if (signatures.length > 0) {
-        throw new Error(`Event ${entry.body.d} needs a signature from one of ${signatures.join(", ")}`);
-      }
-      if (receipts.length > 0) {
-        throw new Error(`Event ${entry.body.d} needs a receipt from one of ${receipts.join(", ")}`);
-      }
-      if (anchor !== null) {
-        throw new Error(`Event ${entry.body.d} needs an anchor from ${anchor}`);
-      }
+/** Both of them, when they are the same log for as long as both go */
+function combine(entries: Entries, others: Entries): Entries {
+  const combined = entries.map((entry, index) => {
+    const other = others[index];
+    if (!other) {
+      return entry;
+    }
+    if (other.body.d !== entry.body.d) {
+      throw new Error(`Event ${other.body.d} disagrees with ${entry.body.d}, which the log has`);
     }
 
-    return new Log(entries);
+    // Both have verified what they hold, against the same state
+    const anchored = entry.delegator === null ? other : entry;
+    const message = {
+      ...entry.message,
+      signatures: other.message.signatures.reduce(addIndexed, entry.message.signatures),
+      witnessSignatures: other.message.witnessSignatures.reduce(addIndexed, entry.message.witnessSignatures),
+      sourceSeals: anchored.message.sourceSeals,
+    };
+    return { ...entry, delegator: anchored.delegator, message };
+  });
+
+  return [...combined, ...others.slice(entries.length)];
+}
+
+function verifyComplete(entries: Entries): void {
+  for (const entry of entries) {
+    const { signatures, receipts, anchor } = findMissing(entry);
+    if (signatures.length > 0) {
+      throw new Error(`Event ${entry.body.d} needs a signature from one of ${signatures.join(", ")}`);
+    }
+    if (receipts.length > 0) {
+      throw new Error(`Event ${entry.body.d} needs a receipt from one of ${receipts.join(", ")}`);
+    }
+    if (anchor !== null) {
+      throw new Error(`Event ${entry.body.d} needs an anchor from ${anchor}`);
+    }
   }
+}
+
+function attachMessage(entries: Entries, message: KeriMessage): Entries {
+  if (message.kind === "key-event") {
+    return mergeInto(entries, message);
+  }
+  if (message.kind === "receipt") {
+    return withReceipt(entries, message);
+  }
+  throw new Error(`A ${message.kind} message is not a receipt or a key event`);
 }
 
 function logEvent(entry: Entry): LogEvent {
@@ -485,10 +534,6 @@ function mergeInto(entries: Entries, message: KeyEventMessage): Entries {
 }
 
 function withReceipt(entries: Entries, message: ReceiptMessage): Entries {
-  if (message.kind !== "receipt") {
-    throw new Error(`A ${message.kind} message is not a receipt`);
-  }
-
   const { d } = signedBody(message);
   const position = entries.findIndex((entry) => entry.body.d === d);
   if (position === -1) {
