@@ -1,4 +1,4 @@
 {
-  "tsconfig": "src/tsconfig.json",
+  "tsconfig": "tsconfig.build.json",
   "entryPoints": ["src/core/main.ts", "src/cesr/main.ts"]
 }
