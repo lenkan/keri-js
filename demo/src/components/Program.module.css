@@ -48,6 +48,11 @@
   font-family: var(--mantine-font-family-monospace);
   font-size: 0.75rem;
   font-weight: 400;
+
+  /* A touch screen rarely has a keyboard */
+  @media (pointer: coarse) {
+    display: none;
+  }
 }
 
 .panes {

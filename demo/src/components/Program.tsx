@@ -1,4 +1,4 @@
-import { Box, Button, CopyButton, Group, Switch } from "@mantine/core";
+import { Button, CopyButton, Group, Switch } from "@mantine/core";
 import { useLocalStorage, useOs } from "@mantine/hooks";
 import { type SubmitEvent, useState } from "react";
 import type { Runner } from "../runner/run.ts";
@@ -97,9 +97,9 @@ export function Program({ fileName, code: initialCode, files = NO_FILES, run }: 
             loading={running}
             aria-keyshortcuts={apple ? "Meta+Enter" : "Control+Enter"}
             rightSection={
-              <Box component="kbd" className={classes.keys} visibleFrom="xs" aria-hidden>
+              <kbd className={classes.keys} aria-hidden>
                 {apple ? "⌘" : "Ctrl"} ↵
-              </Box>
+              </kbd>
             }
           >
             Run
