@@ -72,7 +72,7 @@
     "build": "tsc -b tsconfig.build.json",
     "dev": "tsc -b tsconfig.build.json --watch --preserveWatchOutput",
     "test": "npm run test:unit && npm run test:vector && npm run test:consumer && npm run test:demo",
-    "test:unit": "node --test src",
+    "test:unit": "node --test src scripts",
     "test:watch": "node --test --watch src",
     "test:vector": "node --test test_vectors",
     "test:interop": "node --test --test-force-exit --test-concurrency=1 'test_interop/test_*.ts'",
@@ -90,6 +90,7 @@
     "clean": "node scripts/clean.ts",
     "format": "biome format --write .",
     "knip": "knip",
+    "release": "node scripts/release.ts",
     "update-deps": "ncu -i --workspaces --root"
   },
   "dependencies": {

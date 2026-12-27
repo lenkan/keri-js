@@ -280,6 +280,7 @@ npm run test:deno
 npm run test:browser    # needs `npx playwright install` once
 npm run test:interop    # against a running KERIpy, in .venv
 npm run demo            # the demo pages, on a local server
+npm run release         # opens a PR that releases what is under Unreleased in CHANGELOG.md
 ```
 
 [`fixtures/README.md`](fixtures/README.md) says how to set up `.venv` and make the vectors.

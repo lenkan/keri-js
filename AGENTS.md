@@ -55,6 +55,12 @@ npm run check           # tsc -b: build, and type check everything
 npm run knip            # Unused files, exports and dependencies
 ```
 
+## Changelog
+
+A PR that changes something for users of the package adds a line to `Unreleased` in `CHANGELOG.md`, under `### Breaking`, `### Added` or `### Fixed`. Not for the demo, or for a fix of something that was never released.
+
+Merging the PR from `npm run release` publishes that version, and then creates its tag and GitHub release. Do not push a `v*` tag by hand.
+
 ## Comments
 
 Default to none. A name and a type usually carry the intent already, and a comment that restates them is noise that goes stale. Write one only for something the code cannot say: a footgun, an ordering dependency, an invariant enforced elsewhere, a deliberate deviation from an obvious alternative. One line beats three. Never preface a function with a sentence that paraphrases its signature.

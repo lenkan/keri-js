@@ -2,10 +2,12 @@ name: Publish
 
 on:
   push:
-    tags:
-      - "v*"
     branches:
       - main
+
+# A merge right after a release has to see its tag, or it publishes the same version again
+concurrency:
+  group: publish
 
 jobs:
   test:
@@ -15,7 +17,11 @@ jobs:
     needs: test
     runs-on: ubuntu-26.04
     permissions:
+      contents: read
       id-token: write
+    outputs:
+      version: ${{ steps.vars.outputs.version }}
+      tag: ${{ steps.vars.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -27,22 +33,47 @@ jobs:
 
       - run: npm ci
 
+      # The newest version in CHANGELOG.md is released when it has no tag yet
       - name: Set publish variables
         id: vars
         run: |
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-            echo "tag=latest" >> "$GITHUB_OUTPUT"
-          else
-            echo "version=0.0.0-dev.g$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
-            echo "tag=dev" >> "$GITHUB_OUTPUT"
-          fi
+          version=$(node scripts/print-release.ts version)
+          code=0
+          git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null || code=$?
+          case $code in
+            0) version="0.0.0-dev.g$(git rev-parse --short HEAD)"; tag=dev ;;
+            2) tag=latest ;;
+            *) exit "$code" ;; # Not "no such tag", but a failed request
+          esac
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
       - run: node --no-warnings scripts/prepare-publish.ts "${{ steps.vars.outputs.version }}"
 
       - run: npm run build
 
+      # npm trusts this workflow by its file name, so there is no token
       - name: Publish package
         run: npm publish --provenance --tag "${{ steps.vars.outputs.tag }}"
+
+  release:
+    needs: publish
+    if: needs.publish.outputs.tag == 'latest'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ".nvmrc"
+
+      # This also creates the tag
+      - name: Create GitHub release
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.publish.outputs.version }}
+        run: |
+          node scripts/print-release.ts notes > notes.md
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" --notes-file notes.md
