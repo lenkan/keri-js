@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
-import { ed25519 } from "@noble/curves/ed25519.js";
+import { signRaw } from "../../../test_utils/signing.ts";
 import { decodePrimitive, encodePrimitive, indexedSignatures, signatures } from "../../cesr/main.ts";
-import { generateKeyPair, indexSignature, type Signer } from "../keys/main.ts";
+import { generateKeyPair, indexSignature, type Signer, signWith } from "../keys/main.ts";
 import { type KeyEventMessage, keyEventMessage } from "../messages/main.ts";
 import { createReceipt, Identifier, incept, type PendingEvent, propose } from "./identifier.ts";
 import { createInteraction, createRotation } from "./key-event.ts";
@@ -221,20 +221,6 @@ describe(basename(import.meta.url), () => {
       assert.equal(alice.messages[0].signatures.length, 2);
     });
 
-    test("should take a signer that gives plain bytes", () => {
-      const signer = {
-        publicKey: first.publicKey,
-        sign: (payload: Uint8Array) => ({
-          publicKey: first.publicKey,
-          signature: ed25519.sign(payload, first.privateKey),
-        }),
-      };
-
-      const signed = incept({ keys: [first.publicKey], next: [] }).sign(signer);
-
-      assert.deepEqual(signed.missing.signatures, []);
-    });
-
     test("should throw on a signer that is async", () => {
       const signer = { publicKey: first.publicKey, sign: async (payload: Uint8Array) => first.sign(payload) };
       const inception = incept({ keys: [first.publicKey], next: [] });
@@ -244,19 +230,16 @@ describe(basename(import.meta.url), () => {
 
     test("should accept the plain bytes of a signature", () => {
       const inception = incept({ keys: [first.publicKey], next: [second.publicKeyDigest] });
-      const { signature } = first.sign(inception.raw);
+      const signature = first.sign(inception.raw);
 
-      const signed = inception.sign({
-        publicKey: first.publicKey,
-        signature: decodePrimitive(signatures, signature as string).value,
-      });
+      const signed = inception.sign({ publicKey: first.publicKey, signature });
 
       assert.equal(signed.complete, true);
     });
 
     test("should throw on a forged signature", () => {
       const inception = incept({ keys: [first.publicKey], next: [second.publicKeyDigest] });
-      const signature = forge(first.sign(inception.raw).signature);
+      const signature = first.sign(inception.raw).map((byte, index) => (index === 0 ? byte ^ 1 : byte));
 
       assert.throws(() => inception.sign({ publicKey: first.publicKey, signature }), /Invalid signature/);
     });
@@ -283,7 +266,7 @@ describe(basename(import.meta.url), () => {
 
     test("should throw on a forged receipt", () => {
       const inception = witnessedInception();
-      const signature = forge(w1.sign(inception.raw).signature);
+      const signature = forge(signRaw(inception.raw, w1.privateKey));
       const forged = createReceipt(inception, w1);
 
       assert.throws(
@@ -576,7 +559,7 @@ describe(basename(import.meta.url), () => {
       const rotation = alice.rotate({ keys: [b.publicKey, a.publicKey], next: [] });
       // Indexed as KERIpy does by default, with the ondex the same as the index
       const keys = [b.publicKey, a.publicKey];
-      const signatures = [b, a].map((key) => indexSignature(key.sign(rotation.raw), keys));
+      const signatures = [b, a].map((key) => indexSignature(signWith(key, rotation.raw), keys));
 
       assert.throws(() => propose({ ...rotation.message, signatures }, alice), /prior next key/);
     });

@@ -49,7 +49,8 @@ describe(basename(import.meta.url), () => {
       assert.deepEqual(pending.missing.signatures, [me.id]);
 
       const signed = SignedMessage.from(pending.sign(witness));
-      assert.deepEqual(signed.message.nonTransferableSignatures, [witness.sign(pending.raw)]);
+      const signature = signRaw(pending.raw, witness.privateKey);
+      assert.deepEqual(signed.message.nonTransferableSignatures, [{ publicKey: witness.publicKey, signature }]);
       assert.deepEqual(signed.message.endorsements, []);
     });
 
@@ -118,7 +119,8 @@ describe(basename(import.meta.url), () => {
 
       const merged = SignedMessage.from(pending.attach(pending.sign(witness).message));
 
-      assert.deepEqual(merged.message.nonTransferableSignatures, [witness.sign(pending.raw)]);
+      const signature = signRaw(pending.raw, witness.privateKey);
+      assert.deepEqual(merged.message.nonTransferableSignatures, [{ publicKey: witness.publicKey, signature }]);
     });
 
     test("should leave out the signatures of others", () => {
@@ -126,7 +128,9 @@ describe(basename(import.meta.url), () => {
       const other = createGroup().exchange({ route: "/r" }).sign(first).message;
       const message = {
         ...pending.sign(first).message,
-        nonTransferableSignatures: [witness.sign(pending.raw)],
+        nonTransferableSignatures: [
+          { publicKey: witness.publicKey, signature: signRaw(pending.raw, witness.privateKey) },
+        ],
       };
       const signed = { ...message, endorsements: [...message.endorsements, ...other.endorsements] };
 

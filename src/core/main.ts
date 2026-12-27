@@ -40,7 +40,6 @@ export type {
 } from "./identifiers/main.ts";
 export { createReceipt, Identifier, incept, propose, SignedMessage, verifyMessage } from "./identifiers/main.ts";
 export type {
-  Ed25519Signer,
   Ed25519SignerOptions,
   GenerateKeyPairOptions,
   KeyPair,
