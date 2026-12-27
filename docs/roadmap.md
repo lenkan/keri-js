@@ -6,8 +6,6 @@ What moves `keri` towards its [north star](design.md), and nothing else. Bugs an
 
 At most three.
 
-1. **Release.** Done when `0.2.0` is `latest` on npm.
-
 ## Planned
 
 These go in, in this order. At most five.
