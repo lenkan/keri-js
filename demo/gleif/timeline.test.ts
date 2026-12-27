@@ -1,21 +1,14 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
-import { describe, test } from "node:test";
+import { describe, test } from "vitest";
+import { logs } from "./logs.ts";
 import { changeEvent, groupByDay, readTimeline, type TimelineEvent } from "./timeline.ts";
 
 const ROOT = "EDP1vHcw_wc4M__Fj53-cJaBnZZASd-aMTaSyWEQ-PC2";
 const EXTERNAL = "EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS";
 const INTERNAL = "EFcrtYzHx11TElxDmEDx355zm7nJhbmdcIluw7UMbUIL";
 
-async function readLogs(): Promise<string> {
-  const names = ["root", "external", "internal"];
-  const logs = names.map((name) => readFile(new URL(`../../fixtures/gleif/${name}.cesr`, import.meta.url), "utf8"));
-  return (await Promise.all(logs)).join("");
-}
-
-const stream = await readLogs();
-const { events, problem } = await readTimeline(stream);
+const { events, problem } = await readTimeline(logs);
 
 function find(id: string, sequence: number): TimelineEvent {
   const event = events.find((event) => event.id === id && event.sequence === sequence);
@@ -58,7 +51,7 @@ describe(basename(import.meta.url), () => {
 
   describe("changeEvent", () => {
     test("should leave only the events before it, and the logs that do not depend on it", async () => {
-      const changed = await readTimeline(changeEvent(stream, find(ROOT, 4).digest));
+      const changed = await readTimeline(changeEvent(logs, find(ROOT, 4).digest));
 
       const lost = events.filter(({ digest }) => !changed.events.some((event) => event.digest === digest));
       assert.match(changed.problem ?? "", /SAID mismatch/);

@@ -36,13 +36,15 @@ That script also rejects any bare import that is not a declared dependency. npm 
 
 Unit tests and vector tests run directly off `src/` with no build step, since Node strips types natively. `test:consumer` is the exception: it imports the package by name, so it resolves through `dist` and its `pretest:consumer` hook builds first.
 
+The tests in `demo/` run on Vitest, since Node cannot load JSX, CSS modules or `?raw`. All other tests run on `node:test`.
+
 ## Commands
 
 ```sh
 npm run test            # Unit tests, no build needed
 npm run test:vector     # CESR test vectors and KERIpy interop vectors
 npm run test:consumer   # Public surface through the package name
-npm run test:demo       # The programs on the demo page, and what runs them
+npm run test:demo       # The demo page, and the programs on it
 npm run demo            # The demo page, on a local server
 npm run lint            # Biome + import boundary check
 npm run check           # tsc --noEmit
