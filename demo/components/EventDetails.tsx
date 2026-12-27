@@ -1,29 +1,18 @@
-import { Button } from "@mantine/core";
 import type { Seal, Threshold } from "keri";
 import type { ReactNode } from "react";
 import { describeEvent } from "../gleif/identifiers.ts";
 import type { TimelineEvent } from "../gleif/timeline.ts";
-import type { TimelineResponse } from "../gleif/worker.ts";
 import classes from "./EventDetails.module.css";
 
 export interface EventDetailsProps {
   event: TimelineEvent;
   events: readonly TimelineEvent[];
-  verified: ReadonlySet<string>;
-  /** What is verified after a change, while there is one */
-  changed: TimelineResponse | null;
-  verifying: boolean;
-  failure: string | null;
   onSelect: (digest: string) => void;
-  onChange: (digest: string | null) => void;
 }
 
-export function EventDetails(props: EventDetailsProps) {
-  const { event, events, verified, changed, verifying, failure, onSelect, onChange } = props;
+export function EventDetails({ event, events, onSelect }: EventDetailsProps) {
   const { state, signatures, receipts, anchors, newKeys } = event;
   const approval = events.find(({ digest }) => digest === event.approvedBy);
-  const changedEvent = events.find(({ digest }) => digest === changed?.changed);
-  const isVerified = verified.has(event.digest);
 
   function link(target: TimelineEvent): ReactNode {
     return (
@@ -49,38 +38,7 @@ export function EventDetails(props: EventDetailsProps) {
 
   return (
     <section className={classes.panel} aria-label="Selected event">
-      <div className={classes.heading}>
-        <h3 className={classes.title}>{describeEvent(event)}</h3>
-        <span className={isVerified ? classes.verified : classes.broken}>
-          {isVerified ? "Verified" : "Not verified"}
-        </span>
-      </div>
-
-      <div className={classes.actions}>
-        {changedEvent ? (
-          <Button variant="default" onClick={() => onChange(null)}>
-            Restore
-          </Button>
-        ) : (
-          <Button variant="default" loading={verifying} onClick={() => onChange(event.digest)}>
-            Change one character
-          </Button>
-        )}
-        <div role="status" className={classes.result}>
-          {failure && <p className={classes.broken}>{failure}</p>}
-          {!failure && !changedEvent && !verifying && `All ${events.length} events are verified.`}
-          {changedEvent && (
-            <>
-              <p>
-                With one character changed in {describeEvent(changedEvent)}, {verified.size} of {events.length} events
-                are verified.
-              </p>
-              {changed?.problem && <p className={classes.problem}>{changed.problem}</p>}
-            </>
-          )}
-        </div>
-      </div>
-
+      <h3 className={classes.title}>{describeEvent(event)}</h3>
       <dl className={classes.facts}>
         <dt>First seen</dt>
         <dd>

@@ -7,50 +7,38 @@ import classes from "./Timeline.module.css";
 
 const LABELS = { inception: "Inception", rotation: "Rotation", interaction: "Interaction" };
 
-export function Timeline({ original, changed, verifying, failure, change }: TimelineState) {
+export function Timeline({ timeline, failure }: TimelineState) {
   const [selected, setSelected] = useState<string | null>(null);
 
-  if (!original) {
+  if (!timeline) {
     return <p className={failure ? classes.failure : classes.hint}>{failure ?? "Verifying…"}</p>;
   }
 
-  const { events } = original;
-  const verified = new Set((changed ?? original).events.map(({ digest }) => digest));
+  const { events, problem } = timeline;
   const current = events.find(({ digest }) => digest === selected) ?? events[0];
   const approval = events.find(({ digest }) => digest === current.approvedBy);
 
   return (
-    <div className={classes.layout}>
-      <Columns
-        events={events}
-        verified={verified}
-        selected={current.digest}
-        related={approval?.digest ?? null}
-        onSelect={setSelected}
-      />
-      <EventDetails
-        event={current}
-        events={events}
-        verified={verified}
-        changed={changed}
-        verifying={verifying}
-        failure={failure}
-        onSelect={setSelected}
-        onChange={change}
-      />
-    </div>
+    <>
+      <p className={problem ? classes.failure : classes.verified}>
+        {problem ?? `All ${events.length} events are verified.`}
+      </p>
+      <div className={classes.layout}>
+        <Columns events={events} selected={current.digest} related={approval?.digest ?? null} onSelect={setSelected} />
+        <EventDetails event={current} events={events} onSelect={setSelected} />
+      </div>
+    </>
   );
 }
 
 interface ColumnsProps {
   events: readonly TimelineEvent[];
-  verified: ReadonlySet<string>;
   selected: string;
   related: string | null;
   onSelect: (digest: string) => void;
 }
 
-function Columns({ events, verified, selected, related, onSelect }: ColumnsProps) {
+function Columns({ events, selected, related, onSelect }: ColumnsProps) {
   const days = groupByDay(events);
   // The first grid row has the names, and each year begins with a row of its own
   const lines = days.map(({ date }, index) => {
@@ -106,7 +94,6 @@ function Columns({ events, verified, selected, related, onSelect }: ColumnsProps
             key={event.digest}
             className={classes.approval}
             data-same-day={sameDay || undefined}
-            data-broken={!verified.has(event.digest) || undefined}
             style={
               {
                 gridColumn: `${from} / ${to + 1}`,
@@ -128,10 +115,9 @@ function Columns({ events, verified, selected, related, onSelect }: ColumnsProps
                     key={event.digest}
                     type="button"
                     className={event.type === "interaction" ? classes.interaction : classes.establishment}
-                    aria-label={`${describeEvent(event)}${verified.has(event.digest) ? "" : ", not verified"}`}
+                    aria-label={describeEvent(event)}
                     aria-pressed={event.digest === selected}
                     data-related={event.digest === related || undefined}
-                    data-broken={!verified.has(event.digest) || undefined}
                     onClick={() => onSelect(event.digest)}
                   >
                     {event.type === "interaction" ? event.sequence : LABELS[event.type]}

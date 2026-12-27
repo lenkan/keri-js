@@ -19,27 +19,11 @@
   }
 }
 
-.heading {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
 .title {
   margin: 0;
   font-family: inherit;
   font-size: 1.1rem;
   font-weight: 700;
-}
-
-.verified {
-  color: var(--success);
-}
-
-.broken {
-  margin: 0;
-  color: var(--error);
 }
 
 .facts {
@@ -80,23 +64,6 @@
 
 .note {
   margin: 1rem 0 0;
-}
-
-.actions {
-  margin-top: 0.75rem;
-}
-
-.result {
-  margin-top: 0.75rem;
-
-  & p {
-    margin: 0;
-  }
-}
-
-.problem {
-  color: var(--error);
-  overflow-wrap: anywhere;
 }
 
 @media (min-width: 62em) {

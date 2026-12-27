@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "vitest";
 import { logs } from "./logs.ts";
-import { changeEvent, groupByDay, readTimeline, type TimelineEvent } from "./timeline.ts";
+import { groupByDay, readTimeline, type TimelineEvent } from "./timeline.ts";
 
 const ROOT = "EDP1vHcw_wc4M__Fj53-cJaBnZZASd-aMTaSyWEQ-PC2";
 const EXTERNAL = "EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS";
@@ -47,19 +47,16 @@ describe(basename(import.meta.url), () => {
       assert.equal(find(INTERNAL, 31).newKeys.length, 3);
       assert.deepEqual(find(ROOT, 4).newKeys, []);
     });
-  });
 
-  describe("changeEvent", () => {
-    test("should leave only the events before it, and the logs that do not depend on it", async () => {
-      const changed = await readTimeline(changeEvent(logs, find(ROOT, 4).digest));
+    test("should tell what is wrong with a log, and leave out what is not verified", async () => {
+      const { digest } = find(ROOT, 4);
 
-      const lost = events.filter(({ digest }) => !changed.events.some((event) => event.digest === digest));
-      assert.match(changed.problem ?? "", /SAID mismatch/);
-      assert.ok(lost.some(({ id, sequence }) => id === ROOT && sequence === 4));
-      assert.ok(lost.some(({ id, sequence }) => id === INTERNAL && sequence === 31));
-      assert.ok(
-        lost.every(({ id, sequence }) => (id === ROOT && sequence >= 4) || (id === INTERNAL && sequence >= 31)),
+      const broken = await readTimeline(
+        logs.replaceAll(`"t":"rot","d":"${digest}"`, `"t":"rot","d":"E${"A".repeat(43)}"`),
       );
+
+      assert.match(broken.problem ?? "", /SAID mismatch/);
+      assert.ok(broken.events.every((event) => event.digest !== digest));
     });
   });
 

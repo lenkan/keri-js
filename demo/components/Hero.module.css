@@ -15,32 +15,3 @@
   font-size: clamp(1.0625rem, 2vw, 1.25rem);
   line-height: 1.55;
 }
-
-.install {
-  display: flex;
-  align-items: center;
-  gap: 1.25rem;
-  height: 3.125rem;
-  padding-inline: 1.25rem;
-  border: 1px solid var(--border);
-  border-radius: var(--mantine-radius-default);
-  background: var(--surface);
-  color: inherit;
-  font-size: 0.9375rem;
-  cursor: pointer;
-
-  &:hover {
-    border-color: var(--control);
-  }
-
-  & code {
-    font-family: var(--mantine-font-family-monospace);
-  }
-
-  & span {
-    min-width: 3.5rem;
-    color: var(--link);
-    font-family: var(--mantine-font-family);
-    text-align: right;
-  }
-}

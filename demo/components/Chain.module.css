@@ -1,0 +1,71 @@
+/* Drawn like the timeline: a ring for each, and a line to the next */
+.chain {
+  display: grid;
+  margin: 0 0 2.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.link {
+  position: relative;
+  display: grid;
+  gap: 0.15rem;
+  padding: 0 0 1.75rem 2rem;
+  line-height: 1.4;
+
+  &::before {
+    position: absolute;
+    top: 0.1rem;
+    left: 0;
+    z-index: 1;
+    width: 1.1rem;
+    height: 1.1rem;
+    border: 3px solid var(--link);
+    border-radius: 50%;
+    background: var(--bg);
+    content: "";
+  }
+
+  &:first-child::before {
+    background: var(--accent);
+  }
+
+  &:not(:last-child)::after {
+    position: absolute;
+    top: 0.65rem;
+    bottom: -0.65rem;
+    left: calc(0.55rem - 1px);
+    width: 2px;
+    background: var(--link);
+    content: "";
+  }
+
+  &:last-child {
+    padding-bottom: 0;
+  }
+
+  & span {
+    color: var(--muted);
+    font-size: 0.9375rem;
+  }
+}
+
+@media (min-width: 62em) {
+  .chain {
+    grid-template-columns: repeat(5, 1fr);
+  }
+
+  .link,
+  .link:last-child {
+    padding: 2rem 1rem 0 0;
+  }
+
+  .link:not(:last-child)::after {
+    top: calc(0.65rem - 1px);
+    right: 0;
+    bottom: auto;
+    left: 0;
+    width: auto;
+    height: 2px;
+  }
+}

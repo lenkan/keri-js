@@ -4,12 +4,12 @@ import { MantineProvider } from "@mantine/core";
 import { render, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { describe, test } from "vitest";
-import { Hero } from "./Hero.tsx";
+import { InstallCommand } from "./InstallCommand.tsx";
 
 describe(basename(import.meta.url), () => {
   test("should copy the install command", async () => {
     const user = userEvent.setup();
-    render(<Hero />, { wrapper: MantineProvider });
+    render(<InstallCommand />, { wrapper: MantineProvider });
 
     await user.click(screen.getByRole("button", { name: /Copy/ }));
 

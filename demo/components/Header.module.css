@@ -13,6 +13,13 @@
     &:hover {
       color: var(--link);
     }
+
+    &[aria-current] {
+      text-decoration: underline;
+      text-decoration-color: var(--link);
+      text-decoration-thickness: 2px;
+      text-underline-offset: 0.4em;
+    }
   }
 }
 
@@ -20,13 +27,19 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1.5rem;
+  gap: 1rem;
   height: var(--header-height);
 }
 
 .logo svg {
   display: block;
-  height: 1.875rem;
+  height: 1.5rem;
+}
+
+.links {
+  display: flex;
+  gap: 1rem;
+  margin-inline: auto;
 }
 
 .actions {
@@ -35,14 +48,25 @@
   gap: 1.25rem;
 }
 
-.links {
+/* The footer has it too */
+.source {
   display: none;
-  gap: 2rem;
-  margin-inline: auto;
 }
 
 @media (min-width: 48em) {
+  .row {
+    gap: 1.5rem;
+  }
+
+  .logo svg {
+    height: 1.875rem;
+  }
+
   .links {
-    display: flex;
+    gap: 2rem;
+  }
+
+  .source {
+    display: inline;
   }
 }

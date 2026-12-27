@@ -13,7 +13,7 @@ At most three.
 These go in, in this order. At most five.
 
 1. **Chained credentials.** `verify` reads the edges of a credential, but does not enforce their operators, such as `I2I`. Done when a chain with a broken link is refused.
-2. **vLEI demo.** Done when the demo page, which has the logs of GLEIF, also verifies a chain of credentials that uses the vLEI schemas, from the root down to a role.
+2. **vLEI demo.** Done when the vLEI page issues a chain of credentials that uses the vLEI schemas, from a root down to a role, and verifies it.
 3. **Native CESR.** Done when a log can be made, sent and verified without JSON.
 4. **CBOR.** Done when messages from KERIpy in CBOR are read and verified.
 
@@ -30,4 +30,5 @@ These are projects of their own, built on `keri`:
 
 - A hosted witness: durable storage, accounts, rate limits and monitoring
 - Wallets
+- A vLEI sandbox: a hosted root chain, where anyone can make a QVI or a legal entity
 - A Signify client. Signify is the API of KERIA and not part of KERI, so it shows whether `keri` is easy to extend

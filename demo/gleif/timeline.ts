@@ -56,12 +56,6 @@ export async function readTimeline(stream: string): Promise<Timeline> {
   };
 }
 
-/** Changes the last character of the event's own digest, in every copy of the event */
-export function changeEvent(stream: string, said: string): string {
-  const changed = said.slice(0, -1) + (said.endsWith("A") ? "B" : "A");
-  return stream.replaceAll(new RegExp(`("t":"[a-z]{3}","d":")${said}"`, "g"), `$1${changed}"`);
-}
-
 /** One for each day that has events, in order */
 export function groupByDay(events: readonly TimelineEvent[]): Row[] {
   const days = Map.groupBy(events, ({ firstSeen }) => firstSeen.slice(0, 10));

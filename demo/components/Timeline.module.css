@@ -77,15 +77,6 @@
       content: none;
     }
   }
-
-  &[data-broken] {
-    border-color: var(--error);
-    border-style: dashed;
-
-    &::after {
-      background: var(--error);
-    }
-  }
 }
 
 .cell {
@@ -130,10 +121,6 @@
   &[aria-pressed="true"]::before {
     background: var(--accent);
   }
-
-  &[data-broken]::before {
-    border-color: var(--error);
-  }
 }
 
 .interaction {
@@ -150,11 +137,6 @@
   &:hover {
     color: var(--link);
   }
-
-  &[data-broken] {
-    color: var(--error);
-    text-decoration: line-through;
-  }
 }
 
 .interaction[aria-pressed="true"] {
@@ -164,6 +146,10 @@
 
 .hint {
   color: var(--muted);
+}
+
+.verified {
+  color: var(--success);
 }
 
 .failure {

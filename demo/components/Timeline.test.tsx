@@ -3,18 +3,17 @@ import { basename } from "node:path";
 import { MantineProvider } from "@mantine/core";
 import { render, screen, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
-import { describe, test, vi } from "vitest";
+import { describe, test } from "vitest";
 import { logs } from "../gleif/logs.ts";
 import { readTimeline } from "../gleif/timeline.ts";
 import { Timeline } from "./Timeline.tsx";
 
-const original = { ...(await readTimeline(logs)), changed: null };
-const idle = { original, changed: null, verifying: false, failure: null, change: vi.fn() };
+const timeline = await readTimeline(logs);
 
 describe(basename(import.meta.url), () => {
   test("should show the event that is selected", async () => {
     const user = userEvent.setup();
-    render(<Timeline {...idle} />, { wrapper: MantineProvider });
+    render(<Timeline timeline={timeline} failure={null} />, { wrapper: MantineProvider });
 
     await user.click(screen.getByRole("button", { name: "External, inception 0" }));
 
@@ -23,7 +22,7 @@ describe(basename(import.meta.url), () => {
 
   test("should go to the event that approved the selected one", async () => {
     const user = userEvent.setup();
-    render(<Timeline {...idle} />, { wrapper: MantineProvider });
+    render(<Timeline timeline={timeline} failure={null} />, { wrapper: MantineProvider });
 
     await user.click(screen.getByRole("button", { name: "External, inception 0" }));
     await user.click(within(screen.getByRole("region")).getByRole("button", { name: "Root, rotation 1" }));
@@ -31,38 +30,23 @@ describe(basename(import.meta.url), () => {
     assert.ok(screen.getByRole("heading", { name: "Root, rotation 1" }));
   });
 
-  test("should change the selected event", async () => {
-    const user = userEvent.setup();
-    const change = vi.fn();
-    render(<Timeline {...idle} change={change} />, { wrapper: MantineProvider });
+  test("should tell that every event is verified", () => {
+    render(<Timeline timeline={timeline} failure={null} />, { wrapper: MantineProvider });
 
-    await user.click(screen.getByRole("button", { name: "Change one character" }));
-
-    assert.deepEqual(change.mock.calls, [[original.events[0].digest]]);
+    assert.ok(screen.getByText(`All ${timeline.events.length} events are verified.`));
   });
 
-  test("should restore the event that was changed", async () => {
-    const user = userEvent.setup();
-    const change = vi.fn();
-    const changed = { events: [], problem: "SAID mismatch", changed: original.events[0].digest };
-    render(<Timeline {...idle} changed={changed} change={change} />, { wrapper: MantineProvider });
+  test("should tell what is wrong with a log", () => {
+    render(<Timeline timeline={{ ...timeline, problem: "SAID mismatch" }} failure={null} />, {
+      wrapper: MantineProvider,
+    });
 
-    await user.click(screen.getByRole("button", { name: "Restore" }));
-
-    assert.deepEqual(change.mock.calls, [[null]]);
-  });
-
-  test("should tell which events are no longer verified", () => {
-    const [first, second] = original.events;
-    const changed = { events: [first], problem: "SAID mismatch", changed: second.digest };
-    render(<Timeline {...idle} changed={changed} />, { wrapper: MantineProvider });
-
-    assert.ok(screen.getByRole("button", { name: "Root, inception 0" }));
-    assert.ok(screen.getByRole("button", { name: "Root, rotation 1, not verified" }));
+    assert.ok(screen.getByText("SAID mismatch"));
+    assert.equal(screen.queryByText(/events are verified/), null);
   });
 
   test("should show why the logs could not be verified", () => {
-    render(<Timeline {...idle} original={null} failure="Out of memory" />, { wrapper: MantineProvider });
+    render(<Timeline timeline={null} failure="Out of memory" />, { wrapper: MantineProvider });
 
     assert.ok(screen.getByText("Out of memory"));
   });
