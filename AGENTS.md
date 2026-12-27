@@ -24,7 +24,7 @@ What is planned is in `docs/roadmap.md`. It is short on purpose:
 
 Each submodule has a `main.ts` that defines what it shows the others. `cesr` also has an `internal.ts`, since `keri/cesr` publishes its `main.ts`, and an import of `internal.ts` says at its own call site that it reaches past that. Every import crossing between submodules must target one of those two, never another submodule's other files. `src/core/main.ts` may only use `main.ts`, since the package surface is assembled from it. Which submodule may use which is the table `USES` in `scripts/check-imports.ts`.
 
-`test_consumer/` is the exception in the other direction: it consumes the library through the package name (`keri`, `keri/cesr`) the way a dependent would, which is what makes it a test of the published surface. Unit tests under `src/` may also reach `test_utils/`, which never ships. All of this is enforced by `scripts/check-imports.ts`, run as part of `npm run lint`.
+`test_consumer/` is the exception in the other direction: it consumes the library through the package name (`keri`, `keri/cesr`) the way a dependent would, which is what makes it a test of the published surface. It is a private npm workspace of its own, with the tests in `test_consumer/tests/`, and they read nothing outside of the folder, so that they can run in a browser too. Unit tests under `src/` may also reach `test_utils/`, which never ships. All of this is enforced by `scripts/check-imports.ts`, run as part of `npm run lint`.
 
 `demo/` is two pages in React and Mantine, in `demo/pages/`, that also reach the library through the package name: the examples, and the vLEI as a use case. Each has its own HTML file, and links between them are relative. They show the programs in `demo/examples/` in an editor, and `demo/runner/` runs them in a Web Worker. The browser runs those files as they are, so they are JavaScript without types in a `.ts` file, and `examples.test.ts` runs them on Node. Write them to be read. The text around each program in `demo/pages/` names lines to change, so keep the two in step. `demo/gleif/` makes the timeline from `fixtures/gleif/`. The worker has the origin of the page: never run code that comes from a link. `.github/workflows/pages.yaml` tests and builds it on every pull request, and also deploys it to GitHub Pages on every push to `main`. It is a private npm workspace with its dependencies in `demo/package.json`, and it depends on `keri` as `file:..`, not `*`, which could fetch the published one. `scripts/prepare-publish.ts` removes `workspaces` from the published manifest.
 
@@ -34,20 +34,24 @@ The package has six entry points: `keri`, `keri/cesr`, `keri/ipex`, `keri/store`
 
 That script also rejects any bare import that is not a declared dependency. npm hoists, so an undeclared dependency would resolve locally and break for everyone installing the published package — this check is the only thing that catches it.
 
-Unit tests and vector tests run directly off `src/` with no build step, since Node strips types natively. `test:consumer` is the exception: it imports the package by name, so it resolves through `dist` and its `pretest:consumer` hook builds first.
+Unit tests and vector tests run directly off `src/` with no build step, since Node strips types natively. The demo does too: it resolves `keri` with the `deno` export condition, which points at `src/`. `consumer:test` is the exception: it tests `dist`, so its `preconsumer:test` hook builds first.
+
+`tsconfig.build.json` is what checks that `src/` runs everywhere: it has no Node types, and only the ECMAScript and web APIs that all the runtimes have. `tsconfig.json` is for tests and scripts, and each workspace has its own.
 
 The tests in `demo/` run on Vitest, since Node cannot load JSX, CSS modules or `?raw`. All other tests run on `node:test`.
 
 ## Commands
 
 ```sh
-npm run test            # Unit tests, no build needed
+npm run test            # Everything below that needs only `npm install`
+npm run test:unit       # Unit tests, no build needed
 npm run test:vector     # CESR test vectors and KERIpy interop vectors
-npm run test:consumer   # Public surface through the package name
-npm run test:demo       # The demo pages, and the programs on them
-npm run demo            # The demo pages, on a local server
+npm run consumer:test   # Public surface through the package name
+npm run demo:test       # The demo pages, and the programs on them
+npm run demo:watch      # The same, on every change
+npm run demo:dev        # The demo pages, on a local server
 npm run lint            # Biome + import boundary check
-npm run check           # tsc --noEmit
+npm run check           # Build, and type check everything
 ```
 
 ## Comments

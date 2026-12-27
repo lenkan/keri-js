@@ -60,23 +60,21 @@
   "scripts": {
     "build": "tsc -b tsconfig.build.json",
     "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
-    "test": "node --test src",
+    "test": "npm run test:unit && npm run test:vector && npm run consumer:test && npm run demo:test",
+    "test:unit": "node --test src",
     "test:watch": "node --test --watch src",
     "test:vector": "node --test test_vectors",
     "test:interop": "node --test --test-force-exit --test-concurrency=1 'test_interop/test_*.ts'",
-    "test:deno": "deno test --allow-read src/ test_vectors/",
-    "pretest:consumer": "npm run build",
-    "test:consumer": "node --test 'test_consumer/**/*.test.ts'",
-    "predemo": "npm run build",
-    "demo": "npm run dev -w demo",
-    "prebuild:demo": "npm run build",
-    "build:demo": "npm run build -w demo",
-    "pretest:demo": "npm run build",
-    "test:demo": "npm test -w demo",
+    "preconsumer:test": "npm run build",
+    "consumer:test": "npm test -w test_consumer",
+    "consumer:test:deno": "deno test --allow-net --allow-read test_consumer/tests",
+    "demo:dev": "npm run dev -w demo",
+    "demo:build": "npm run build -w demo",
+    "demo:test": "npm test -w demo",
+    "demo:watch": "npm run test:watch -w demo",
     "lint": "biome check . && node scripts/check-imports.ts",
     "lint:fix": "biome check --write . && node scripts/check-imports.ts",
-    "precheck": "npm run build",
-    "check": "tsc --noEmit && npm run check -w demo",
+    "check": "npm run build && tsc --noEmit && npm run check -w demo -w test_consumer",
     "clean": "node scripts/clean.ts",
     "format": "biome format --write .",
     "knip": "knip",
@@ -96,6 +94,7 @@
     "typescript": "^7.1.2"
   },
   "workspaces": [
-    "demo"
+    "demo",
+    "test_consumer"
   ]
 }
