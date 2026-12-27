@@ -5,11 +5,10 @@ import { render, screen, within } from "@testing-library/react";
 import { describe, test, vi } from "vitest";
 import { App } from "./App.tsx";
 
-vi.mock("./components/Timeline.tsx");
-
 describe(basename(import.meta.url), () => {
   test("should have a section for every link in the header", () => {
-    render(<App />, { wrapper: MantineProvider });
+    const timeline = { original: null, changed: null, verifying: true, failure: null, change: vi.fn() };
+    render(<App timeline={timeline} />, { wrapper: MantineProvider });
 
     const links = within(screen.getByRole("navigation")).getAllByRole("link");
     const targets = links.map((link) => link.getAttribute("href"));

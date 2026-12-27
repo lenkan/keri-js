@@ -1,14 +1,13 @@
 import { useState } from "react";
 import { describeEvent, IDENTIFIERS } from "../gleif/identifiers.ts";
 import { groupByDay, type TimelineEvent } from "../gleif/timeline.ts";
-import { useTimeline } from "../gleif/use-timeline.ts";
+import type { TimelineState } from "../gleif/use-timeline.ts";
 import { EventDetails } from "./EventDetails.tsx";
 import classes from "./Timeline.module.css";
 
 const LABELS = { inception: "Inception", rotation: "Rotation", interaction: "Interaction" };
 
-export function Timeline() {
-  const { original, changed, verifying, failure, change } = useTimeline();
+export function Timeline({ original, changed, verifying, failure, change }: TimelineState) {
   const [selected, setSelected] = useState<string | null>(null);
 
   if (!original) {
