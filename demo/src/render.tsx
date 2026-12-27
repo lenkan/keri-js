@@ -2,11 +2,10 @@ import "@fontsource-variable/bricolage-grotesque/opsz.css";
 import "@fontsource-variable/inter";
 import "@mantine/core/styles.css";
 import "./theme.css";
-import { MantineProvider } from "@mantine/core";
-import { type ReactNode, StrictMode } from "react";
+import type { ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { createRoot } from "react-dom/client";
-import { resolveVariables, theme } from "./theme.ts";
+import { createRoot, hydrateRoot } from "react-dom/client";
+import { Root } from "./root.tsx";
 
 export function renderPage(page: ReactNode): void {
   const root = document.getElementById("root");
@@ -14,14 +13,12 @@ export function renderPage(page: ReactNode): void {
     throw new Error("Missing #root element");
   }
 
+  // Only the build puts the page in the HTML, so the dev server has nothing to hydrate
+  if (root.hasChildNodes()) {
+    hydrateRoot(root, <Root>{page}</Root>);
+    return;
+  }
+
   // Before the page has loaded, since the browser then scrolls to the section that the address names
-  flushSync(() =>
-    createRoot(root).render(
-      <StrictMode>
-        <MantineProvider defaultColorScheme="auto" theme={theme} cssVariablesResolver={resolveVariables}>
-          {page}
-        </MantineProvider>
-      </StrictMode>,
-    ),
-  );
+  flushSync(() => createRoot(root).render(<Root>{page}</Root>));
 }

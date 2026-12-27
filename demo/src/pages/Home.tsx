@@ -18,8 +18,8 @@ export function Home() {
         title="keri-js"
         description={
           <>
-            KERI for JavaScript. Create identifiers, rotate keys, and issue and verify credentials. Works in Node.js,
-            Deno and the browser. The only dependencies are{" "}
+            KERI (Key Event Receipt Infrastructure) for JavaScript and TypeScript. Create identifiers, rotate keys, and
+            issue and verify ACDC credentials. Works in Node.js, Deno and the browser. The only dependencies are{" "}
             <a href="https://github.com/paulmillr/noble-curves">noble-curves</a> and{" "}
             <a href="https://github.com/paulmillr/noble-hashes">noble-hashes</a>. You can edit and run the examples
             below.

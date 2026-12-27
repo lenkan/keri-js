@@ -6,6 +6,7 @@ import { tags } from "@lezer/highlight";
 import { vim as vimMode } from "@replit/codemirror-vim";
 import { EditorView, minimalSetup } from "codemirror";
 import { useEffect, useRef, useState } from "react";
+import classes from "./Editor.module.css";
 
 const vimCompartment = new Compartment();
 
@@ -89,5 +90,11 @@ export function Editor({ label, initialCode, vim, onChange }: EditorProps) {
     view?.dispatch({ effects: vimCompartment.reconfigure(vim ? vimMode({ status: true }) : []) });
   }, [view, vim]);
 
-  return <div ref={parent} />;
+  return (
+    <>
+      {/* For the HTML that is built, until CodeMirror has started */}
+      {!view && <pre className={classes.fallback}>{initialCode}</pre>}
+      <div ref={parent} />
+    </>
+  );
 }
