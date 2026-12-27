@@ -1,6 +1,5 @@
 {
   "extends": "../tsconfig.base.json",
   "include": ["**/*.ts"],
-  // Types of `keri` come from `dist`, so `src` is built first
-  "references": [{ "path": "../src" }]
+  "references": [{ "path": "../tsconfig.build.json" }]
 }

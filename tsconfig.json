@@ -1,5 +1,9 @@
 {
-  // Only `tsc -b` follows the references. `tsc --noEmit` here would check nothing.
   "files": [],
-  "references": [{ "path": "src" }, { "path": "tsconfig.node.json" }, { "path": "demo" }, { "path": "test_consumer" }]
+  "references": [
+    { "path": "tsconfig.build.json" },
+    { "path": "tsconfig.node.json" },
+    { "path": "demo" },
+    { "path": "test_consumer" }
+  ]
 }
