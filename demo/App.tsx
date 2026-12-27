@@ -3,16 +3,22 @@ import { Hero } from "./components/Hero.tsx";
 import { Program } from "./components/Program.tsx";
 import { Section } from "./components/Section.tsx";
 import { StreamProgram } from "./components/StreamProgram.tsx";
+import { Timeline } from "./components/Timeline.tsx";
 import credential from "./examples/credential.ts?raw";
+import delegation from "./examples/delegation.ts?raw";
 import identifier from "./examples/identifier.ts?raw";
 import witnesses from "./examples/witnesses.ts?raw";
+import { FETCHED, logs } from "./gleif/logs.ts";
 
 const LINKS = [
   { id: "identifier", label: "Identifiers" },
   { id: "witnesses", label: "Witnesses" },
   { id: "credential", label: "Credentials" },
   { id: "verify", label: "Streams" },
+  { id: "gleif", label: "vLEI" },
 ];
+
+const GLEIF_FILES = { "./gleif.ts": `export const logs = ${JSON.stringify(logs)};` };
 
 export function App() {
   return (
@@ -64,6 +70,27 @@ export function App() {
           suggestion="Change a character in the stream and run it again."
         >
           <StreamProgram />
+        </Section>
+        <Section
+          id="gleif"
+          title="Follow the vLEI to its root"
+          description={`Every vLEI credential leads back to GLEIF Root, which has approved GLEIF External and Internal. These are their public logs, as they were on ${FETCHED}. Your browser verifies them.`}
+          suggestion="Select a rotation of Root and change one character. See which events are no longer verified."
+        >
+          <Timeline />
+        </Section>
+        <Section
+          id="delegation"
+          title="Verify the logs of GLEIF"
+          description="All that is verified in the timeline comes from one call to verify. The dates are apart from it, since nobody signs them."
+          suggestion={
+            <>
+              Change <code>verify(logs)</code> to <code>verify(logs.slice(0, 5000))</code>. Only the first events of
+              Root are left.
+            </>
+          }
+        >
+          <Program fileName="delegation.js" code={delegation} files={GLEIF_FILES} />
         </Section>
       </main>
       <footer>

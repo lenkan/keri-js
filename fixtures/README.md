@@ -8,7 +8,7 @@
 | `codes/` | `generate-code-dump.py` | KERIpy 1.3.6 and 2.1.0.dev3 |
 | `fields/` | `generate-field-dump.py` | KERIpy 1.3.6 and 2.1.0.dev3 |
 | `cesr_test_vectors.json` | `generate-test-vector.py` | a 2.x development release |
-| `gleif/` | `fetch-gleif.ts` | GLEIF's public witnesses, on 2026-12-27 |
+| `gleif/` | `fetch-gleif.ts` | GLEIF's public witnesses, on the date in `fetched.json` |
 | `*.cesr` | captured by hand from a running KERIpy |  |
 
 Do **not** regenerate `cesr_test_vectors.json` with the pinned KERIpy. Its tables are older than those of the 2.x release that made the file.
@@ -33,7 +33,7 @@ uv run --no-project --python 3.14 --with keri==2.1.0.dev3 scripts/generate-route
 
 Each generator writes `keri-<version>` in the directory it is given, and replaces what was there for that version. The tests read every version they find.
 
-`gleif/` has the live logs of GLEIF Root, External and Internal. A new copy usually has more events, so update the sequence numbers in `src/core/verify.test.ts` and the date above:
+`gleif/` has the live logs of GLEIF Root, External and Internal. A new copy usually has more events, so update the sequence numbers in `src/core/verify.test.ts`. The timeline on the demo page shows the same files:
 
 ```sh
 node scripts/fetch-gleif.ts

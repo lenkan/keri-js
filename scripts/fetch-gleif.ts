@@ -26,3 +26,6 @@ async function get(url: string): Promise<Response> {
   }
   return response;
 }
+
+const date = new Date().toISOString().slice(0, 10);
+await writeFile(new URL("fetched.json", directory), `{ "date": "${date}" }\n`);
