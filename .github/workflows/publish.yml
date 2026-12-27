@@ -8,7 +8,11 @@ on:
       - main
 
 jobs:
+  test:
+    uses: ./.github/workflows/ci.yaml
+
   publish:
+    needs: test
     runs-on: ubuntu-26.04
     permissions:
       id-token: write
