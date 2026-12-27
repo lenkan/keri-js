@@ -1,0 +1,13 @@
+{
+  "name": "keri-test-consumer",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test 'tests/**/*.test.ts'",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@noble/curves": "^2.5.1",
+    "keri": "file:.."
+  }
+}

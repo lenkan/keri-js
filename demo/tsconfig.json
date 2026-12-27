@@ -2,6 +2,7 @@
   "extends": "../tsconfig.json",
   "compilerOptions": {
     "jsx": "react-jsx",
+    "customConditions": ["deno"],
     "types": ["node", "vite/client"]
   },
   "include": ["**/*.ts", "**/*.tsx"],

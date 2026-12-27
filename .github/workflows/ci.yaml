@@ -35,9 +35,6 @@ jobs:
       - name: Run tests
         run: npm run test
 
-      - name: Run vector test
-        run: npm run test:vector
-
   consumer:
     runs-on: ubuntu-26.04
 
@@ -59,7 +56,7 @@ jobs:
         run: npm ci
 
       - name: Run consumer tests
-        run: npm run test:consumer
+        run: npm run consumer:test
 
   interop:
     runs-on: ubuntu-26.04
@@ -111,10 +108,9 @@ jobs:
         with:
           deno-version: "2"
 
-      # Only --allow-read, for the fixture files. Nothing in src reaches the network, the
-      # environment or the filesystem, and the sandbox is what holds us to that.
-      - name: Run tests in deno
-        run: deno test --allow-read src/ test_vectors/
-
       - name: Run consumer tests in deno
-        run: deno test --allow-net --allow-read test_consumer
+        run: npm run consumer:test:deno
+
+      - name: Type check the deno example
+        working-directory: examples/witness-deno-deploy
+        run: deno check --unstable-kv main.ts

@@ -1,6 +1,10 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
+    // Only what Node 22, Deno, browsers and Workers all have. `webworker` is the closest lib for the web APIs.
+    "target": "es2024",
+    "lib": ["es2024", "es2026.array", "webworker"],
+    "types": [],
     "composite": true,
     "declaration": true,
     "declarationMap": true,

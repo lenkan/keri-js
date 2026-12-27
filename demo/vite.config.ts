@@ -1,6 +1,10 @@
+import { defaultClientConditions, defaultServerConditions } from "vite";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
+  // The `deno` condition of `keri` points at its source, so that nothing has to be built first
+  resolve: { conditions: ["deno", ...defaultClientConditions] },
+  ssr: { resolve: { conditions: ["deno", ...defaultServerConditions] } },
   // Relative, since GitHub Pages serves the pages from a path
   base: "./",
   // Without this, the dev server shows the home page for an address that does not exist

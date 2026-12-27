@@ -10,7 +10,9 @@ import { describe, test } from "vitest";
 const execute = promisify(execFile);
 
 async function runExample(name: string): Promise<string> {
-  const { stdout } = await execute(process.execPath, [fileURLToPath(new URL(name, import.meta.url))]);
+  // `deno` is the condition that resolves `keri` to its source
+  const file = fileURLToPath(new URL(name, import.meta.url));
+  const { stdout } = await execute(process.execPath, ["--conditions=deno", file]);
   return stdout;
 }
 
