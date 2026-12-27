@@ -34,7 +34,7 @@ The package has six entry points: `keri`, `keri/cesr`, `keri/ipex`, `keri/store`
 
 That script also rejects any bare import that is not a declared dependency. npm hoists, so an undeclared dependency would resolve locally and break for everyone installing the published package — this check is the only thing that catches it.
 
-Unit tests and vector tests run directly off `src/` with no build step, since Node strips types natively. The demo does too: it resolves `keri` with the `deno` export condition, which points at `src/`. `consumer:test` is the exception: it tests `dist`, so its `preconsumer:test` hook builds first.
+Unit tests and vector tests run directly off `src/` with no build step, since Node strips types natively. The demo does too: it resolves `keri` with the `deno` export condition, which points at `src/`. `test:consumer` is the exception: it tests `dist`, so its `pretest:consumer` hook builds first.
 
 `tsconfig.json` only references the projects, so that editors find the right one, and `tsc -b` checks them all. `src/tsconfig.json` builds `dist`, and checks that `src/` runs everywhere: it has no Node types, and only the ECMAScript and web APIs that all the runtimes have. `tsconfig.node.json` is for tests and scripts, and each workspace has its own.
 
@@ -46,10 +46,9 @@ The tests in `demo/` run on Vitest, since Node cannot load JSX, CSS modules or `
 npm run test            # Everything below that needs only `npm install`
 npm run test:unit       # Unit tests, no build needed
 npm run test:vector     # CESR test vectors and KERIpy interop vectors
-npm run consumer:test   # Public surface through the package name
-npm run demo:test       # The demo pages, and the programs on them
-npm run demo:watch      # The same, on every change
-npm run demo:dev        # The demo pages, on a local server
+npm run test:consumer   # Public surface through the package name
+npm run test:demo       # The demo pages, and the programs on them
+npm run demo            # The demo pages, on a local server
 npm run lint            # Biome + import boundary check
 npm run check           # tsc -b: build, and type check everything
 ```
