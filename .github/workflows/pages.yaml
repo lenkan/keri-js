@@ -5,20 +5,15 @@ on:
   push:
     branches:
       - main
-
-concurrency:
-  group: pages
+  pull_request:
+    branches:
+      - main
 
 jobs:
-  deploy:
+  demo:
     runs-on: ubuntu-26.04
     permissions:
       contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
       - name: Checkout repository
@@ -39,13 +34,27 @@ jobs:
       - name: Build demo
         run: npm run build:demo
 
-      - name: Configure Pages
-        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
-
       - name: Upload demo
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: demo/dist
+
+  deploy:
+    needs: demo
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-26.04
+    concurrency:
+      group: pages
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Configure Pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
 
       - name: Deploy
         id: deployment
