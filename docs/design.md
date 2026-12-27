@@ -55,6 +55,6 @@ No network, no storage and no `node:` imports. Values are never modified: only `
 - A `Keystore` and a `Store` that last. The package only has those in memory
 - Registries and credentials in `Controller`. Make them with `keri`, and anchor them with `interact`
 - Groups of identifiers. In `keri` a group is keys and a threshold, and `Controller` makes identifiers with one key
-- Recovery and reserve rotations, and groups of weights in a threshold
+- Recovery rotations, and groups of weights in a threshold
 - ACDC v2: SAIDs over the most compact form, and blinded registries
 - Validating claims against their schema

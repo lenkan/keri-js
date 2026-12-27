@@ -116,7 +116,11 @@ class Log:
     def append(self, name, serder, signers, indices=None, witnesses=(), source=None, ondices=None):
         indices = list(range(len(signers))) if indices is None else indices
         ondices = indices if ondices is None else ondices
-        sigers = [signers[index].sign(serder.raw, index, ondex=ondex) for index, ondex in zip(indices, ondices)]
+        # An ondex of None is for a key that was not committed to.
+        sigers = [
+            signers[index].sign(serder.raw, index, only=ondex is None, ondex=ondex)
+            for index, ondex in zip(indices, ondices)
+        ]
         wigers = [witness.sign(serder.raw, index) for index, witness in enumerate(witnesses)]
 
         self.record(name, serder, attach(serder, source, sigers=sigers, wigers=wigers))
@@ -436,6 +440,37 @@ def reordered():
     return log
 
 
+def augmented():
+    """A rotation that adds a key that was not committed to, and holds back one that was."""
+    current, added, after = make_signer(), make_signer(), make_signer()
+    next_ = [make_signer() for _ in range(3)]
+    log = Log("augmented", [current, *next_, added, after])
+
+    inception = incept(
+        keys=[current.verfer.qb64],
+        ndigs=[commitment(signer) for signer in next_],
+        nsith="2",
+        code=MtrDex.Blake3_256,
+    )
+    log.append("icp", inception, [current])
+
+    keys = [added, next_[0], next_[2]]
+    rotation = rotate(
+        pre=inception.pre,
+        keys=[signer.verfer.qb64 for signer in keys],
+        dig=inception.said,
+        sn=1,
+        isith="2",
+        ndigs=[commitment(after)],
+    )
+    log.append("rot", rotation, keys, ondices=[None, 0, 2])
+
+    interaction = interact(pre=inception.pre, dig=rotation.said, sn=2)
+    log.append("ixn-after-rot", interaction, keys, indices=[0, 1])
+
+    return log
+
+
 def digests(name, code):
     """An inception and next keys with another digest than Blake3, which the events after it check."""
     current, next_, after = make_signer(), make_signer(), make_signer()
@@ -469,6 +504,7 @@ logs = [
     reordered(),
     digests("sha3-256", MtrDex.SHA3_256),
     digests("blake2b-512", MtrDex.Blake2b_512),
+    augmented(),
 ]
 
 parser = argparse.ArgumentParser(description=__doc__)

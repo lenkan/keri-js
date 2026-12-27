@@ -157,14 +157,9 @@ function verifyContinuation(body: Rotation | InteractEventBody, prior: KeyState,
   }
 }
 
-/** Reserve rotations, and rotations to keys that were not committed to, are not supported. */
+/** Whether the keys that were committed to can meet the prior next threshold. That they do is up to the signatures. */
 function verifyRevealed(body: Rotation, prior: KeyState): void {
   const revealed = body.k.map((key) => indexOfCommitment(prior.next, key));
-  const unknown = revealed.indexOf(-1);
-  if (unknown !== -1) {
-    throw new Error(`Rotation key ${body.k[unknown]} was not committed to by the prior establishment event`);
-  }
-
   if (unsigned(prior.next, prior.nextThreshold, revealed).length > 0) {
     throw new Error(`The keys of ${body.d} cannot meet the prior next threshold`);
   }
