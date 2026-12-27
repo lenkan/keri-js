@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
-import { describe, test } from "node:test";
+import { describe, test } from "vitest";
 import { describeError, resolveImports } from "./modules.ts";
 
 const urls = new Map([
