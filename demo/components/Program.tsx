@@ -1,7 +1,7 @@
 import { Button, Group, Switch } from "@mantine/core";
 import { useLocalStorage } from "@mantine/hooks";
 import { type SubmitEvent, useState } from "react";
-import { run } from "../runner/run.ts";
+import type { Runner } from "../runner/run.ts";
 import { Editor } from "./Editor.tsx";
 import classes from "./Program.module.css";
 
@@ -10,11 +10,12 @@ export interface ProgramProps {
   code: string;
   /** What it can import besides `keri`, by specifier */
   files?: Readonly<Record<string, string>>;
+  run: Runner;
 }
 
 const NO_FILES = {};
 
-export function Program({ fileName, code: initialCode, files = NO_FILES }: ProgramProps) {
+export function Program({ fileName, code: initialCode, files = NO_FILES, run }: ProgramProps) {
   const [code, setCode] = useState(initialCode);
   const [resets, setResets] = useState(0);
   const [running, setRunning] = useState(false);
