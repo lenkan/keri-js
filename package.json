@@ -68,19 +68,19 @@
     "pretest:consumer": "npm run build",
     "test:consumer": "node --test 'test_consumer/**/*.test.ts'",
     "predemo": "npm run build",
-    "demo": "vite demo",
+    "demo": "npm run dev -w demo",
     "prebuild:demo": "npm run build",
-    "build:demo": "vite build demo",
+    "build:demo": "npm run build -w demo",
     "pretest:demo": "npm run build",
-    "test:demo": "vitest run --root demo",
+    "test:demo": "npm test -w demo",
     "lint": "biome check . && node scripts/check-imports.ts",
     "lint:fix": "biome check --write . && node scripts/check-imports.ts",
     "precheck": "npm run build",
-    "check": "tsc --noEmit && tsc --noEmit -p demo",
+    "check": "tsc --noEmit && npm run check -w demo",
     "clean": "node scripts/clean.ts",
     "format": "biome format --write .",
     "knip": "knip",
-    "update-deps": "ncu -i"
+    "update-deps": "ncu -i --workspaces --root"
   },
   "dependencies": {
     "@noble/curves": "^2.5.1",
@@ -88,32 +88,14 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
-    "@codemirror/lang-javascript": "^6.2.5",
-    "@codemirror/language": "^6.13.1",
-    "@codemirror/state": "^6.7.6",
-    "@codemirror/view": "^6.44.5",
-    "@fontsource-variable/bricolage-grotesque": "^6.0.0",
-    "@fontsource-variable/inter": "^6.0.0",
-    "@lezer/highlight": "^1.2.5",
-    "@mantine/core": "^9.9.2",
-    "@mantine/hooks": "^9.9.2",
-    "@replit/codemirror-vim": "^6.4.0",
-    "@testing-library/dom": "^10.4.2",
-    "@testing-library/react": "^16.3.3",
-    "@testing-library/user-event": "^14.6.15",
     "@types/debug": "^4.1.13",
     "@types/node": "^26.6.12",
-    "@types/react": "^19.3.4",
-    "@types/react-dom": "^19.3.0",
-    "codemirror": "^6.0.2",
     "debug": "^4.4.3",
-    "jsdom": "^31.3.0",
     "knip": "^6.56.2",
     "npm-check-updates": "^23.1.1",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "typescript": "^7.1.2",
-    "vite": "^8.4.6",
-    "vitest": "^5.1.2"
-  }
+    "typescript": "^7.1.2"
+  },
+  "workspaces": [
+    "demo"
+  ]
 }
