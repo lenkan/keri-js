@@ -1,5 +1,5 @@
-import { Button, Group, Switch } from "@mantine/core";
-import { useLocalStorage } from "@mantine/hooks";
+import { Box, Button, CopyButton, Group, Switch } from "@mantine/core";
+import { useLocalStorage, useOs } from "@mantine/hooks";
 import { type SubmitEvent, useState } from "react";
 import type { Runner } from "../runner/run.ts";
 import { Editor } from "./Editor.tsx";
@@ -24,6 +24,9 @@ export function Program({ fileName, code: initialCode, files = NO_FILES, run }: 
   const [finished, setFinished] = useState(false);
   // Read in an effect, so that hydration starts from what the build rendered
   const [vim, setVim] = useLocalStorage({ key: "vim", defaultValue: false });
+  const os = useOs();
+  // What CodeMirror takes `Mod` to be
+  const apple = os === "macos" || os === "ios";
 
   function clear(): void {
     setLines([]);
@@ -65,6 +68,18 @@ export function Program({ fileName, code: initialCode, files = NO_FILES, run }: 
             checked={vim}
             onChange={(event) => setVim(event.currentTarget.checked)}
           />
+          <CopyButton value={code}>
+            {({ copied, copy }) => (
+              <Button
+                size="compact-md"
+                variant="default"
+                className={`${classes.button} ${classes.copy}`}
+                onClick={copy}
+              >
+                <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
+              </Button>
+            )}
+          </CopyButton>
           <Button
             size="compact-md"
             variant="default"
@@ -74,7 +89,19 @@ export function Program({ fileName, code: initialCode, files = NO_FILES, run }: 
           >
             Reset
           </Button>
-          <Button size="compact-md" variant="default" className={classes.button} type="submit" loading={running}>
+          <Button
+            size="compact-md"
+            variant="default"
+            className={classes.button}
+            type="submit"
+            loading={running}
+            aria-keyshortcuts={apple ? "Meta+Enter" : "Control+Enter"}
+            rightSection={
+              <Box component="kbd" className={classes.keys} visibleFrom="xs" aria-hidden>
+                {apple ? "⌘" : "Ctrl"} ↵
+              </Box>
+            }
+          >
             Run
           </Button>
         </Group>

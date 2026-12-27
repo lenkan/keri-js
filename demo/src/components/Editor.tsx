@@ -19,7 +19,9 @@ const highlighting = HighlightStyle.define([
 const theme = EditorView.theme({
   "&": { fontSize: "0.85rem" },
   "&.cm-focused": { outline: "none" },
-  ".cm-content": { padding: "1.25rem 0", caretColor: "var(--text)" },
+  ".cm-content": { padding: "1.25rem 0" },
+  // CodeMirror draws the cursor, black unless the theme says that it is dark
+  ".cm-cursor": { borderLeftColor: "var(--text)" },
   ".cm-line": { padding: "0 1.25rem" },
   ".cm-scroller": { fontFamily: "var(--mantine-font-family-monospace)", lineHeight: "1.6" },
   "& > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, &.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground":
