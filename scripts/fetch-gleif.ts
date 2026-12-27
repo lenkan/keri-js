@@ -19,6 +19,9 @@ for (const [name, id] of Object.entries(IDENTIFIERS)) {
   await writeFile(new URL(`${name}.cesr`, directory), new Uint8Array(await log.arrayBuffer()));
 }
 
+const date = new Date().toISOString().slice(0, 10);
+await writeFile(new URL("fetched.json", directory), `{ "date": "${date}" }\n`);
+
 async function get(url: string): Promise<Response> {
   const response = await fetch(url);
   if (!response.ok) {
@@ -26,6 +29,3 @@ async function get(url: string): Promise<Response> {
   }
   return response;
 }
-
-const date = new Date().toISOString().slice(0, 10);
-await writeFile(new URL("fetched.json", directory), `{ "date": "${date}" }\n`);
