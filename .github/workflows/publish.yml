@@ -34,7 +34,7 @@ jobs:
             echo "tag=dev" >> "$GITHUB_OUTPUT"
           fi
 
-      - run: node --no-warnings scripts/set-version.ts "${{ steps.vars.outputs.version }}"
+      - run: node --no-warnings scripts/prepare-publish.ts "${{ steps.vars.outputs.version }}"
 
       - run: npm run build
 
