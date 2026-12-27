@@ -1,6 +1,8 @@
 node_modules/
 .venv/
 dist/
+demo/build/
+.react-router/
 *.tsbuildinfo
 .keri/
 .pack/
