@@ -596,6 +596,18 @@ describe(basename(import.meta.url), () => {
       assert.equal(complete.issuances.get(credential.said)?.status, "revoked");
     });
 
+    test("should keep a known credential revoked when the input leaves out the revocation", async () => {
+      const { issuer, registry, credential, issuance } = issued();
+      const revoking = issuance.revoke();
+      const later = anchor(issuer, revoking.seal);
+      const revoked = Issuance.from(revoking.anchor(later));
+      const earlier = await verify(encode([later, registry, revoked]));
+
+      const result = await verify(encode([issuer, registry, issuance]), earlier);
+
+      assert.equal(result.issuances.get(credential.said)?.status, "revoked");
+    });
+
     test("should keep the other credentials of an issuer that has revoked one", async () => {
       const { issuer, registry, issuance } = issued();
       const issuing = issue({ registry, schema: SCHEMA, claims: { LEI: "2" } });
