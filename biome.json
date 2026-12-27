@@ -40,7 +40,7 @@
   },
   "overrides": [
     {
-      "includes": ["demo/examples/*.ts", "!**/*.test.ts"],
+      "includes": ["demo/src/examples/*.ts", "!**/*.test.ts"],
       "formatter": {
         "lineWidth": 70
       }

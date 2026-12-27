@@ -4,7 +4,7 @@ KERI (Key Event Receipt Infrastructure) for JavaScript: key event logs, ACDC cre
 
 It does no I/O. You bring the network and the storage.
 
-[Try it in your browser](https://lenkan.dev/keri-js/). The programs on that page are in [`demo/examples`](demo/examples), and run on Node.js too. [The vLEI page](https://lenkan.dev/keri-js/vlei/) verifies the public logs of GLEIF.
+[Try it in your browser](https://lenkan.dev/keri-js/). The programs on that page are in [`demo/src/examples`](demo/src/examples), and run on Node.js too. [The vLEI page](https://lenkan.dev/keri-js/vlei/) verifies the public logs of GLEIF.
 
 ## Install
 
