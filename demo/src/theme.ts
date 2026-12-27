@@ -1,4 +1,5 @@
 import { Button, type CSSVariablesResolver, createTheme } from "@mantine/core";
+import buttonClasses from "./Button.module.css";
 
 export const theme = createTheme({
   fontFamily: "'Inter Variable', system-ui, sans-serif",
@@ -6,6 +7,7 @@ export const theme = createTheme({
   defaultRadius: "md",
   components: {
     Button: Button.extend({
+      classNames: { root: buttonClasses.root },
       vars: (_theme, { variant }) => ({
         root:
           variant === "default"

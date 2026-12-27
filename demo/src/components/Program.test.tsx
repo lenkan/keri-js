@@ -74,6 +74,17 @@ describe(basename(import.meta.url), () => {
     assert.equal(screen.getByRole("textbox").textContent, "start()");
   });
 
+  test("should copy the code as it was edited", async () => {
+    const user = userEvent.setup();
+    render(<Program fileName="hello.js" code="" run={vi.fn()} />, { wrapper: MantineProvider });
+
+    await user.type(screen.getByRole("textbox"), "stop()");
+    await user.click(screen.getByRole("button", { name: "Copy" }));
+
+    assert.equal(await navigator.clipboard.readText(), "stop()");
+    assert.ok(screen.getByText("Copied"));
+  });
+
   test("should turn on vim mode", async () => {
     const user = userEvent.setup();
     render(<Program fileName="hello.js" code="" run={vi.fn()} />, { wrapper: MantineProvider });

@@ -1,0 +1,11 @@
+.keys {
+  border-color: var(--border);
+  background: none;
+  color: var(--muted);
+  font-weight: 400;
+
+  /* A touch screen rarely has a keyboard */
+  @media (pointer: coarse) {
+    display: none;
+  }
+}

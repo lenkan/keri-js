@@ -1,0 +1,13 @@
+/* The default buttons are on `--surface`, which is also what Mantine hovers them with */
+.root[data-variant="default"] {
+  &:hover {
+    background: var(--bg);
+  }
+
+  &:disabled {
+    border-color: var(--control);
+    background: none;
+    color: var(--text);
+    opacity: 0.45;
+  }
+}

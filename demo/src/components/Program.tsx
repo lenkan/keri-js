@@ -1,9 +1,10 @@
-import { Button, Group, Switch } from "@mantine/core";
+import { Button, CopyButton, Group, Switch } from "@mantine/core";
 import { useLocalStorage } from "@mantine/hooks";
 import { type SubmitEvent, useState } from "react";
 import type { Runner } from "../runner/run.ts";
 import { Editor } from "./Editor.tsx";
 import classes from "./Program.module.css";
+import { ShortcutButton } from "./ShortcutButton.tsx";
 
 export interface ProgramProps {
   fileName: string;
@@ -14,6 +15,8 @@ export interface ProgramProps {
 }
 
 const NO_FILES = {};
+
+const TOOLBAR = { size: "compact-md", variant: "default" } as const;
 
 export function Program({ fileName, code: initialCode, files = NO_FILES, run }: ProgramProps) {
   const [code, setCode] = useState(initialCode);
@@ -65,18 +68,19 @@ export function Program({ fileName, code: initialCode, files = NO_FILES, run }: 
             checked={vim}
             onChange={(event) => setVim(event.currentTarget.checked)}
           />
-          <Button
-            size="compact-md"
-            variant="default"
-            className={classes.button}
-            disabled={running || code === initialCode}
-            onClick={reset}
-          >
+          <CopyButton value={code}>
+            {({ copied, copy }) => (
+              <Button {...TOOLBAR} className={classes.copy} onClick={copy}>
+                <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
+              </Button>
+            )}
+          </CopyButton>
+          <Button {...TOOLBAR} disabled={running || code === initialCode} onClick={reset}>
             Reset
           </Button>
-          <Button size="compact-md" variant="default" className={classes.button} type="submit" loading={running}>
+          <ShortcutButton {...TOOLBAR} type="submit" loading={running} shortcut="Enter">
             Run
-          </Button>
+          </ShortcutButton>
         </Group>
       </div>
       <div className={classes.panes}>

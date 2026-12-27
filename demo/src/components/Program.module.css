@@ -8,8 +8,10 @@
 
 .bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 0.5rem;
   padding: 0.6rem 0.75rem 0.6rem 1.25rem;
   border-bottom: 1px solid var(--border);
 }
@@ -20,17 +22,9 @@
   color: var(--muted);
 }
 
-.button {
-  &:hover {
-    background: var(--bg);
-  }
-
-  &:disabled {
-    border-color: var(--control);
-    background: none;
-    color: var(--text);
-    opacity: 0.45;
-  }
+/* Wide enough for "Copied", so that the others do not move */
+.copy {
+  min-width: 5.25rem;
 }
 
 .panes {
