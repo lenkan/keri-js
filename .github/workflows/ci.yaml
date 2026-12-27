@@ -58,6 +58,28 @@ jobs:
       - name: Run consumer tests
         run: npm run test:consumer
 
+  browser:
+    runs-on: ubuntu-26.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ".nvmrc"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install browsers
+        run: npx -w test_browser playwright install --with-deps chromium firefox webkit
+
+      - name: Run browser tests
+        run: npm run test:browser
+
   interop:
     runs-on: ubuntu-26.04
 

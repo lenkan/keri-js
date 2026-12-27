@@ -4,6 +4,7 @@
     { "path": "tsconfig.build.json" },
     { "path": "tsconfig.node.json" },
     { "path": "demo" },
-    { "path": "test_consumer" }
+    { "path": "test_consumer" },
+    { "path": "test_browser" }
   ]
 }
