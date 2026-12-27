@@ -22,7 +22,7 @@ With `keri` you hold verified identifiers, propose events, and add the evidence 
 3. **One way in, one way forward.** Received data goes through `verify`. New events are proposed, completed and committed.
 4. **Words in arguments.** KERI's one-letter labels are only in message bodies.
 5. **Keys can be anywhere.** `sign` takes a signature as well as a signer, so signing can be async and on another machine. Only `parse` and `verify` are async, since they read streams.
-6. **The version is chosen once, in `incept`.** What follows in a log is of its version, and a receipt is of the version of its event.
+6. **The version is chosen once, in `Identifier.incept`.** What follows in a log is of its version, and a receipt is of the version of its event.
 7. **No cryptography of our own.** Hashes and signatures come from `@noble/*`, and randomness from the platform. `keri` decides what is hashed and signed, and what has to match.
 
 No network, no storage and no `node:` imports. The only dependencies are `@noble/*`, used in `core/keys`, and `cesr` has none. Values are never modified: only `commit` changes something, and only a log.
@@ -30,6 +30,8 @@ No network, no storage and no `node:` imports. The only dependencies are `@noble
 ## Decisions
 
 - Evidence is signatures, receipts and anchors, with one method for each: `sign`, `attach` and `anchor`. `attach` takes receipts and signed copies, as they arrive in a stream. They throw on evidence that is not valid. Someone who wants to drop it catches the error.
+- A new log is made by a static `incept` on its class, and what continues one is a method on it: `rotate`, `issue`, `revoke`.
+- A registry and an issuance can only lack their anchor, so `anchor` gives a `Registry` or an `Issuance`, or throws. A revocation goes through `commit`, so that there is no revoked copy next to an `Issuance` that says issued.
 - `commit` changes a log in place. With a new value for each event, keeping the old one by mistake would fork the identifier.
 - Receipts and signatures that arrive after the commit are committed like an event: the log takes an event that it has already.
 - A log does not know about registries, credentials or IPEX. It anchors seals. A registry and an issuance are logs of their own.

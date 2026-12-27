@@ -9,7 +9,6 @@ import {
   digest,
   generateKeyPair,
   Identifier,
-  incept,
   type KeriMessage,
   type KeyEventMessage,
   type KeyPair,
@@ -35,7 +34,7 @@ function makeWitness(store: Store = new MemoryStore()) {
 function makeIdentifier(witnesses: string[] = []) {
   const key = generateKeyPair();
   const next = generateKeyPair();
-  const inception = incept({ keys: [key.publicKey], next: [next.publicKeyDigest], witnesses });
+  const inception = Identifier.incept({ keys: [key.publicKey], next: [next.publicKeyDigest], witnesses });
   const pending = inception.sign(key);
 
   return {
@@ -219,7 +218,7 @@ describe(basename(import.meta.url), () => {
       const witness = makeWitness();
       const other = generateKeyPair({ nonTransferable: true });
       const [one, two] = [generateKeyPair(), generateKeyPair()];
-      const inception = incept({
+      const inception = Identifier.incept({
         keys: [one.publicKey, two.publicKey],
         next: [generateKeyPair().publicKeyDigest],
         witnesses: [witness.id, other.publicKey],

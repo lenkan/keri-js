@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { createReceiptor, createRequest, type MailboxReply, readMailbox } from "../src/controller/main.ts";
-import { generateKeyPair, Identifier, incept, SignedMessage } from "../src/core/main.ts";
+import { generateKeyPair, Identifier, SignedMessage } from "../src/core/main.ts";
 import { startKeripyWitness } from "./utils.ts";
 
 /** The mailbox reader against a witness of KERIpy. */
@@ -16,7 +16,7 @@ after(() => {
 test("reads a mailbox of a KERIpy witness", async () => {
   const wan = await startKeripyWitness({ signal });
   const key = generateKeyPair();
-  const inception = incept({
+  const inception = Identifier.incept({
     keys: [key.publicKey],
     next: [generateKeyPair().publicKeyDigest],
     witnesses: [wan.aid],

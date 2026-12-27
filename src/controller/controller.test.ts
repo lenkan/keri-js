@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { beforeEach, describe, test } from "node:test";
 import { decodeUtf8 } from "../cesr/main.ts";
-import { digest, encode, generateKeyPair, Identifier, incept, SignedMessage } from "../core/main.ts";
+import { digest, encode, generateKeyPair, Identifier, SignedMessage } from "../core/main.ts";
 import { MemoryStore } from "../store/main.ts";
 import { Witness } from "../witness/main.ts";
 import { Controller } from "./controller.ts";
@@ -318,7 +318,7 @@ describe(basename(import.meta.url), () => {
 
   test("should not take a log that disagrees with the first one", async () => {
     const [key, next] = [generateKeyPair(), generateKeyPair()];
-    const inception = incept({ keys: [key.publicKey], next: [next.publicKeyDigest] }).sign(key);
+    const inception = Identifier.incept({ keys: [key.publicKey], next: [next.publicKeyDigest] }).sign(key);
     const [one, two] = [Identifier.from(inception), Identifier.from(inception)];
     one.commit(one.interact([{ kind: "digest", digest: digest("one") }]).sign(key));
     two.commit(two.interact([{ kind: "digest", digest: digest("two") }]).sign(key));
@@ -350,7 +350,7 @@ describe(basename(import.meta.url), () => {
 
   test("should use the latest location of a witness, whichever comes last", async () => {
     const key = generateKeyPair({ nonTransferable: true });
-    const witness = Identifier.from(incept({ keys: [key.publicKey], next: [] }).sign(key));
+    const witness = Identifier.from(Identifier.incept({ keys: [key.publicKey], next: [] }).sign(key));
     function locate(url: string, timestamp: Date): SignedMessage {
       const data = { eid: witness.id, scheme: "https", url };
       return SignedMessage.from(witness.reply({ route: "/loc/scheme", data, timestamp }).sign(key));
@@ -369,7 +369,7 @@ describe(basename(import.meta.url), () => {
   test("should not take the location of a witness from someone else", async () => {
     const [wanId] = await introduceWitnesses(controller);
     const key = generateKeyPair({ nonTransferable: true });
-    const eve = Identifier.from(incept({ keys: [key.publicKey], next: [] }).sign(key));
+    const eve = Identifier.from(Identifier.incept({ keys: [key.publicKey], next: [] }).sign(key));
     const location = SignedMessage.from(
       eve
         .reply({ route: "/loc/scheme", data: { eid: wanId, scheme: "https", url: "https://eve.example.com" } })

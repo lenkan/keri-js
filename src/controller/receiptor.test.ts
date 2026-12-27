@@ -1,15 +1,7 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
-import {
-  createReceipt,
-  generateKeyPair,
-  Identifier,
-  incept,
-  type KeyPair,
-  type PendingEvent,
-  verify,
-} from "../core/main.ts";
+import { createReceipt, generateKeyPair, Identifier, type KeyPair, type PendingEvent, verify } from "../core/main.ts";
 import { MemoryStore } from "../store/main.ts";
 import { Witness } from "../witness/main.ts";
 import { type CollectedReceipts, createReceiptor, type Receiptor } from "./receiptor.ts";
@@ -52,7 +44,9 @@ class Network {
 }
 
 function inception(witnesses: string[], key: KeyPair, next: KeyPair, witnessThreshold?: number): PendingEvent {
-  return incept({ keys: [key.publicKey], next: [next.publicKeyDigest], witnesses, witnessThreshold }).sign(key);
+  return Identifier.incept({ keys: [key.publicKey], next: [next.publicKeyDigest], witnesses, witnessThreshold }).sign(
+    key,
+  );
 }
 
 function add(event: PendingEvent, { receipts }: CollectedReceipts): PendingEvent {
@@ -102,7 +96,7 @@ describe(basename(import.meta.url), () => {
   test("should give the reason of the witness", async () => {
     const network = new Network();
     const witnesses = [network.add()];
-    const event = incept({ keys: [generateKeyPair().publicKey], next: [], witnesses });
+    const event = Identifier.incept({ keys: [generateKeyPair().publicKey], next: [], witnesses });
 
     const { failures } = await network.receiptor(witnesses).collect(event);
 

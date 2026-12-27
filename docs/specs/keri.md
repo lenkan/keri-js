@@ -4,7 +4,7 @@
 
 **Upstream:** https://github.com/trustoverip/kswg-keri-specification ([spec body](https://github.com/trustoverip/kswg-keri-specification/blob/main/spec/spec-body.md))
 
-The public API makes, reads and verifies **KERI v1** and v2 messages with a JSON body. `incept` with `version: 2` makes a v2 log, and what follows in a log is of its version. Witness-agreement specifics live in [`../kawa.md`](../kawa.md).
+The public API makes, reads and verifies **KERI v1** and v2 messages with a JSON body. `Identifier.incept` with `version: 2` makes a v2 log, and what follows in a log is of its version. Witness-agreement specifics live in [`../kawa.md`](../kawa.md).
 
 ## 1. Where things live
 
@@ -92,9 +92,9 @@ Compact field labels:
 
 A log can go from v1 to v2, since KERIpy 2 continues older logs in v2. The `c` of a v2 rotation is written empty and not applied to the key state, as in KERIpy.
 
-Registries, issuances and credentials are only made in v1, so `createRegistry` throws on an issuer in v2. Those that others have made with one are verified. ACDC v2 is `unknown`.
+Registries, issuances and credentials are only made in v1, so `Registry.incept` throws on an issuer in v2. Those that others have made with one are verified. ACDC v2 is `unknown`.
 
-Two defaults to know when comparing with KERIpy: `incept` and `rotate` require every key to sign, where KERIpy requires a majority, and `witnessThreshold` is the fault-tolerant one of KAWA, so three witnesses require all three.
+Two defaults to know when comparing with KERIpy: `Identifier.incept` and `rotate` require every key to sign, where KERIpy requires a majority, and `witnessThreshold` is the fault-tolerant one of KAWA, so three witnesses require all three.
 
 ### Inception (`icp`)
 
@@ -102,7 +102,7 @@ Field order: `[v, t, d, i, s, kt, k, nt, n, bt, b, c, a]` (`s = "0"`).
 
 For self-addressing AIDs `i == d`. Both are computed by replacing them with same-length dummy values, serialising, hashing, then substituting the CESR-encoded digest back.
 
-`incept` makes `i` a SAID for a transferable key, and uses the key itself as `i` for a single non-transferable one. A verifier also accepts a transferable key as `i`, as long as it is the only signing key.
+`Identifier.incept` makes `i` a SAID for a transferable key, and uses the key itself as `i` for a single non-transferable one. A verifier also accepts a transferable key as `i`, as long as it is the only signing key.
 
 Every establishment event is checked as KERIpy checks it, before it is accepted, so an event that can never be complete is a problem and not a pending event:
 

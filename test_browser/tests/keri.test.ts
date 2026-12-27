@@ -1,4 +1,4 @@
-import { digest, encode, encodePublicKey, generateKeyPair, Identifier, incept, verify } from "keri";
+import { digest, encode, encodePublicKey, generateKeyPair, Identifier, verify } from "keri";
 import { Controller, MemoryKeystore } from "keri/controller";
 import { MemoryStore } from "keri/store";
 import { Witness } from "keri/witness";
@@ -6,7 +6,7 @@ import { expect, test } from "vitest";
 
 test("creates, rotates and verifies an identifier from a ReadableStream", async () => {
   const [key, next] = [generateKeyPair(), generateKeyPair()];
-  const created = Identifier.from(incept({ keys: [key.publicKey], next: [next.publicKeyDigest] }).sign(key));
+  const created = Identifier.from(Identifier.incept({ keys: [key.publicKey], next: [next.publicKeyDigest] }).sign(key));
   const alice = Identifier.from(created.rotate({ keys: [next.publicKey], next: [] }).sign(next));
 
   const { identifiers, problems } = await verify(new Blob([Uint8Array.from(encode([alice]))]).stream());
@@ -18,7 +18,7 @@ test("creates, rotates and verifies an identifier from a ReadableStream", async 
 test("signs with a key that WebCrypto does not export", async () => {
   const key = await crypto.subtle.generateKey("Ed25519", false, ["sign"]);
   const publicKey = encodePublicKey(await crypto.subtle.exportKey("raw", key.publicKey));
-  const inception = incept({ keys: [publicKey], next: [digest(generateKeyPair().publicKey)] });
+  const inception = Identifier.incept({ keys: [publicKey], next: [digest(generateKeyPair().publicKey)] });
   const signature = new Uint8Array(await crypto.subtle.sign("Ed25519", key.privateKey, inception.raw));
 
   const alice = Identifier.from(inception.sign({ publicKey, signature }));

@@ -4,12 +4,11 @@ import { describe, test } from "node:test";
 import { readFixture } from "../../test_utils/fixture.ts";
 import { bodies } from "../../test_utils/samples.ts";
 import { decodePrimitive, encodePrimitive, indexedSignatures } from "../cesr/main.ts";
-import { createRegistry, Issuance, issue, Registry } from "./credentials/main.ts";
+import { copyIssuance, type Issuance, type PendingRevocation, Registry } from "./credentials/main.ts";
 import {
   createInception,
   createReceipt,
   Identifier,
-  incept,
   type PendingEvent,
   type Seal,
   SignedMessage,
@@ -27,7 +26,7 @@ function sign(event: PendingEvent): Identifier {
 }
 
 function createIdentifier(version: 1 | 2 = 1): Identifier {
-  return sign(incept({ version, keys: [first.publicKey], next: [second.publicKeyDigest] }));
+  return sign(Identifier.incept({ version, keys: [first.publicKey], next: [second.publicKeyDigest] }));
 }
 
 function anchor(identifier: Identifier, seal: Seal): Identifier {
@@ -35,7 +34,7 @@ function anchor(identifier: Identifier, seal: Seal): Identifier {
 }
 
 function witnessed(): PendingEvent {
-  const inception = incept({
+  const inception = Identifier.incept({
     keys: [first.publicKey],
     next: [second.publicKeyDigest],
     witnesses: [w1.publicKey, w2.publicKey],
@@ -62,13 +61,19 @@ function forged(message: KeyEventMessage): KeyEventMessage {
 
 function issued() {
   let issuer = createIdentifier();
-  const creating = createRegistry(issuer);
+  const creating = Registry.incept(issuer);
   issuer = anchor(issuer, creating.seal);
-  const registry = Registry.from(creating.anchor(issuer));
+  const registry = creating.anchor(issuer);
 
-  const issuing = issue({ registry, schema: SCHEMA, claims: { LEI: "1" } });
+  const issuing = registry.issue({ schema: SCHEMA, claims: { LEI: "1" } });
   issuer = anchor(issuer, issuing.seal);
-  return { issuer, registry, credential: issuing.credential, issuance: Issuance.from(issuing.anchor(issuer)) };
+  return { issuer, registry, credential: issuing.credential, issuance: issuing.anchor(issuer) };
+}
+
+function revokedCopy(issuance: Issuance, revoking: PendingRevocation, issuer: Identifier): Issuance {
+  const copy = copyIssuance(issuance);
+  copy.commit(revoking, issuer);
+  return copy;
 }
 
 describe(basename(import.meta.url), () => {
@@ -150,7 +155,7 @@ describe(basename(import.meta.url), () => {
 
     test("should verify an identifier in the input, and only take a known one as it is", async () => {
       const company = createIdentifier();
-      const dip = incept({ keys: [second.publicKey], next: [third.publicKeyDigest], delegator: company.id });
+      const dip = Identifier.incept({ keys: [second.publicKey], next: [third.publicKeyDigest], delegator: company.id });
       const event = dip.sign(second);
       const team = Identifier.from(event.anchor(anchor(company, event.seal)));
 
@@ -169,7 +174,7 @@ describe(basename(import.meta.url), () => {
       const revoking = issuance.revoke();
       const result = await verify([], [issuer, registry, issuance]);
 
-      result.issuances.get(credential.said)?.commit(revoking.anchor(anchor(issuer, revoking.seal)));
+      result.issuances.get(credential.said)?.commit(revoking, anchor(issuer, revoking.seal));
 
       assert.equal(issuance.status, "issued");
     });
@@ -408,7 +413,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should give a delegated log that its delegator has anchored", async () => {
-      const dip = incept({
+      const dip = Identifier.incept({
         keys: [second.publicKey],
         next: [third.publicKeyDigest],
         delegator: createIdentifier().id,
@@ -423,7 +428,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should anchor a delegated inception that has events after it", async () => {
-      const dip = incept({
+      const dip = Identifier.incept({
         keys: [second.publicKey],
         next: [third.publicKeyDigest],
         delegator: createIdentifier().id,
@@ -441,7 +446,11 @@ describe(basename(import.meta.url), () => {
 
     test("should give a delegated log as pending until its delegator has anchored it", async () => {
       const delegator = createIdentifier();
-      const dip = incept({ keys: [second.publicKey], next: [third.publicKeyDigest], delegator: delegator.id });
+      const dip = Identifier.incept({
+        keys: [second.publicKey],
+        next: [third.publicKeyDigest],
+        delegator: delegator.id,
+      });
       const delegate = dip.sign(second);
 
       const result = await verify(encode([delegator, delegate]));
@@ -452,7 +461,7 @@ describe(basename(import.meta.url), () => {
 
     test("should commit a delegated log when the log of its delegator arrives later", async () => {
       const company = createIdentifier();
-      const dip = incept({ keys: [second.publicKey], next: [third.publicKeyDigest], delegator: company.id });
+      const dip = Identifier.incept({ keys: [second.publicKey], next: [third.publicKeyDigest], delegator: company.id });
       const delegate = dip.sign(second);
       const earlier = await verify(encode([delegate]));
 
@@ -466,7 +475,11 @@ describe(basename(import.meta.url), () => {
 
     test("should not commit a delegated log that is not signed when its delegator has anchored it", async () => {
       const company = createIdentifier();
-      const delegate = incept({ keys: [second.publicKey], next: [third.publicKeyDigest], delegator: company.id });
+      const delegate = Identifier.incept({
+        keys: [second.publicKey],
+        next: [third.publicKeyDigest],
+        delegator: company.id,
+      });
       const earlier = await verify(encode([delegate]));
 
       const result = await verify(encode([anchor(company, delegate.seal)]), earlier);
@@ -476,13 +489,13 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should report a delegated log whose delegator does not delegate", async () => {
-      const inception = incept({
+      const inception = Identifier.incept({
         keys: [first.publicKey],
         next: [second.publicKeyDigest],
         doNotDelegate: true,
       });
       const company = sign(inception);
-      const dip = incept({ keys: [second.publicKey], next: [third.publicKeyDigest], delegator: company.id });
+      const dip = Identifier.incept({ keys: [second.publicKey], next: [third.publicKeyDigest], delegator: company.id });
       const delegate = dip.sign(second);
 
       const result = await verify(encode([anchor(company, delegate.seal), delegate]));
@@ -493,13 +506,13 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should not report that again for input that has nothing to do with it", async () => {
-      const inception = incept({
+      const inception = Identifier.incept({
         keys: [first.publicKey],
         next: [second.publicKeyDigest],
         doNotDelegate: true,
       });
       const company = sign(inception);
-      const dip = incept({ keys: [second.publicKey], next: [third.publicKeyDigest], delegator: company.id });
+      const dip = Identifier.incept({ keys: [second.publicKey], next: [third.publicKeyDigest], delegator: company.id });
       const delegate = dip.sign(second);
       const earlier = await verify(encode([company, delegate]));
 
@@ -527,7 +540,7 @@ describe(basename(import.meta.url), () => {
       const { issuer, registry, credential, issuance } = issued();
       const earlier = await verify(encode([issuer, registry, issuance]));
       const revoking = issuance.revoke();
-      const revoked = Issuance.from(revoking.anchor(anchor(issuer, revoking.seal)));
+      const revoked = revokedCopy(issuance, revoking, anchor(issuer, revoking.seal));
 
       const result = await verify(encode([anchor(issuer, revoking.seal), revoked]), earlier);
 
@@ -549,7 +562,7 @@ describe(basename(import.meta.url), () => {
     test("should report a revocation that the issuer has not anchored, and keep it issued", async () => {
       const { issuer, registry, credential, issuance } = issued();
       const revoking = issuance.revoke();
-      const revoked = Issuance.from(revoking.anchor(anchor(issuer, revoking.seal)));
+      const revoked = revokedCopy(issuance, revoking, anchor(issuer, revoking.seal));
 
       const result = await verify(encode([issuer, registry, revoked]));
 
@@ -588,7 +601,7 @@ describe(basename(import.meta.url), () => {
       const earlier = await verify(encode([later]), [issuer, registry, issuance]);
 
       const without = await verify(encode([issuer, registry, issuance]), earlier);
-      const complete = await verify(encode([Issuance.from(revoking.anchor(later))]), without);
+      const complete = await verify(encode([revokedCopy(issuance, revoking, later)]), without);
 
       assert.equal(without.issuances.size, 0);
       assert.equal(without.problems.length, 1);
@@ -600,7 +613,7 @@ describe(basename(import.meta.url), () => {
       const { issuer, registry, credential, issuance } = issued();
       const revoking = issuance.revoke();
       const later = anchor(issuer, revoking.seal);
-      const revoked = Issuance.from(revoking.anchor(later));
+      const revoked = revokedCopy(issuance, revoking, later);
       const earlier = await verify(encode([later, registry, revoked]));
 
       const result = await verify(encode([issuer, registry, issuance]), earlier);
@@ -610,9 +623,9 @@ describe(basename(import.meta.url), () => {
 
     test("should keep the other credentials of an issuer that has revoked one", async () => {
       const { issuer, registry, issuance } = issued();
-      const issuing = issue({ registry, schema: SCHEMA, claims: { LEI: "2" } });
+      const issuing = registry.issue({ schema: SCHEMA, claims: { LEI: "2" } });
       const later = anchor(anchor(issuer, issuing.seal), issuance.revoke().seal);
-      const other = Issuance.from(issuing.anchor(later));
+      const other = issuing.anchor(later);
 
       const result = await verify(encode([later, registry, issuance, other]));
 
@@ -624,7 +637,7 @@ describe(basename(import.meta.url), () => {
       const [stray] = issuance.revoke({ timestamp: new Date("2020-01-01") }).messages.slice(-1);
       const revoking = issuance.revoke();
       const later = anchor(issuer, revoking.seal);
-      const revoked = Issuance.from(revoking.anchor(later));
+      const revoked = revokedCopy(issuance, revoking, later);
 
       const result = await verify(encode([later, registry, stray, revoked]));
 
@@ -638,7 +651,7 @@ describe(basename(import.meta.url), () => {
       const [stray] = issuance.revoke({ timestamp: new Date("2020-01-01") }).messages.slice(-1);
       const revoking = issuance.revoke();
       const later = anchor(issuer, revoking.seal);
-      const revoked = Issuance.from(revoking.anchor(later));
+      const revoked = revokedCopy(issuance, revoking, later);
 
       const result = await verify(encode([later, stray, revoked]), [issuer, registry, issuance]);
 

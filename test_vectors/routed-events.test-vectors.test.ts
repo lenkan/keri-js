@@ -8,7 +8,6 @@ import {
   ed25519Signer,
   encodeAttachments,
   Identifier,
-  incept,
   type KeriMessage,
   type PendingMessage,
   parse,
@@ -44,7 +43,7 @@ function signer(seed: string) {
 /** The sender, made from its seeds */
 function sender(vectors: Vectors, version: 1 | 2): Identifier {
   const key = signer(vectors.sender.seed);
-  const inception = incept({
+  const inception = Identifier.incept({
     version,
     keys: [key.publicKey],
     next: [digest(signer(vectors.sender.next).publicKey)],

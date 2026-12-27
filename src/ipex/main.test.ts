@@ -1,19 +1,7 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
-import {
-  createRegistry,
-  encode,
-  generateKeyPair,
-  Identifier,
-  Issuance,
-  incept,
-  issue,
-  Registry,
-  type Seal,
-  SignedMessage,
-  verify,
-} from "../core/main.ts";
+import { encode, generateKeyPair, Identifier, Registry, type Seal, SignedMessage, verify } from "../core/main.ts";
 import { admit, grant, readAdmit, readGrant } from "./main.ts";
 
 const SCHEMA = "EBfdlu8R27Fbx-ehrqwImnK-8Cm79sqbAQ4MmvEAYqao";
@@ -26,13 +14,13 @@ function anchor(issuer: Identifier, seal: Seal): Identifier {
 }
 
 function issued() {
-  let issuer = Identifier.from(incept({ keys: [key.publicKey], next: [next.publicKeyDigest] }).sign(key));
-  const creating = createRegistry(issuer);
+  let issuer = Identifier.from(Identifier.incept({ keys: [key.publicKey], next: [next.publicKeyDigest] }).sign(key));
+  const creating = Registry.incept(issuer);
   issuer = anchor(issuer, creating.seal);
-  const registry = Registry.from(creating.anchor(issuer));
-  const issuing = issue({ registry, schema: SCHEMA, issuee: HOLDER, claims: {} });
+  const registry = creating.anchor(issuer);
+  const issuing = registry.issue({ schema: SCHEMA, issuee: HOLDER, claims: {} });
   issuer = anchor(issuer, issuing.seal);
-  return { issuer, issuance: Issuance.from(issuing.anchor(issuer)) };
+  return { issuer, issuance: issuing.anchor(issuer) };
 }
 
 describe(basename(import.meta.url), () => {
@@ -71,9 +59,9 @@ describe(basename(import.meta.url), () => {
     test("should throw on a credential that is revoked", () => {
       const { issuer, issuance } = issued();
       const revoking = issuance.revoke();
-      const revoked = Issuance.from(revoking.anchor(anchor(issuer, revoking.seal)));
+      issuance.commit(revoking, anchor(issuer, revoking.seal));
 
-      assert.throws(() => grant({ issuance: revoked, recipient: HOLDER }), /is revoked/);
+      assert.throws(() => grant({ issuance, recipient: HOLDER }), /is revoked/);
     });
   });
 

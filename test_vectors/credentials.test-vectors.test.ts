@@ -5,14 +5,11 @@ import path from "node:path";
 import test, { describe } from "node:test";
 import { decodePrimitive, decodeUtf8, indexedSignatures } from "../src/cesr/main.ts";
 import {
-  createRegistry,
   type EventSeal,
   ed25519Signer,
   encodeAttachments,
   Identifier,
-  Issuance,
-  incept,
-  issue,
+  type Issuance,
   type KeriMessage,
   type PendingEvent,
   parse,
@@ -123,8 +120,7 @@ function rebuildIssuance(log: Log, iss: Case, registry: Registry, issuer: Identi
   assert.ok(acdc, `${iss.name} issues ${String(iss.sad.i)}, which the log does not carry`);
 
   const { d, i, dt, ...claims } = acdc.sad.a as Record<string, unknown>;
-  const issuing = issue({
-    registry,
+  const issuing = registry.issue({
     schema: acdc.sad.s as string,
     issuee: i as string | undefined,
     claims,
@@ -133,7 +129,7 @@ function rebuildIssuance(log: Log, iss: Case, registry: Registry, issuer: Identi
     timestamp: new Date(dt as string),
   });
 
-  return Issuance.from(issuing.anchor(issuer));
+  return issuing.anchor(issuer);
 }
 
 /** Every event and credential, with the API */
@@ -161,7 +157,7 @@ function rebuild(log: Log): Rebuilt[] {
           return {
             entry,
             message: sign(
-              incept({
+              Identifier.incept({
                 keys: sad.k as string[],
                 threshold: Number.parseInt(sad.kt as string, 16),
                 next: sad.n as string[],
@@ -177,7 +173,7 @@ function rebuild(log: Log): Rebuilt[] {
         case "vcp": {
           const issuer = identifiers.get(sad.ii as string);
           assert.ok(issuer, `${entry.name} is anchored in ${String(sad.ii)}, which has no KEL yet`);
-          const registry = Registry.from(createRegistry(issuer, { nonce: sad.n as string }).anchor(issuer));
+          const registry = Registry.incept(issuer, { nonce: sad.n as string }).anchor(issuer);
           registries.set(registry.id, registry);
           return { entry, message: registry.messages[0] };
         }

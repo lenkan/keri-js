@@ -10,7 +10,6 @@ import {
   ed25519Signer,
   encodeAttachments,
   Identifier,
-  incept,
   type KeriMessage,
   type KeyEventMessage,
   type KeyState,
@@ -203,7 +202,7 @@ function build(entry: Case, current: Identifier | null): PendingEvent {
   switch (entry.sad.t) {
     case "icp":
     case "dip":
-      return incept({
+      return Identifier.incept({
         version,
         ...keys,
         witnesses: sad.b,

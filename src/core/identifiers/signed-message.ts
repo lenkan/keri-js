@@ -8,7 +8,13 @@ import {
   verifyIndexedSignature,
   verifySignature,
 } from "../keys/main.ts";
-import { type Endorsement, type KeriMessage, type RoutedMessage, signedBody } from "../messages/main.ts";
+import {
+  type Endorsement,
+  type KeriMessage,
+  type RoutedMessage,
+  requireMessage,
+  signedBody,
+} from "../messages/main.ts";
 import type { EventSeal } from "./seal.ts";
 import { addIndexed, signatureIndex, unsigned } from "./signatures.ts";
 
@@ -157,6 +163,7 @@ class Pending implements PendingMessage {
   #merge(message: KeriMessage): Pending {
     const { id, keys, establishment } = this.speaker;
 
+    requireMessage(message);
     if (message.kind !== "query" && message.kind !== "reply" && message.kind !== "exchange") {
       throw new Error(`A ${message.kind} message is not a copy of this one`);
     }

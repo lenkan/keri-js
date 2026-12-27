@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
-import { Identifier, incept, type PendingEvent, type Seal } from "../identifiers/main.ts";
+import { Identifier, type PendingEvent, type Seal } from "../identifiers/main.ts";
 import { generateKeyPair } from "../keys/main.ts";
 import type { RegistryMessage } from "../messages/main.ts";
-import { issue } from "./issuance.ts";
 import { createIssuance } from "./issuance-event.ts";
-import { createRegistry, loadRegistry, Registry } from "./registry.ts";
+import { loadRegistry, Registry } from "./registry.ts";
 
 const SCHEMA = "EBfdlu8R27Fbx-ehrqwImnK-8Cm79sqbAQ4MmvEAYqao";
 const key = generateKeyPair();
@@ -17,7 +16,7 @@ function sign(event: PendingEvent): Identifier {
 }
 
 function createIssuer(version: 1 | 2 = 1): Identifier {
-  return sign(incept({ version, keys: [key.publicKey], next: [next.publicKeyDigest] }));
+  return sign(Identifier.incept({ version, keys: [key.publicKey], next: [next.publicKeyDigest] }));
 }
 
 function anchor(issuer: Identifier, seal: Seal): Identifier {
@@ -25,63 +24,50 @@ function anchor(issuer: Identifier, seal: Seal): Identifier {
 }
 
 function created(): { issuer: Identifier; registry: Registry } {
-  const creating = createRegistry(createIssuer());
+  const creating = Registry.incept(createIssuer());
   const issuer = anchor(createIssuer(), creating.seal);
-  return { issuer, registry: Registry.from(creating.anchor(issuer)) };
+  return { issuer, registry: creating.anchor(issuer) };
 }
 
 describe(basename(import.meta.url), () => {
-  describe("createRegistry", () => {
+  describe("incept", () => {
     test("should have the same identifier when it has the same nonce", () => {
       const nonce = "0AAUiJMii_rPXXCiLTEEaDT7";
       const issuer = createIssuer();
 
-      const [one, same] = [createRegistry(issuer, { nonce }), createRegistry(issuer, { nonce })];
+      const [one, same] = [Registry.incept(issuer, { nonce }), Registry.incept(issuer, { nonce })];
 
       assert.equal(one.seal.id, same.seal.id);
-      assert.notEqual(one.seal.id, createRegistry(issuer).seal.id);
-    });
-
-    test("should throw on a log that has not anchored it", () => {
-      const creating = createRegistry(createIssuer());
-
-      assert.throws(() => creating.anchor(createIssuer()), /has not anchored/);
-    });
-
-    test("should throw on the log of someone else than the issuer", () => {
-      const other = sign(incept({ keys: [key.publicKey], next: [generateKeyPair().publicKeyDigest] }));
-      const creating = createRegistry(other);
-
-      assert.throws(() => creating.anchor(anchor(createIssuer(), creating.seal)), /The issuer is/);
+      assert.notEqual(one.seal.id, Registry.incept(issuer).seal.id);
     });
 
     test("should throw on an issuer in version 2", () => {
-      assert.throws(() => createRegistry(createIssuer(2)), /version 2/);
+      assert.throws(() => Registry.incept(createIssuer(2)), /version 2/);
     });
   });
 
-  describe("from", () => {
+  describe("anchor", () => {
     test("should make a registry when the issuer has anchored it", () => {
-      const creating = createRegistry(createIssuer());
+      const creating = Registry.incept(createIssuer());
       const issuer = anchor(createIssuer(), creating.seal);
 
-      const registry = Registry.from(creating.anchor(issuer));
+      const registry = creating.anchor(issuer);
 
       assert.equal(registry.id, creating.seal.id);
       assert.equal(registry.issuer, issuer.id);
     });
 
-    test("should throw before it is anchored", () => {
-      const creating = createRegistry(createIssuer());
+    test("should throw on a log that has not anchored it", () => {
+      const creating = Registry.incept(createIssuer());
 
-      assert.throws(() => Registry.from(creating), /needs an anchor from/);
+      assert.throws(() => creating.anchor(createIssuer()), /has not anchored/);
     });
 
-    test("should throw on a pending issuance", () => {
-      const { registry } = created();
-      const issuing = issue({ registry, schema: SCHEMA, claims: {} });
+    test("should throw on the log of someone else than the issuer", () => {
+      const other = sign(Identifier.incept({ keys: [key.publicKey], next: [generateKeyPair().publicKeyDigest] }));
+      const creating = Registry.incept(other);
 
-      assert.throws(() => Registry.from(issuing as never), /Not a pending registry made by keri/);
+      assert.throws(() => creating.anchor(anchor(createIssuer(), creating.seal)), /The issuer is/);
     });
   });
 
@@ -95,7 +81,7 @@ describe(basename(import.meta.url), () => {
 
     test("should throw on the log of someone else than the issuer", () => {
       const { registry } = created();
-      const other = sign(incept({ keys: [key.publicKey], next: [generateKeyPair().publicKeyDigest] }));
+      const other = sign(Identifier.incept({ keys: [key.publicKey], next: [generateKeyPair().publicKeyDigest] }));
 
       assert.throws(() => loadRegistry(registry.messages[0] as RegistryMessage, other), /The issuer is/);
     });

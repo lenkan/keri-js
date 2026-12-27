@@ -134,6 +134,23 @@ export function credentialMessage(body: CredentialBody): CredentialMessage {
   return { kind: "credential", body, raw: serialize(body), sourceSeals: [] };
 }
 
+/** For what JavaScript can pass, such as the bytes that were received */
+export function requireMessage(value: unknown): asserts value is KeriMessage {
+  if (typeof value === "object" && value !== null && "kind" in value) {
+    return;
+  }
+
+  const got =
+    value instanceof Uint8Array
+      ? "bytes"
+      : typeof value === "object" && value !== null && "message" in value
+        ? "a pending event, so pass its `message`"
+        : value === null
+          ? "null"
+          : typeof value;
+  throw new TypeError(`Expected a message, such as one from parse(), and got ${got}`);
+}
+
 export function isRouted(message: KeriMessage): message is RoutedMessage {
   return message.kind === "query" || message.kind === "reply" || message.kind === "exchange";
 }

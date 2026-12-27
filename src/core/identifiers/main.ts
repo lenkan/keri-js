@@ -11,7 +11,6 @@ export {
   findAnchoring,
   getStanding,
   Identifier,
-  incept,
   isPending,
   join,
   propose,

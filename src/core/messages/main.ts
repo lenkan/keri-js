@@ -60,6 +60,7 @@ export {
   receiptMessage,
   registryMessage,
   replyMessage,
+  requireMessage,
   serialize,
   signedBody,
 } from "./message.ts";

@@ -1,17 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  createRegistry,
-  encode,
-  generateKeyPair,
-  Identifier,
-  Issuance,
-  incept,
-  issue,
-  Registry,
-  SignedMessage,
-  verify,
-} from "keri";
+import { encode, generateKeyPair, Identifier, Registry, SignedMessage, verify } from "keri";
 import { grant, readGrant } from "keri/ipex";
 
 const SCHEMA = "EBfdlu8R27Fbx-ehrqwImnK-8Cm79sqbAQ4MmvEAYqao";
@@ -22,18 +11,18 @@ test("issues, grants, stores, loads and revokes a credential", async () => {
   const key = generateKeyPair();
   const next = generateKeyPair();
 
-  let issuer = Identifier.from(incept({ keys: [key.publicKey], next: [next.publicKeyDigest] }).sign(key));
+  let issuer = Identifier.from(Identifier.incept({ keys: [key.publicKey], next: [next.publicKeyDigest] }).sign(key));
 
   // A registry is a log of its own. The issuer only anchors its seal.
-  const creating = createRegistry(issuer);
+  const creating = Registry.incept(issuer);
   issuer = Identifier.from(issuer.interact([creating.seal]).sign(key));
-  const registry = Registry.from(creating.anchor(issuer));
+  const registry = creating.anchor(issuer);
 
   // Makes the credential, which is a document, and its issuance, which is a log of its own
-  const issuing = issue({ registry, schema: SCHEMA, issuee: HOLDER, claims: { LEI: "5493001KJTIIGC8Y1R17" } });
+  const issuing = registry.issue({ schema: SCHEMA, issuee: HOLDER, claims: { LEI: "5493001KJTIIGC8Y1R17" } });
   const { credential } = issuing;
   issuer = Identifier.from(issuer.interact([issuing.seal]).sign(key));
-  const issuance = Issuance.from(issuing.anchor(issuer));
+  const issuance = issuing.anchor(issuer);
 
   // Send it to the holder, with everything that proves it
   const signed = SignedMessage.from(issuer.exchange(grant({ issuance, recipient: HOLDER })).sign(key));
@@ -54,10 +43,10 @@ test("issues, grants, stores, loads and revokes a credential", async () => {
 
   const revoking = loadedIssuance.revoke();
   const laterIssuer = Identifier.from(loadedIssuer.interact([revoking.seal]).sign(key));
-  const revoked = Issuance.from(revoking.anchor(laterIssuer));
-  assert.equal(revoked.status, "revoked");
+  loadedIssuance.commit(revoking, laterIssuer);
+  assert.equal(loadedIssuance.status, "revoked");
 
-  const later = await verify(encode([laterIssuer, revoked]), received);
+  const later = await verify(encode([laterIssuer, loadedIssuance]), received);
   assert.deepEqual(later.problems, []);
   assert.equal(later.issuances.get(credential.said)?.status, "revoked");
 });

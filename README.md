@@ -21,13 +21,13 @@ Runs on Node.js 22 or later, on Deno and in the browser.
 ### Create an identifier
 
 ```ts
-import { generateKeyPair, Identifier, incept } from "keri";
+import { generateKeyPair, Identifier } from "keri";
 
 const key0 = generateKeyPair();
 const key1 = generateKeyPair();
 
-const inception = incept({ keys: [key0.publicKey], next: [key1.publicKeyDigest] }).sign(key0);
-const alice = Identifier.from(inception);
+const inception = Identifier.incept({ keys: [key0.publicKey], next: [key1.publicKeyDigest] });
+const alice = Identifier.from(inception.sign(key0));
 alice.id; // "E…"
 ```
 
@@ -54,7 +54,7 @@ alice.commit(alice.interact([{ kind: "digest", digest: digest(document) }]).sign
 const key = await crypto.subtle.generateKey("Ed25519", false, ["sign"]);
 const publicKey = encodePublicKey(await crypto.subtle.exportKey("raw", key.publicKey));
 
-const inception = incept({ keys: [publicKey], next: [nextDigest] });
+const inception = Identifier.incept({ keys: [publicKey], next: [nextDigest] });
 const signature = new Uint8Array(await crypto.subtle.sign("Ed25519", key.privateKey, inception.raw));
 const alice = Identifier.from(inception.sign({ publicKey, signature }));
 ```
@@ -63,10 +63,12 @@ const alice = Identifier.from(inception.sign({ publicKey, signature }));
 
 ```ts
 // On another machine: look at pending.anchors before you sign
+const [message] = await Array.fromAsync(parse(received));
 const pending = propose(message, alice); // without an identifier for an inception
 send(encode([pending.sign(myKey).message]));
 
 // Back at the one who proposed the event
+const [reply] = await Array.fromAsync(parse(replied));
 alice.commit(event.attach(reply));
 ```
 
@@ -80,7 +82,7 @@ const receiptor = createReceiptor({
   witnesses: { [w1]: "https://w1.example.com", [w2]: "https://w2.example.com", [w3]: "https://w3.example.com" },
 });
 
-let event = incept({ keys, next, witnesses: [w1, w2, w3], witnessThreshold: 2 }).sign(key0);
+let event = Identifier.incept({ keys, next, witnesses: [w1, w2, w3], witnessThreshold: 2 }).sign(key0);
 // Store `event` before you send it, so that you never sign another one in its place
 
 const { receipts, failures } = await receiptor.collect(event);
@@ -93,7 +95,7 @@ const alice = Identifier.from(event);
 ### Delegate
 
 ```ts
-const event = incept({ keys, next, delegator: company.id }).sign(key0);
+const event = Identifier.incept({ keys, next, delegator: company.id }).sign(key0);
 
 company.commit(company.interact([event.seal]).sign(companyKey));
 const team = Identifier.from(event.anchor(company));
@@ -101,26 +103,26 @@ const team = Identifier.from(event.anchor(company));
 
 ### Issue and revoke a credential
 
-A registry and an issuance are not signed. The issuer anchors them in its log instead.
+A registry and an issuance are not signed. The issuer anchors their seals in its log instead, and `anchor` then gives the `Registry` or the `Issuance`.
 
 ```ts
-import { createRegistry, encode, Issuance, issue, Registry, SignedMessage } from "keri";
+import { encode, Registry, SignedMessage } from "keri";
 import { grant } from "keri/ipex";
 
-const creating = createRegistry(issuer);
+const creating = Registry.incept(issuer);
 issuer.commit(issuer.interact([creating.seal]).sign(key0));
-const registry = Registry.from(creating.anchor(issuer));
+const registry = creating.anchor(issuer);
 
-const issuing = issue({ registry, schema, issuee: holder, claims: { LEI: "5493001KJTIIGC8Y1R17" } });
+const issuing = registry.issue({ schema, issuee: holder, claims: { LEI: "5493001KJTIIGC8Y1R17" } });
 issuer.commit(issuer.interact([issuing.seal]).sign(key0));
-const issuance = Issuance.from(issuing.anchor(issuer));
+const issuance = issuing.anchor(issuer);
 
 const message = SignedMessage.from(issuer.exchange(grant({ issuance, recipient: holder })).sign(key0));
 send(encode([issuer, registry, message]));
 
 const revoking = issuance.revoke();
 issuer.commit(issuer.interact([revoking.seal]).sign(key0));
-issuance.commit(revoking.anchor(issuer));
+issuance.commit(revoking, issuer);
 ```
 
 The holder answers with `holder.exchange(admit(message.said))`. `exchange`, `reply` and `query` on an identifier make any other signed message.
@@ -264,7 +266,7 @@ A deployment needs a durable `Store`, such as the one over Deno KV in [`examples
 
 ## Compatibility
 
-Tested against KERIpy 1.3.6, and 2.1.0.dev3 for KERI v2. `incept({ version: 2 })` makes a v2 log. Credentials are v1 only.
+Tested against KERIpy 1.3.6, and 2.1.0.dev3 for KERI v2. `Identifier.incept({ version: 2 })` makes a v2 log. Credentials are v1 only.
 
 Not supported: keys other than Ed25519, groups of weights in a threshold, and recovery rotations. [`docs/specs`](docs/specs) has the details.
 

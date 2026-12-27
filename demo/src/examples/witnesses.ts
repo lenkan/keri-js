@@ -1,4 +1,4 @@
-import { generateKeyPair, Identifier, incept } from "keri";
+import { generateKeyPair, Identifier } from "keri";
 import { createReceiptor } from "keri/controller";
 import { MemoryStore } from "keri/store";
 import { Witness } from "keri/witness";
@@ -31,7 +31,7 @@ const receiptor = createReceiptor({
 
 const key0 = generateKeyPair();
 const key1 = generateKeyPair();
-let event = incept({
+let event = Identifier.incept({
   keys: [key0.publicKey],
   next: [key1.publicKeyDigest],
   witnesses: witnesses.map(({ id }) => id),

@@ -3,7 +3,6 @@ import {
   type ExchangeMessage,
   ed25519Signer,
   Identifier,
-  incept,
   type KeriMessage,
   type KeyEventMessage,
   type PendingEvent,
@@ -103,7 +102,7 @@ export class Witness {
   constructor(options: WitnessOptions) {
     const signer = ed25519Signer(options.privateKey, { nonTransferable: true });
 
-    const kel = Identifier.from(incept({ keys: [signer.publicKey], next: [] }).sign(signer));
+    const kel = Identifier.from(Identifier.incept({ keys: [signer.publicKey], next: [] }).sign(signer));
 
     // Trailing slash stripped, because a peer joins this with a path: KERIpy
     // would dial `//receipts`, which matches no route here, and the receipts

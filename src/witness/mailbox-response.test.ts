@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { readMailbox } from "../controller/main.ts";
-import { generateKeyPair, incept, type KeriMessage } from "../core/main.ts";
+import { generateKeyPair, Identifier, type KeriMessage } from "../core/main.ts";
 import { createMailboxResponse } from "./mailbox-response.ts";
 
 function message(): KeriMessage {
   const key = generateKeyPair();
-  return incept({ keys: [key.publicKey], next: [] }).sign(key).message;
+  return Identifier.incept({ keys: [key.publicKey], next: [] }).sign(key).message;
 }
 
 describe(basename(import.meta.url), () => {

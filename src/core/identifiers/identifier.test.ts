@@ -3,8 +3,8 @@ import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { decodePrimitive, encodePrimitive, indexedSignatures, signatures } from "../../cesr/main.ts";
 import { generateKeyPair, indexSignature, type Signer, signWith } from "../keys/main.ts";
-import { type KeyEventMessage, keyEventMessage } from "../messages/main.ts";
-import { createReceipt, Identifier, incept, type PendingEvent, propose } from "./identifier.ts";
+import { encode, type KeyEventMessage, keyEventMessage } from "../messages/main.ts";
+import { createReceipt, Identifier, type PendingEvent, propose } from "./identifier.ts";
 import { createInteraction, createRotation } from "./key-event.ts";
 import type { Seal } from "./seal.ts";
 
@@ -12,11 +12,11 @@ const [first, second, third] = [generateKeyPair(), generateKeyPair(), generateKe
 const [w1, w2] = [generateKeyPair({ nonTransferable: true }), generateKeyPair({ nonTransferable: true })];
 
 function signedInception(version: 1 | 2 = 1): PendingEvent {
-  return incept({ version, keys: [first.publicKey], next: [second.publicKeyDigest] }).sign(first);
+  return Identifier.incept({ version, keys: [first.publicKey], next: [second.publicKeyDigest] }).sign(first);
 }
 
 function witnessedInception(): PendingEvent {
-  const inception = incept({
+  const inception = Identifier.incept({
     keys: [first.publicKey],
     next: [second.publicKeyDigest],
     witnesses: [w1.publicKey, w2.publicKey],
@@ -26,7 +26,11 @@ function witnessedInception(): PendingEvent {
 }
 
 function establishmentOnly(): Identifier {
-  const inception = incept({ keys: [first.publicKey], next: [second.publicKeyDigest], establishmentOnly: true });
+  const inception = Identifier.incept({
+    keys: [first.publicKey],
+    next: [second.publicKeyDigest],
+    establishmentOnly: true,
+  });
   return Identifier.from(inception.sign(first));
 }
 
@@ -38,14 +42,14 @@ function forge(signature: string): string {
 describe(basename(import.meta.url), () => {
   describe("state", () => {
     test("should not let the keys of a log be reordered", () => {
-      const inception = incept({ keys: [first.publicKey, second.publicKey], next: [third.publicKeyDigest] });
+      const inception = Identifier.incept({ keys: [first.publicKey, second.publicKey], next: [third.publicKeyDigest] });
       const alice = Identifier.from(inception.sign(first).sign(second));
 
       assert.throws(() => (alice.state.keys as string[]).reverse(), TypeError);
     });
 
     test("should not let the state of a pending event be changed", () => {
-      const inception = incept({ keys: [first.publicKey], next: [second.publicKeyDigest] });
+      const inception = Identifier.incept({ keys: [first.publicKey], next: [second.publicKeyDigest] });
 
       assert.throws(() => {
         (inception.state as unknown as { keys: string[] }).keys = [];
@@ -59,7 +63,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should not let the weights of a threshold be changed", () => {
-      const inception = incept({
+      const inception = Identifier.incept({
         keys: [first.publicKey, second.publicKey],
         threshold: ["1/2", "1/2"],
         next: [third.publicKeyDigest],
@@ -73,7 +77,7 @@ describe(basename(import.meta.url), () => {
     test("should default the witness threshold to all of three witnesses", () => {
       const witnesses = [w1, w2, generateKeyPair({ nonTransferable: true })].map(({ publicKey }) => publicKey);
 
-      const inception = incept({ keys: [first.publicKey], next: [second.publicKeyDigest], witnesses });
+      const inception = Identifier.incept({ keys: [first.publicKey], next: [second.publicKeyDigest], witnesses });
 
       assert.equal(inception.state.witnessThreshold, 3);
     });
@@ -81,7 +85,7 @@ describe(basename(import.meta.url), () => {
     test("should default the witness threshold to three of four witnesses", () => {
       const witnesses = Array.from({ length: 4 }, () => generateKeyPair({ nonTransferable: true }).publicKey);
 
-      const inception = incept({ keys: [first.publicKey], next: [second.publicKeyDigest], witnesses });
+      const inception = Identifier.incept({ keys: [first.publicKey], next: [second.publicKeyDigest], witnesses });
 
       assert.equal(inception.state.witnessThreshold, 3);
     });
@@ -89,13 +93,13 @@ describe(basename(import.meta.url), () => {
     test("should make a key that is not transferable its own identifier", () => {
       const key = generateKeyPair({ nonTransferable: true });
 
-      const inception = incept({ keys: [key.publicKey], next: [] });
+      const inception = Identifier.incept({ keys: [key.publicKey], next: [] });
 
       assert.equal(inception.id, key.publicKey);
     });
 
     test("should write the traits", () => {
-      const inception = incept({
+      const inception = Identifier.incept({
         keys: [first.publicKey],
         next: [second.publicKeyDigest],
         establishmentOnly: true,
@@ -110,7 +114,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should write no traits when none are asked for", () => {
-      const inception = incept({ keys: [first.publicKey], next: [second.publicKeyDigest] });
+      const inception = Identifier.incept({ keys: [first.publicKey], next: [second.publicKeyDigest] });
 
       const { body } = inception.message;
       assert.ok(body.t === "icp");
@@ -120,7 +124,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should be missing the signature until it is added", () => {
-      const inception = incept({ keys: [first.publicKey], next: [second.publicKeyDigest] });
+      const inception = Identifier.incept({ keys: [first.publicKey], next: [second.publicKeyDigest] });
 
       assert.equal(inception.complete, false);
       assert.deepEqual(inception.missing, {
@@ -135,7 +139,7 @@ describe(basename(import.meta.url), () => {
       const alice = Identifier.from(signedInception());
       const interaction = alice.interact([]);
       const signed = interaction.sign(first);
-      const unsigned = incept({ keys: [first.publicKey], next: [second.publicKeyDigest] });
+      const unsigned = Identifier.incept({ keys: [first.publicKey], next: [second.publicKeyDigest] });
 
       const pending = propose(signed.message, unsigned);
 
@@ -146,63 +150,73 @@ describe(basename(import.meta.url), () => {
 
     test("should throw on a threshold greater than the number of keys", () => {
       assert.throws(
-        () => incept({ keys: [first.publicKey], threshold: 2, next: [second.publicKeyDigest] }),
+        () => Identifier.incept({ keys: [first.publicKey], threshold: 2, next: [second.publicKeyDigest] }),
         /Invalid signing threshold/,
       );
     });
 
     test("should throw on weights that cannot be met", () => {
       assert.throws(
-        () => incept({ keys: [first.publicKey, second.publicKey], threshold: ["1/4", "1/4"], next: [] }),
+        () => Identifier.incept({ keys: [first.publicKey, second.publicKey], threshold: ["1/4", "1/4"], next: [] }),
         /Invalid signing threshold/,
       );
     });
 
     test("should throw on a next threshold greater than the number of next keys", () => {
       assert.throws(
-        () => incept({ keys: [first.publicKey], next: [second.publicKeyDigest], nextThreshold: 2 }),
+        () => Identifier.incept({ keys: [first.publicKey], next: [second.publicKeyDigest], nextThreshold: 2 }),
         /Invalid next threshold/,
       );
     });
 
     test("should throw on groups of weights, which are not supported", () => {
-      assert.throws(() => incept({ keys: [first.publicKey], threshold: [["1"]], next: [] }), /groups of weights/);
+      assert.throws(
+        () => Identifier.incept({ keys: [first.publicKey], threshold: [["1"]], next: [] }),
+        /groups of weights/,
+      );
     });
 
     test("should take whole weights", () => {
-      const inception = incept({ keys: [first.publicKey, second.publicKey], threshold: ["1", "0"], next: [] });
+      const inception = Identifier.incept({
+        keys: [first.publicKey, second.publicKey],
+        threshold: ["1", "0"],
+        next: [],
+      });
 
       assert.deepEqual(inception.sign(first).missing.signatures, []);
     });
 
     test("should throw on a key that is listed twice", () => {
-      assert.throws(() => incept({ keys: [first.publicKey, first.publicKey], threshold: 2, next: [] }), /listed twice/);
+      assert.throws(
+        () => Identifier.incept({ keys: [first.publicKey, first.publicKey], threshold: 2, next: [] }),
+        /listed twice/,
+      );
     });
 
     test("should throw on a witness that is listed twice", () => {
       assert.throws(
-        () => incept({ keys: [first.publicKey], next: [], witnesses: [w1.publicKey, w1.publicKey] }),
+        () => Identifier.incept({ keys: [first.publicKey], next: [], witnesses: [w1.publicKey, w1.publicKey] }),
         /listed twice/,
       );
     });
 
     test("should throw on a witness threshold greater than the number of witnesses", () => {
       assert.throws(
-        () => incept({ keys: [first.publicKey], next: [], witnesses: [w1.publicKey], witnessThreshold: 2 }),
+        () => Identifier.incept({ keys: [first.publicKey], next: [], witnesses: [w1.publicKey], witnessThreshold: 2 }),
         /Invalid witness threshold/,
       );
     });
 
     test("should throw on a witness threshold of zero with witnesses", () => {
       assert.throws(
-        () => incept({ keys: [first.publicKey], next: [], witnesses: [w1.publicKey], witnessThreshold: 0 }),
+        () => Identifier.incept({ keys: [first.publicKey], next: [], witnesses: [w1.publicKey], witnessThreshold: 0 }),
         /Invalid witness threshold/,
       );
     });
 
     test("should write a count in words, and in hex in the body", () => {
       const keys = Array.from({ length: 10 }, () => generateKeyPair().publicKey);
-      const inception = incept({ keys, threshold: 10, next: [] });
+      const inception = Identifier.incept({ keys, threshold: 10, next: [] });
 
       assert.equal(inception.state.threshold, 10);
       assert.equal(JSON.parse(new TextDecoder().decode(inception.raw)).kt, "a");
@@ -212,7 +226,7 @@ describe(basename(import.meta.url), () => {
   describe("sign", () => {
     test("should sign with one signer after another", () => {
       const alice = Identifier.from(
-        incept({ keys: [first.publicKey, second.publicKey], next: [] })
+        Identifier.incept({ keys: [first.publicKey, second.publicKey], next: [] })
           .sign(first)
           .sign(second),
       );
@@ -222,13 +236,13 @@ describe(basename(import.meta.url), () => {
 
     test("should throw on a signer that is async", () => {
       const signer = { publicKey: first.publicKey, sign: async (payload: Uint8Array) => first.sign(payload) };
-      const inception = incept({ keys: [first.publicKey], next: [] });
+      const inception = Identifier.incept({ keys: [first.publicKey], next: [] });
 
       assert.throws(() => inception.sign(signer as unknown as Signer), /format bytes/);
     });
 
     test("should accept the plain bytes of a signature", () => {
-      const inception = incept({ keys: [first.publicKey], next: [second.publicKeyDigest] });
+      const inception = Identifier.incept({ keys: [first.publicKey], next: [second.publicKeyDigest] });
       const signature = first.sign(inception.raw);
 
       const signed = inception.sign({ publicKey: first.publicKey, signature });
@@ -237,14 +251,14 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should throw on a forged signature", () => {
-      const inception = incept({ keys: [first.publicKey], next: [second.publicKeyDigest] });
+      const inception = Identifier.incept({ keys: [first.publicKey], next: [second.publicKeyDigest] });
       const signature = first.sign(inception.raw).map((byte, index) => (index === 0 ? byte ^ 1 : byte));
 
       assert.throws(() => inception.sign({ publicKey: first.publicKey, signature }), /Invalid signature/);
     });
 
     test("should throw on a key that is not a signing key of the event", () => {
-      const inception = incept({ keys: [first.publicKey], next: [second.publicKeyDigest] });
+      const inception = Identifier.incept({ keys: [first.publicKey], next: [second.publicKeyDigest] });
 
       assert.throws(() => inception.sign(third), /is not a signing key/);
     });
@@ -304,7 +318,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should add a receipt that arrives after the commit", () => {
-      const inception = incept({
+      const inception = Identifier.incept({
         keys: [first.publicKey],
         next: [second.publicKeyDigest],
         witnesses: [w1.publicKey, w2.publicKey],
@@ -325,9 +339,19 @@ describe(basename(import.meta.url), () => {
       assert.throws(() => inception.attach(reply.message), /A reply message is not a receipt or a key event/);
     });
 
+    test("should say that it got bytes", () => {
+      const inception = witnessedInception();
+      const bytes = encode([inception.message]);
+
+      assert.throws(
+        () => inception.attach(bytes as never),
+        /Expected a message, such as one from parse\(\), and got bytes/,
+      );
+    });
+
     test("should throw on a whole stream with an event that is not in the log", () => {
       const inception = witnessedInception();
-      const other = incept({ keys: [second.publicKey], next: [third.publicKeyDigest] });
+      const other = Identifier.incept({ keys: [second.publicKey], next: [third.publicKeyDigest] });
 
       assert.throws(() => inception.attach(...inception.messages, ...other.messages), /is not in this log/);
     });
@@ -414,7 +438,7 @@ describe(basename(import.meta.url), () => {
   describe("from", () => {
     test("should not look for an anchor in what is committed to the delegator later", () => {
       const company = Identifier.from(signedInception());
-      const dip = incept({ keys: [second.publicKey], next: [third.publicKeyDigest], delegator: company.id });
+      const dip = Identifier.incept({ keys: [second.publicKey], next: [third.publicKeyDigest], delegator: company.id });
       const inception = dip.sign(second);
       company.commit(company.interact([inception.seal]).sign(first));
       const team = Identifier.from(inception.anchor(company));
@@ -427,7 +451,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should throw while a signature is missing", () => {
-      const inception = incept({ keys: [first.publicKey], next: [second.publicKeyDigest] });
+      const inception = Identifier.incept({ keys: [first.publicKey], next: [second.publicKeyDigest] });
 
       assert.throws(() => Identifier.from(inception), /needs a signature/);
     });
@@ -498,6 +522,10 @@ describe(basename(import.meta.url), () => {
   });
 
   describe("propose", () => {
+    test("should ask for the message of a pending event that it got", () => {
+      assert.throws(() => propose(signedInception() as never), /got a pending event, so pass its `message`/);
+    });
+
     test("should keep the signatures that the message has", () => {
       const inception = signedInception();
 
@@ -526,7 +554,7 @@ describe(basename(import.meta.url), () => {
 
     test("should throw on an event that does not follow the log", () => {
       const alice = Identifier.from(signedInception());
-      const bob = incept({ keys: [second.publicKey], next: [third.publicKeyDigest] });
+      const bob = Identifier.incept({ keys: [second.publicKey], next: [third.publicKeyDigest] });
       const interaction = Identifier.from(bob.sign(second)).interact([]);
 
       assert.throws(() => propose(interaction.message, alice), /belongs to/);
@@ -553,7 +581,7 @@ describe(basename(import.meta.url), () => {
 
     test("should throw on a rotation signature that names another prior next key", () => {
       const [a, b] = [generateKeyPair(), generateKeyPair()];
-      const inception = incept({ keys: [first.publicKey], next: [a.publicKeyDigest, b.publicKeyDigest] });
+      const inception = Identifier.incept({ keys: [first.publicKey], next: [a.publicKeyDigest, b.publicKeyDigest] });
       const alice = Identifier.from(inception.sign(first));
       const rotation = alice.rotate({ keys: [b.publicKey, a.publicKey], next: [] });
       // Indexed as KERIpy does by default, with the ondex the same as the index
@@ -601,7 +629,7 @@ describe(basename(import.meta.url), () => {
 
     test("should accept an event that the log has already, with the signatures of both", () => {
       const keys = [first, second, third];
-      const inception = incept({ keys: keys.map((key) => key.publicKey), threshold: 2, next: [] });
+      const inception = Identifier.incept({ keys: keys.map((key) => key.publicKey), threshold: 2, next: [] });
       const group = Identifier.from(inception.sign(first).sign(second));
       const copy = inception.sign(third);
 
@@ -610,7 +638,7 @@ describe(basename(import.meta.url), () => {
 
     test("should throw on an inception that claims the identifier of someone else", () => {
       const alice = Identifier.from(signedInception());
-      const bob = incept({ keys: [second.publicKey], next: [third.publicKeyDigest] });
+      const bob = Identifier.incept({ keys: [second.publicKey], next: [third.publicKeyDigest] });
       const claimed = keyEventMessage({ ...bob.message.body, i: alice.id });
 
       assert.throws(() => propose(claimed));
@@ -651,7 +679,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should keep the witness threshold when the witnesses are unchanged", () => {
-      const inception = incept({
+      const inception = Identifier.incept({
         keys: [first.publicKey],
         next: [second.publicKeyDigest],
         witnesses: [w1.publicKey, w2.publicKey],
@@ -665,7 +693,7 @@ describe(basename(import.meta.url), () => {
 
     test("should need the prior next threshold when the new threshold is met", () => {
       const group = [generateKeyPair(), generateKeyPair(), generateKeyPair()];
-      const inception = incept({
+      const inception = Identifier.incept({
         keys: [first.publicKey],
         next: group.map((key) => key.publicKeyDigest),
         nextThreshold: 2,
@@ -683,7 +711,7 @@ describe(basename(import.meta.url), () => {
 
     test("should throw on new keys that cannot meet the prior next threshold", () => {
       const group = [generateKeyPair(), generateKeyPair(), generateKeyPair()];
-      const inception = incept({
+      const inception = Identifier.incept({
         keys: [first.publicKey],
         next: group.map((key) => key.publicKeyDigest),
         nextThreshold: 2,
@@ -725,7 +753,7 @@ describe(basename(import.meta.url), () => {
 
     test("should throw on a new key next to too few that were committed to", () => {
       const [a, b] = [generateKeyPair(), generateKeyPair()];
-      const inception = incept({
+      const inception = Identifier.incept({
         keys: [first.publicKey],
         next: [a.publicKeyDigest, b.publicKeyDigest],
         nextThreshold: 2,
@@ -740,7 +768,7 @@ describe(basename(import.meta.url), () => {
 
     test("should name where each key sits in the prior next keys", () => {
       const [a, b] = [generateKeyPair(), generateKeyPair()];
-      const inception = incept({ keys: [first.publicKey], next: [a.publicKeyDigest, b.publicKeyDigest] });
+      const inception = Identifier.incept({ keys: [first.publicKey], next: [a.publicKeyDigest, b.publicKeyDigest] });
       const alice = Identifier.from(inception.sign(first));
       const rotation = alice.rotate({ keys: [b.publicKey, a.publicKey], next: [] });
 
@@ -796,9 +824,13 @@ describe(basename(import.meta.url), () => {
 
   describe("anchor", () => {
     test("should throw when the delegator does not delegate", () => {
-      const delegator = incept({ keys: [first.publicKey], next: [second.publicKeyDigest], doNotDelegate: true });
+      const delegator = Identifier.incept({
+        keys: [first.publicKey],
+        next: [second.publicKeyDigest],
+        doNotDelegate: true,
+      });
       const company = Identifier.from(delegator.sign(first));
-      const inception = incept({
+      const inception = Identifier.incept({
         keys: [second.publicKey],
         next: [third.publicKeyDigest],
         delegator: company.id,
@@ -811,7 +843,7 @@ describe(basename(import.meta.url), () => {
 
     test("should throw when the delegator has not anchored the event", () => {
       const company = Identifier.from(signedInception());
-      const inception = incept({
+      const inception = Identifier.incept({
         keys: [second.publicKey],
         next: [third.publicKeyDigest],
         delegator: company.id,
@@ -822,12 +854,12 @@ describe(basename(import.meta.url), () => {
 
     test("should throw when someone else than the delegator has anchored the event", () => {
       const company = Identifier.from(signedInception());
-      const inception = incept({
+      const inception = Identifier.incept({
         keys: [second.publicKey],
         next: [third.publicKeyDigest],
         delegator: company.id,
       });
-      const other = incept({ keys: [third.publicKey], next: [first.publicKeyDigest] });
+      const other = Identifier.incept({ keys: [third.publicKey], next: [first.publicKeyDigest] });
       const anchoring = Identifier.from(other.sign(third)).interact([inception.seal]);
       const impostor = Identifier.from(anchoring.sign(third));
 
@@ -842,7 +874,7 @@ describe(basename(import.meta.url), () => {
 
     test("should throw on a delegator that is still pending", () => {
       const company = signedInception();
-      const inception = incept({
+      const inception = Identifier.incept({
         keys: [second.publicKey],
         next: [third.publicKeyDigest],
         delegator: company.id,
@@ -855,7 +887,7 @@ describe(basename(import.meta.url), () => {
   describe("version 2", () => {
     test("should be anchored by its delegator at inception and rotation", async () => {
       let company = Identifier.from(signedInception(2));
-      const inception = incept({
+      const inception = Identifier.incept({
         version: 2,
         keys: [second.publicKey],
         next: [third.publicKeyDigest],
@@ -874,7 +906,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should take the third of 2-of-3 signatures after the log has moved on", () => {
-      const inception = incept({
+      const inception = Identifier.incept({
         version: 2,
         keys: [first.publicKey, second.publicKey, third.publicKey],
         threshold: 2,
@@ -892,7 +924,7 @@ describe(basename(import.meta.url), () => {
 
     test("should replace a witness in a rotation", () => {
       const w3 = generateKeyPair({ nonTransferable: true });
-      const inception = incept({
+      const inception = Identifier.incept({
         version: 2,
         keys: [first.publicKey],
         next: [second.publicKeyDigest],

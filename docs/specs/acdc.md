@@ -12,7 +12,7 @@ Builds on [`./cesr.md`](./cesr.md) (encoding) and [`./keri.md`](./keri.md) (KELs
 
 | Concern | File(s) |
 | --- | --- |
-| ACDC construction (`issue`) | `src/core/credentials/issuance.ts`, `src/core/credentials/credential-message.ts` |
+| ACDC construction (`Registry.issue`) | `src/core/credentials/issuance.ts`, `src/core/credentials/credential-message.ts` |
 | Credential events (`iss` / `rev`) | `src/core/credentials/issuance-event.ts` |
 | TEL registry events (`vcp`) | `src/core/credentials/registry-event.ts` |
 | Routed `exn` envelopes (IPEX carriers) | `src/core/identifiers/routed-event.ts` |
@@ -33,7 +33,7 @@ ACDCs may be chained via **edges** (each edge points to another ACDC's SAID), fo
 
 ## 3. ACDC body (this implementation)
 
-`createCredential` (`src/core/credentials/credential-message.ts`, behind `issue` in `src/core/credentials/issuance.ts`) emits:
+`createCredential` (`src/core/credentials/credential-message.ts`, behind `Registry.issue`) emits:
 
 ```ts
 {

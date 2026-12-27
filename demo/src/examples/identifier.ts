@@ -1,16 +1,10 @@
-import {
-  encode,
-  generateKeyPair,
-  Identifier,
-  incept,
-  verify,
-} from "keri";
+import { encode, generateKeyPair, Identifier, verify } from "keri";
 
 const key0 = generateKeyPair();
 const key1 = generateKeyPair();
 
 // Only a digest of the next key is published
-const inception = incept({
+const inception = Identifier.incept({
   keys: [key0.publicKey],
   next: [key1.publicKeyDigest],
 }).sign(key0);
