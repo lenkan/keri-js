@@ -22,37 +22,9 @@
   color: var(--muted);
 }
 
-.button {
-  &:hover {
-    background: var(--bg);
-  }
-
-  &:disabled {
-    border-color: var(--control);
-    background: none;
-    color: var(--text);
-    opacity: 0.45;
-  }
-}
-
 /* Wide enough for "Copied", so that the others do not move */
 .copy {
   min-width: 5.25rem;
-}
-
-.keys {
-  padding: 0 0.35em;
-  border: 1px solid var(--border);
-  border-radius: var(--mantine-radius-xs);
-  color: var(--muted);
-  font-family: var(--mantine-font-family-monospace);
-  font-size: 0.75rem;
-  font-weight: 400;
-
-  /* A touch screen rarely has a keyboard */
-  @media (pointer: coarse) {
-    display: none;
-  }
 }
 
 .panes {

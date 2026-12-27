@@ -8,10 +8,7 @@ import type { Runner } from "../runner/run.ts";
 import { Program } from "./Program.tsx";
 
 describe(basename(import.meta.url), () => {
-  afterEach(() => {
-    localStorage.clear();
-    vi.restoreAllMocks();
-  });
+  afterEach(() => localStorage.clear());
 
   test("should show what the program prints", async () => {
     const user = userEvent.setup();
@@ -86,20 +83,6 @@ describe(basename(import.meta.url), () => {
 
     assert.equal(await navigator.clipboard.readText(), "stop()");
     assert.ok(screen.getByText("Copied"));
-  });
-
-  test("should show Ctrl as the key that runs", () => {
-    render(<Program fileName="hello.js" code="" run={vi.fn()} />, { wrapper: MantineProvider });
-
-    assert.equal(screen.getByRole("button", { name: "Run" }).getAttribute("aria-keyshortcuts"), "Control+Enter");
-    assert.ok(screen.getByText("Ctrl ↵"));
-  });
-
-  test("should show Command as the key that runs on a Mac", () => {
-    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Macintosh");
-    render(<Program fileName="hello.js" code="" run={vi.fn()} />, { wrapper: MantineProvider });
-
-    assert.ok(screen.getByText("⌘ ↵"));
   });
 
   test("should turn on vim mode", async () => {
