@@ -1,5 +1,6 @@
 .window {
-  overflow: hidden;
+  /* Not hidden, which would keep the status bar of vim from sticking to the bottom of the screen */
+  overflow: clip;
   border: 1px solid var(--border);
   border-radius: var(--mantine-radius-default);
   background: var(--surface);

@@ -1,4 +1,5 @@
-import { Button, Group } from "@mantine/core";
+import { Button, Group, Switch } from "@mantine/core";
+import { useLocalStorage } from "@mantine/hooks";
 import { type SubmitEvent, useState } from "react";
 import { run } from "../runner/run.ts";
 import { Editor } from "./Editor.tsx";
@@ -20,6 +21,7 @@ export function Program({ fileName, code: initialCode, files = NO_FILES }: Progr
   const [lines, setLines] = useState<readonly string[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
   const [finished, setFinished] = useState(false);
+  const [vim, setVim] = useLocalStorage({ key: "vim", defaultValue: false, getInitialValueInEffect: false });
 
   function clear(): void {
     setLines([]);
@@ -55,6 +57,12 @@ export function Program({ fileName, code: initialCode, files = NO_FILES }: Progr
       <div className={classes.bar}>
         <span className={classes.fileName}>{fileName}</span>
         <Group gap="xs">
+          <Switch
+            label="Vim"
+            visibleFrom="xs"
+            checked={vim}
+            onChange={(event) => setVim(event.currentTarget.checked)}
+          />
           <Button
             size="compact-md"
             variant="default"
@@ -71,7 +79,7 @@ export function Program({ fileName, code: initialCode, files = NO_FILES }: Progr
       </div>
       <div className={classes.panes}>
         <div className={classes.code}>
-          <Editor key={resets} label={`${fileName}, editable`} initialCode={initialCode} onChange={setCode} />
+          <Editor key={resets} label={`${fileName}, editable`} initialCode={initialCode} vim={vim} onChange={setCode} />
         </div>
         <div className={classes.output} role="log" aria-label={`Output of ${fileName}`}>
           {lines.length > 0 && <pre className={classes.lines}>{lines.join("\n")}</pre>}
