@@ -15,11 +15,11 @@ export class MemoryKeystore implements Keystore {
     return [...this.#keys.keys()];
   }
 
-  async sign({ publicKey, payload }: KeystoreSignArgs): Promise<string> {
+  async sign({ publicKey, payload }: KeystoreSignArgs): Promise<Uint8Array> {
     const key = this.#keys.get(publicKey);
     if (!key) {
       throw new Error(`There is no key ${publicKey}`);
     }
-    return key.sign(payload).signature;
+    return key.sign(payload);
   }
 }

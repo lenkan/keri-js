@@ -1,5 +1,3 @@
-import type { Signature } from "../core/main.ts";
-
 export interface CreateKeyOptions {
   nonTransferable?: boolean;
 }
@@ -16,5 +14,5 @@ export interface Keystore {
   /** The public key of each key it has */
   list(): Promise<readonly string[]>;
   /** Throws when it does not have the key */
-  sign(args: KeystoreSignArgs): Promise<Signature["signature"]>;
+  sign(args: KeystoreSignArgs): Promise<Uint8Array>;
 }

@@ -1,19 +1,18 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
-import { decodePrimitive, encodePrimitive, indexedSignatures, signatures } from "../../cesr/main.ts";
+import { ed25519 } from "@noble/curves/ed25519.js";
+import { decodePrimitive, encodePrimitive, indexedSignatures, keys, signatures } from "../../cesr/main.ts";
 import { digest } from "./digest.ts";
 import { generateKeyPair } from "./key-pair.ts";
 import {
   ed25519Signer,
   encodePublicKey,
-  encodeSignature,
   indexSignature,
   type PublicKeyOptions,
   type Signer,
   signWith,
 } from "./signer.ts";
-import { verifySignature } from "./verify-signature.ts";
 
 describe(basename(import.meta.url), () => {
   const payload = new TextEncoder().encode("test message");
@@ -26,8 +25,8 @@ describe(basename(import.meta.url), () => {
 
     test("should produce a signature that verifies against the key", () => {
       const { publicKey, privateKey } = generateKeyPair();
-      const { signature } = ed25519Signer(privateKey).sign(payload);
-      assert.doesNotThrow(() => verifySignature(payload, publicKey, signature));
+      const signature = ed25519Signer(privateKey).sign(payload);
+      assert.equal(ed25519.verify(signature, payload, decodePrimitive(keys, publicKey).value), true);
     });
 
     test("should produce different signatures for different payloads", () => {
@@ -39,27 +38,29 @@ describe(basename(import.meta.url), () => {
   });
 
   describe("signWith", () => {
-    test("should give the signature of a signer", () => {
+    test("should give the signature of a signer in CESR", () => {
       const key = generateKeyPair();
-      assert.deepEqual(signWith(key, payload), key.sign(payload));
+      const { publicKey, signature } = signWith(key, payload);
+      assert.equal(publicKey, key.publicKey);
+      assert.deepEqual(decodePrimitive(signatures, signature).value, key.sign(payload));
     });
 
-    test("should encode a signature that is plain bytes", () => {
+    test("should encode a signature made somewhere else", () => {
       const key = generateKeyPair();
-      const { publicKey, signature } = key.sign(payload);
-      const { value } = decodePrimitive(signatures, signature);
-      assert.deepEqual(signWith({ publicKey, signature: value }, payload), { publicKey, signature });
+      const signature = key.sign(payload);
+      assert.deepEqual(signWith({ publicKey: key.publicKey, signature }, payload), signWith(key, payload));
     });
 
     test("should throw on a signature of something else", () => {
-      const signature = generateKeyPair().sign(new TextEncoder().encode("other message"));
-      assert.throws(() => signWith(signature, payload), /Invalid signature by/);
+      const key = generateKeyPair();
+      const signature = key.sign(new TextEncoder().encode("other message"));
+      assert.throws(() => signWith({ publicKey: key.publicKey, signature }, payload), /Invalid signature by/);
     });
 
     test("should throw on what an async signer gives before it is awaited", () => {
       const key = generateKeyPair();
       const signer = { publicKey: key.publicKey, sign: async () => key.sign(payload) } as unknown as Signer;
-      assert.throws(() => signWith(signer, payload), /has to be awaited/);
+      assert.throws(() => signWith(signer, payload), /format bytes/);
     });
   });
 
@@ -78,15 +79,6 @@ describe(basename(import.meta.url), () => {
 
     test("should throw on a key of another length", () => {
       assert.throws(() => encodePublicKey(new Uint8Array(65)));
-    });
-  });
-
-  describe("encodeSignature", () => {
-    test("should encode an ArrayBuffer, which WebCrypto gives, like the same bytes", () => {
-      const { publicKey } = generateKeyPair();
-      const bytes = new Uint8Array(64).fill(1);
-
-      assert.equal(encodeSignature(publicKey, bytes.buffer), encodeSignature(publicKey, bytes));
     });
   });
 

@@ -14,31 +14,23 @@ export interface Signer {
   /** CESR-encoded public key. */
   readonly publicKey: string;
 
-  sign(payload: Uint8Array): Signature;
+  /** The plain bytes of the signature */
+  sign(payload: Uint8Array): Uint8Array;
 }
 
 /** The signature in CESR, made with the signer when it is one. Throws when it is not valid. */
-export function signWith(by: Signer | Signature, payload: Uint8Array): Signature & { signature: string } {
-  const { publicKey, signature } = "sign" in by ? by.sign(payload) : by;
-  if (publicKey === undefined || signature === undefined) {
-    throw new Error("Not a signature, and a signer that is async has to be awaited first");
-  }
-
-  const encoded = encodeSignature(publicKey, signature);
-  verifySignature(payload, publicKey, encoded);
-  return { publicKey, signature: encoded };
+export function signWith(by: Signer | Signature, payload: Uint8Array): { publicKey: string; signature: string } {
+  const { publicKey } = by;
+  const signature = encodeSignature(publicKey, "sign" in by ? by.sign(payload) : by.signature);
+  verifySignature(payload, publicKey, signature);
+  return { publicKey, signature };
 }
 
 /** An unindexed signature paired with the key that produced it. */
 export interface Signature {
   publicKey: string;
-  /** CESR text, or the plain bytes that WebCrypto or a KMS gives. The key says which algorithm it is. */
-  signature: string | Uint8Array | ArrayBuffer;
-}
-
-/** Holds an Ed25519 key, and gives its signatures in CESR */
-export interface Ed25519Signer extends Signer {
-  sign(payload: Uint8Array): Signature & { signature: string };
+  /** The plain bytes. The key says which algorithm it is. */
+  signature: Uint8Array;
 }
 
 export interface PublicKeyOptions {
@@ -52,13 +44,13 @@ export interface Ed25519SignerOptions {
   nonTransferable?: boolean;
 }
 
-export function ed25519Signer(privateKey: Uint8Array, options: Ed25519SignerOptions = {}): Ed25519Signer {
+export function ed25519Signer(privateKey: Uint8Array, options: Ed25519SignerOptions = {}): Signer {
   const publicKey = encodePublicKey(ed25519.getPublicKey(privateKey), { nonTransferable: options.nonTransferable });
 
   return {
     publicKey,
     sign(payload) {
-      return { publicKey, signature: encodeSignature(publicKey, ed25519.sign(payload, privateKey)) };
+      return ed25519.sign(payload, privateKey);
     },
   };
 }
@@ -75,17 +67,12 @@ export function encodePublicKey(bytes: Uint8Array | ArrayBuffer, options?: Publi
 /** The signature codes of each key code */
 const SIGNATURE_CODES: Readonly<Record<string, "0B">> = { B: "0B", D: "0B" };
 
-/** A signature in CESR, also when it is the plain bytes that WebCrypto or a KMS gives. */
-export function encodeSignature(publicKey: string, signature: Signature["signature"]): string {
-  if (typeof signature === "string") {
-    return signature;
-  }
-
+function encodeSignature(publicKey: string, signature: Uint8Array): string {
   const code = SIGNATURE_CODES[decodePrimitive(keys, publicKey).code];
   if (!code) {
     throw new Error(`Unsupported key: ${publicKey}`);
   }
-  return encodePrimitive(signatures, { code, value: new Uint8Array(signature) });
+  return encodePrimitive(signatures, { code, value: signature });
 }
 
 const MAX_SMALL_INDEX = 63;

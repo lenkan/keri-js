@@ -190,7 +190,7 @@ describe(basename(import.meta.url), () => {
       await context.receipt(context.icp, context.sigs);
 
       const watcher = generateKeyPair({ nonTransferable: true });
-      const rct = createReceipt(context.inception, watcher.sign(context.icp.raw));
+      const rct = createReceipt(context.inception, watcher);
 
       const response = await context.fetch(
         request("/", {
