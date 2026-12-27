@@ -1,6 +1,6 @@
 import { Textarea } from "@mantine/core";
 import { useState } from "react";
-import example from "../../fixtures/credential.cesr?raw";
+import example from "../../../fixtures/credential.cesr?raw";
 import code from "../examples/verify.ts?raw";
 import type { Runner } from "../runner/run.ts";
 import { Program } from "./Program.tsx";

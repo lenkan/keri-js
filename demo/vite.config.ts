@@ -13,7 +13,7 @@ export default defineConfig({
   server: { fs: { allow: [".."] } },
   test: {
     environment: "jsdom",
-    setupFiles: "./test-setup.ts",
+    setupFiles: "./src/test-setup.ts",
     // Testing Library cleans up after each test only when `afterEach` is a global
     globals: true,
   },
