@@ -274,6 +274,7 @@ npm run lint
 npm run check           # types
 npm run test            # unit, vector, consumer and demo tests
 npm run test:deno
+npm run test:browser    # needs `npx playwright install` once
 npm run test:interop    # against a running KERIpy, in .venv
 npm run demo            # the demo pages, on a local server
 ```

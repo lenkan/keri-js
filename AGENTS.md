@@ -24,7 +24,7 @@ What is planned is in `docs/roadmap.md`. It is short on purpose:
 
 Each submodule has a `main.ts` that defines what it shows the others. `cesr` also has an `internal.ts`, since `keri/cesr` publishes its `main.ts`, and an import of `internal.ts` says at its own call site that it reaches past that. Every import crossing between submodules must target one of those two, never another submodule's other files. `src/core/main.ts` may only use `main.ts`, since the package surface is assembled from it. Which submodule may use which is the table `USES` in `scripts/check-imports.ts`.
 
-`test_consumer/` is the exception in the other direction: it consumes the library through the package name (`keri`, `keri/cesr`) the way a dependent would, which is what makes it a test of the published surface. It is a private npm workspace of its own, with the tests in `test_consumer/tests/`. Unit tests under `src/` may also reach `test_utils/`, which never ships. All of this is enforced by `scripts/check-imports.ts`, run as part of `npm run lint`.
+`test_consumer/` is the exception in the other direction: it consumes the library through the package name (`keri`, `keri/cesr`) the way a dependent would, which is what makes it a test of the published surface. It is a private npm workspace of its own, with the tests in `test_consumer/tests/`. `test_browser/` is another, with a few happy paths that depend on what a browser has. Unit tests under `src/` may also reach `test_utils/`, which never ships. All of this is enforced by `scripts/check-imports.ts`, run as part of `npm run lint`.
 
 `demo/` is two pages in React and Mantine, in `demo/src/pages/`, that also reach the library through the package name: the examples, and the vLEI as a use case. Each has its own HTML file, and links between them are relative. They show the programs in `demo/src/examples/` in an editor, and `demo/src/runner/` runs them in a Web Worker. The browser runs those files as they are, so they are JavaScript without types in a `.ts` file, and `examples.test.ts` runs them on Node. Write them to be read. The text around each program in `demo/src/pages/` names lines to change, so keep the two in step. `demo/src/gleif/` makes the timeline from `fixtures/gleif/`. The worker has the origin of the page: never run code that comes from a link. `.github/workflows/pages.yaml` tests and builds it on every pull request, and also deploys it to GitHub Pages on every push to `main`. It is a private npm workspace with its dependencies in `demo/package.json`, and it depends on `keri` as `file:..`, not `*`, which could fetch the published one. `scripts/prepare-publish.ts` removes `workspaces` from the published manifest.
 
@@ -47,6 +47,7 @@ npm run test            # Everything below that needs only `npm install`
 npm run test:unit       # Unit tests, no build needed
 npm run test:vector     # CESR test vectors and KERIpy interop vectors
 npm run test:consumer   # Public surface through the package name
+npm run test:browser    # A few scenarios in Chromium, Firefox and WebKit
 npm run test:demo       # The demo pages, and the programs on them
 npm run demo            # The demo pages, on a local server
 npm run lint            # Biome + import boundary check

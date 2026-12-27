@@ -44,10 +44,10 @@ function isEntryPoint(path: string): boolean {
   return path === `${submodule(path)}/main.ts` || path === `${submodule(path)}/internal.ts`;
 }
 
-// `test_consumer` and `demo` must reach the library the way a dependent does, through the package
+// `test_consumer`, `test_browser` and `demo` must reach the library the way a dependent does, through the package
 // name, so they resolve the `exports` map and `dist`. Everything else outside `src` may import the
 // source directly — but still only through a `main.ts`, never a submodule's internals.
-const PACKAGE_NAME_REQUIRED = ["test_consumer/", "demo/"];
+const PACKAGE_NAME_REQUIRED = ["test_consumer/", "test_browser/", "demo/"];
 
 const files = glob(
   [
@@ -55,6 +55,7 @@ const files = glob(
     "test_vectors/**/*.ts",
     "scripts/**/*.ts",
     "test_consumer/**/*.ts",
+    "test_browser/**/*.ts",
     "demo/**/*.{ts,tsx}",
     "test_interop/**/*.ts",
     "test_utils/**/*.ts",
