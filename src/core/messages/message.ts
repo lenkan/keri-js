@@ -3,7 +3,7 @@ import {
   type CredentialBody,
   checkBody,
   type ExchangeEventBody,
-  type ExchangeInceptEventBody,
+  type ExchangeInceptionEventBody,
   isFieldMap,
   type KeyEventBody,
   type QueryEventBody,
@@ -67,7 +67,7 @@ export interface ReplyMessage extends Message<ReplyEventBody> {
   readonly nonTransferableSignatures: readonly NonTransferableSignature[];
 }
 
-export interface ExchangeMessage extends Message<ExchangeEventBody | ExchangeInceptEventBody> {
+export interface ExchangeMessage extends Message<ExchangeEventBody | ExchangeInceptionEventBody> {
   readonly kind: "exchange";
   readonly endorsements: readonly Endorsement[];
   readonly nonTransferableSignatures: readonly NonTransferableSignature[];
@@ -120,7 +120,7 @@ export function replyMessage(body: ReplyEventBody): ReplyMessage {
 }
 
 export function exchangeMessage(
-  body: ExchangeEventBody | ExchangeInceptEventBody,
+  body: ExchangeEventBody | ExchangeInceptionEventBody,
   embeds: Readonly<Record<string, KeriMessage>> = {},
 ): ExchangeMessage {
   return { kind: "exchange", body, raw: serialize(body), endorsements: [], nonTransferableSignatures: [], embeds };

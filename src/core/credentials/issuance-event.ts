@@ -1,9 +1,9 @@
 import {
   encodeEvent,
-  type IssueEventBody,
+  type IssuanceEventBody,
   KERI_VERSION_STRINGS,
   type RegistryMessage,
-  type RevokeEventBody,
+  type RevocationEventBody,
   registryMessage,
   timestamp,
 } from "../messages/main.ts";
@@ -21,8 +21,8 @@ export interface RevocationArgs extends IssuanceArgs {
   issuance: string;
 }
 
-export function createIssuance(args: IssuanceArgs): RegistryMessage<IssueEventBody> {
-  const body = encodeEvent<IssueEventBody>({
+export function createIssuance(args: IssuanceArgs): RegistryMessage<IssuanceEventBody> {
+  const body = encodeEvent<IssuanceEventBody>({
     v: KERI_VERSION_STRINGS[1],
     t: "iss",
     d: "",
@@ -35,8 +35,8 @@ export function createIssuance(args: IssuanceArgs): RegistryMessage<IssueEventBo
   return registryMessage(body);
 }
 
-export function createRevocation(args: RevocationArgs): RegistryMessage<RevokeEventBody> {
-  const body = encodeEvent<RevokeEventBody>({
+export function createRevocation(args: RevocationArgs): RegistryMessage<RevocationEventBody> {
+  const body = encodeEvent<RevocationEventBody>({
     v: KERI_VERSION_STRINGS[1],
     t: "rev",
     d: "",

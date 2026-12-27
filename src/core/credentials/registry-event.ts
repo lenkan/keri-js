@@ -1,7 +1,7 @@
 import {
   encodeEvent,
   KERI_VERSION_STRINGS,
-  type RegistryInceptEventBody,
+  type RegistryInceptionEventBody,
   type RegistryMessage,
   randomNonce,
   registryMessage,
@@ -10,8 +10,8 @@ import {
 export function createRegistryInception(args: {
   issuer: string;
   nonce?: string;
-}): RegistryMessage<RegistryInceptEventBody> {
-  const body = encodeEvent<RegistryInceptEventBody>({
+}): RegistryMessage<RegistryInceptionEventBody> {
+  const body = encodeEvent<RegistryInceptionEventBody>({
     v: KERI_VERSION_STRINGS[1],
     t: "vcp",
     d: "",

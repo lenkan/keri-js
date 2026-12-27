@@ -1,11 +1,11 @@
 import { attachSourceSeal, type EventSeal, findAnchoring, type Identifier } from "../identifiers/main.ts";
 import {
   type CredentialMessage,
-  type IssueEventBody,
+  type IssuanceEventBody,
   type KeriMessage,
   type KeyEventMessage,
   type RegistryMessage,
-  type RevokeEventBody,
+  type RevocationEventBody,
   signedBody,
   verifyEventSaid,
 } from "../messages/main.ts";
@@ -256,7 +256,7 @@ export function copyCredential(credential: Credential): Credential {
   return anchorCredential(source.event, source.issuer);
 }
 
-function pendingCredential(message: CredentialMessage, event: RegistryMessage<IssueEventBody>): PendingCredential {
+function pendingCredential(message: CredentialMessage, event: RegistryMessage<IssuanceEventBody>): PendingCredential {
   return new PendingCredentialEvent({
     issuer: readCredential(message).issuer,
     event,
@@ -268,7 +268,7 @@ function pendingCredential(message: CredentialMessage, event: RegistryMessage<Is
 function pendingRevocation(
   credential: Credential,
   container: Container,
-  event: RegistryMessage<RevokeEventBody>,
+  event: RegistryMessage<RevocationEventBody>,
 ): PendingRevocation {
   if (credential.status === "revoked") {
     throw new Error(`${credential.said} is revoked already`);
@@ -294,7 +294,7 @@ function pendingRevocation(
 
 function issued(
   message: CredentialMessage,
-  issuance: RegistryMessage<IssueEventBody>,
+  issuance: RegistryMessage<IssuanceEventBody>,
   anchor: KeyEventMessage,
 ): CredentialState {
   const iss = seal(issuance, anchor);
@@ -316,15 +316,15 @@ function finishCredential(event: PendingCredential | PendingRevocation, issuer: 
   return finish(event.transaction, issuer);
 }
 
-function readIssuanceEvent({ messages }: Pick<Credential, "messages">): RegistryMessage<IssueEventBody> {
-  const [, iss] = messages as [CredentialMessage, RegistryMessage<IssueEventBody>];
+function readIssuanceEvent({ messages }: Pick<Credential, "messages">): RegistryMessage<IssuanceEventBody> {
+  const [, iss] = messages as [CredentialMessage, RegistryMessage<IssuanceEventBody>];
   return iss;
 }
 
-function isIssue(message: RegistryMessage): message is RegistryMessage<IssueEventBody> {
+function isIssue(message: RegistryMessage): message is RegistryMessage<IssuanceEventBody> {
   return signedBody(message).t === "iss";
 }
 
-function isRevoke(message: RegistryMessage): message is RegistryMessage<RevokeEventBody> {
+function isRevoke(message: RegistryMessage): message is RegistryMessage<RevocationEventBody> {
   return signedBody(message).t === "rev";
 }
