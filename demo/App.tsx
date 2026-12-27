@@ -9,6 +9,7 @@ import delegation from "./examples/delegation.ts?raw";
 import identifier from "./examples/identifier.ts?raw";
 import witnesses from "./examples/witnesses.ts?raw";
 import { FETCHED, logs } from "./gleif/logs.ts";
+import type { TimelineState } from "./gleif/use-timeline.ts";
 import { run } from "./runner/run.ts";
 
 const LINKS = [
@@ -21,7 +22,7 @@ const LINKS = [
 
 const GLEIF_FILES = { "./gleif.ts": `export const logs = ${JSON.stringify(logs)};` };
 
-export function App() {
+export function App({ timeline }: { timeline: TimelineState }) {
   return (
     <>
       <Header links={LINKS} />
@@ -78,7 +79,7 @@ export function App() {
           description={`Every vLEI credential leads back to GLEIF Root, which has approved GLEIF External and Internal. These are their public logs, as they were on ${FETCHED}. Your browser verifies them.`}
           suggestion="Select a rotation of Root and change one character. See which events are no longer verified."
         >
-          <Timeline />
+          <Timeline {...timeline} />
         </Section>
         <Section
           id="delegation"

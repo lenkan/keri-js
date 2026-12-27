@@ -77,6 +77,7 @@ One line per paragraph or list item. No manual word wrapping.
 - A check throws, and does not return a result for the caller to turn into an error
 - A module with functions that others use has its own test file, next to it
 - Tests are written out, one `test()` per case, and not generated in a loop. The vector tests are the exception, since their cases are the fixtures.
+- Pass dependencies in, as an argument or a prop, so that a test can pass its own. Do not mock modules, with `vi.mock` or `mock.module`.
 - Keep assertions in the test. A helper builds input or returns a result, like `chunk(bytes, 7)`; it does not assert.
 - The package ships `dist` **and** `src`, and its `exports` carry a `deno` condition pointing at the TypeScript source:
 

@@ -6,7 +6,12 @@ import { MantineProvider } from "@mantine/core";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
+import { useTimeline } from "./gleif/use-timeline.ts";
 import { resolveVariables, theme } from "./theme.ts";
+
+function Page() {
+  return <App timeline={useTimeline()} />;
+}
 
 const root = document.getElementById("root");
 if (!root) {
@@ -16,7 +21,7 @@ if (!root) {
 createRoot(root).render(
   <StrictMode>
     <MantineProvider defaultColorScheme="auto" theme={theme} cssVariablesResolver={resolveVariables}>
-      <App />
+      <Page />
     </MantineProvider>
   </StrictMode>,
 );
