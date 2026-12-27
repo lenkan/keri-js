@@ -12,7 +12,8 @@ export function Layout({ current, children }: LayoutProps) {
       <main>{children}</main>
       <footer>
         <div className="content">
-          <a href="https://github.com/lenkan/keri-js">Source on GitHub</a>. Apache 2.0 license.
+          <a href="https://github.com/lenkan/keri-js">Source on GitHub</a>. Apache 2.0 license. Cryptography by{" "}
+          <a href="https://paulmillr.com/noble/">noble</a>.
         </div>
       </footer>
     </>

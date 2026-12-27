@@ -32,7 +32,7 @@ The package has six entry points: `keri`, `keri/cesr`, `keri/ipex`, `keri/store`
 
 `node:` builtins may not be imported from `src/` at all; `*.test.ts` files are exempt. This keeps the package runnable on Deno and in the browser, and is enforced by the same script.
 
-That script also rejects any bare import that is not a declared dependency. npm hoists, so an undeclared dependency would resolve locally and break for everyone installing the published package — this check is the only thing that catches it.
+That script also rejects any bare import that is not a declared dependency. npm hoists, so an undeclared dependency would resolve locally and break for everyone installing the published package — this check is the only thing that catches it. The table `PACKAGES` in the script says which folder may import which package, and `package.json` may only depend on `@noble/*`.
 
 Unit tests and vector tests run directly off `src/` with no build step, since Node strips types natively. The demo does too: it resolves `keri` with the `deno` export condition, which points at `src/`. `test:consumer` is the exception: it tests `dist`, so its `pretest:consumer` hook builds first.
 
@@ -73,7 +73,7 @@ One line per paragraph or list item. No manual word wrapping.
 
 ## TypeScript & Code Style
 
-- Cryptography uses `@noble/*` libraries exclusively
+- Cryptography uses `@noble/*` exclusively, and only in `src/core/keys`
 - `npm run lint` enforces what a tool can check, with `biome.json` and the patterns in `scripts/style.grit`. What follows is what it cannot.
 - Name functions for what they do
 - One required value goes first, and what is optional in an object after it, named `…Options`: `revoke(issuance, { timestamp })`. Two or more required values go in one object, named `…Args`. `exchange` takes one object although only `route` is required, so that `log.exchange(grant(…))` works.

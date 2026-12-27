@@ -16,7 +16,15 @@ export function Home() {
     <Layout current="home">
       <Hero
         title="keri-js"
-        description="KERI for JavaScript. Create identifiers, rotate keys, and issue and verify credentials. Works in Node.js, Deno and the browser. You can edit and run the examples below."
+        description={
+          <>
+            KERI for JavaScript. Create identifiers, rotate keys, and issue and verify credentials. Works in Node.js,
+            Deno and the browser. The only dependencies are{" "}
+            <a href="https://github.com/paulmillr/noble-curves">noble-curves</a> and{" "}
+            <a href="https://github.com/paulmillr/noble-hashes">noble-hashes</a>. You can edit and run the examples
+            below.
+          </>
+        }
       >
         <Button component="a" href="#identifier" size="lg">
           Examples

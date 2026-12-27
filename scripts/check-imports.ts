@@ -6,10 +6,20 @@ const SRC = resolve(ROOT, "src");
 
 const manifest = JSON.parse(await readFile(resolve(ROOT, "package.json"), "utf8"));
 const NAME: string = manifest.name;
-const dependencies = new Set(Object.keys({ ...manifest.dependencies, ...manifest.peerDependencies }));
+const dependencies = new Set(
+  Object.keys({ ...manifest.dependencies, ...manifest.peerDependencies, ...manifest.optionalDependencies }),
+);
 
-const importRegex = /(?:from|import)\s+["']([^"']+)["']/g;
+// The `\s+` keeps strings that end in "from" or "import", such as `describe("from", …)`, from matching
+const importRegex = /(?:(?:from|import)\s+|import\s*\(\s*)["']([^"']+)["']/g;
 const violations: string[] = [];
+
+// A declared package is installed by everyone, also when nothing imports it
+for (const name of dependencies) {
+  if (!name.startsWith("@noble/")) {
+    violations.push(`package.json: depends on "${name}" — only @noble/* may be a dependency`);
+  }
+}
 
 /** Path relative to `src`, or null when the file lives outside the published source. */
 function locate(absFile: string): string | null {
@@ -30,6 +40,11 @@ const USES: Record<string, readonly string[]> = {
   store: [],
   controller: ["cesr", "core", "store"],
   witness: ["cesr", "core", "store"],
+};
+
+// The npm packages that each folder may import. A folder that is not here has none. Tests may import any dependency.
+const PACKAGES: Record<string, readonly string[]> = {
+  "core/keys": ["@noble/curves", "@noble/hashes"],
 };
 
 function submodule(path: string): string {
@@ -87,8 +102,12 @@ for await (const file of files) {
       // npm hoists, so an undeclared dependency would resolve here and break for everyone who
       // installs the published package. This check is what catches it.
       const name = spec.startsWith("@") ? spec.split("/").slice(0, 2).join("/") : spec.split("/")[0];
-      if (name !== NAME && !dependencies.has(name)) {
+      if (name === NAME) {
+        violations.push(`${file}: imports "${spec}" — use a relative path inside src`);
+      } else if (!dependencies.has(name)) {
         violations.push(`${file}: imports "${spec}" — not a dependency of ${NAME}`);
+      } else if (!file.endsWith(".test.ts") && !PACKAGES[submodule(from)]?.includes(name)) {
+        violations.push(`${file}: imports "${spec}" — src/${submodule(from)} may not use ${name}`);
       }
       continue;
     }
