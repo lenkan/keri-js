@@ -22,7 +22,8 @@ export function Program({ fileName, code: initialCode, files = NO_FILES, run }: 
   const [lines, setLines] = useState<readonly string[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
   const [finished, setFinished] = useState(false);
-  const [vim, setVim] = useLocalStorage({ key: "vim", defaultValue: false, getInitialValueInEffect: false });
+  // Read in an effect, so that hydration starts from what the build rendered
+  const [vim, setVim] = useLocalStorage({ key: "vim", defaultValue: false });
 
   function clear(): void {
     setLines([]);

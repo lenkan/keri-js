@@ -7,8 +7,9 @@ const SUN =
 
 export function ColorSchemeSwitch() {
   const { setColorScheme } = useMantineColorScheme();
-  const system = useColorScheme("light", { getInitialValueInEffect: false });
-  const current = useComputedColorScheme("light", { getInitialValueInEffect: false });
+  // Read in an effect, so that hydration starts from what the build rendered
+  const system = useColorScheme("light");
+  const current = useComputedColorScheme("light");
   const other = current === "dark" ? "light" : "dark";
 
   return (

@@ -9,6 +9,17 @@
   "author": "Daniel Lenksjö",
   "license": "Apache-2.0",
   "description": "KERI for JavaScript",
+  "homepage": "https://lenkan.dev/keri-js/",
+  "keywords": [
+    "keri",
+    "key-event-receipt-infrastructure",
+    "acdc",
+    "cesr",
+    "vlei",
+    "ipex",
+    "decentralized-identity",
+    "typescript"
+  ],
   "engines": {
     "node": ">=22"
   },

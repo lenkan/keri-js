@@ -1,6 +1,6 @@
 # keri
 
-KERI (Key Event Receipt Infrastructure) for JavaScript: key event logs, ACDC credentials, signed messages and CESR streams.
+KERI (Key Event Receipt Infrastructure) for JavaScript and TypeScript: key event logs, ACDC credentials, signed messages and CESR streams.
 
 It does no I/O. You bring the network and the storage.
 

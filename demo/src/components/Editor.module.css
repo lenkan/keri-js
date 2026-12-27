@@ -1,0 +1,9 @@
+/* The same size as the editor that replaces it */
+.fallback {
+  overflow-x: auto;
+  margin: 0;
+  padding: 1.25rem;
+  font-family: var(--mantine-font-family-monospace);
+  font-size: 0.85rem;
+  line-height: 1.6;
+}
