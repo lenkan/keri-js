@@ -9,6 +9,7 @@ import delegation from "./examples/delegation.ts?raw";
 import identifier from "./examples/identifier.ts?raw";
 import witnesses from "./examples/witnesses.ts?raw";
 import { FETCHED, logs } from "./gleif/logs.ts";
+import { run } from "./runner/run.ts";
 
 const LINKS = [
   { id: "identifier", label: "Identifiers" },
@@ -36,7 +37,7 @@ export function App() {
             </>
           }
         >
-          <Program fileName="identifier.js" code={identifier} />
+          <Program fileName="identifier.js" code={identifier} run={run} />
         </Section>
         <Section
           id="witnesses"
@@ -48,7 +49,7 @@ export function App() {
             </>
           }
         >
-          <Program fileName="witnesses.js" code={witnesses} />
+          <Program fileName="witnesses.js" code={witnesses} run={run} />
         </Section>
         <Section
           id="credential"
@@ -61,7 +62,7 @@ export function App() {
             </>
           }
         >
-          <Program fileName="credential.js" code={credential} />
+          <Program fileName="credential.js" code={credential} run={run} />
         </Section>
         <Section
           id="verify"
@@ -69,7 +70,7 @@ export function App() {
           description="Paste a CESR stream from any KERI implementation and see what it contains."
           suggestion="Change a character in the stream and run it again."
         >
-          <StreamProgram />
+          <StreamProgram run={run} />
         </Section>
         <Section
           id="gleif"
@@ -90,7 +91,7 @@ export function App() {
             </>
           }
         >
-          <Program fileName="delegation.js" code={delegation} files={GLEIF_FILES} />
+          <Program fileName="delegation.js" code={delegation} files={GLEIF_FILES} run={run} />
         </Section>
       </main>
       <footer>

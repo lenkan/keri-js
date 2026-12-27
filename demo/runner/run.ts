@@ -12,6 +12,8 @@ export type RunnerMessage =
   | { readonly kind: "finished" }
   | { readonly kind: "failed"; readonly reason: string };
 
+export type Runner = (request: RunRequest, print: (line: string) => void) => Promise<void>;
+
 /**
  * Runs the code in a worker of its own, which cannot reach the page and can be stopped.
  * It still has the origin of the page, so only run what the visitor wrote and never code from a link.

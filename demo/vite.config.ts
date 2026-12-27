@@ -10,7 +10,6 @@ export default defineConfig({
     setupFiles: "./test-setup.ts",
     // Testing Library cleans up after each test only when `afterEach` is a global
     globals: true,
-    mockReset: true,
   },
   build: {
     rolldownOptions: {
