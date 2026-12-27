@@ -36,7 +36,7 @@ That script also rejects any bare import that is not a declared dependency. npm 
 
 Unit tests and vector tests run directly off `src/` with no build step, since Node strips types natively. The demo does too: it resolves `keri` with the `deno` export condition, which points at `src/`. `consumer:test` is the exception: it tests `dist`, so its `preconsumer:test` hook builds first.
 
-`tsconfig.build.json` is what checks that `src/` runs everywhere: it has no Node types, and only the ECMAScript and web APIs that all the runtimes have. `tsconfig.json` is for tests and scripts, and each workspace has its own.
+`tsconfig.json` only references the projects, so that editors find the right one, and `tsc -b` checks them all. `src/tsconfig.json` builds `dist`, and checks that `src/` runs everywhere: it has no Node types, and only the ECMAScript and web APIs that all the runtimes have. `tsconfig.node.json` is for tests and scripts, and each workspace has its own.
 
 The tests in `demo/` run on Vitest, since Node cannot load JSX, CSS modules or `?raw`. All other tests run on `node:test`.
 
@@ -51,7 +51,7 @@ npm run demo:test       # The demo pages, and the programs on them
 npm run demo:watch      # The same, on every change
 npm run demo:dev        # The demo pages, on a local server
 npm run lint            # Biome + import boundary check
-npm run check           # Build, and type check everything
+npm run check           # tsc -b: build, and type check everything
 ```
 
 ## Comments

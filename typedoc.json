@@ -1,3 +1,4 @@
 {
+  "tsconfig": "src/tsconfig.json",
   "entryPoints": ["src/core/main.ts", "src/cesr/main.ts"]
 }

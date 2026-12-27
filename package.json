@@ -55,11 +55,12 @@
     "dist",
     "!dist/.tsbuildinfo",
     "src",
-    "!src/**/*.test.ts"
+    "!src/**/*.test.ts",
+    "!src/tsconfig.json"
   ],
   "scripts": {
-    "build": "tsc -b tsconfig.build.json",
-    "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
+    "build": "tsc -b src",
+    "dev": "tsc -b src --watch --preserveWatchOutput",
     "test": "npm run test:unit && npm run test:vector && npm run consumer:test && npm run demo:test",
     "test:unit": "node --test src",
     "test:watch": "node --test --watch src",
@@ -74,7 +75,7 @@
     "demo:watch": "npm run test:watch -w demo",
     "lint": "biome check . && node scripts/check-imports.ts",
     "lint:fix": "biome check --write . && node scripts/check-imports.ts",
-    "check": "npm run build && tsc --noEmit && npm run check -w demo -w test_consumer",
+    "check": "tsc -b",
     "clean": "node scripts/clean.ts",
     "format": "biome format --write .",
     "knip": "knip",
