@@ -3,8 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build && vite build --ssr src/prerender.tsx --outDir node_modules/.prerender && node scripts/prerender.ts",
+    "dev": "react-router dev",
+    "build": "react-router build",
+    "screenshot": "node scripts/screenshot.ts",
     "test": "vitest run",
     "test:watch": "vitest"
   },
@@ -18,19 +19,24 @@
     "@lezer/highlight": "^1.2.5",
     "@mantine/core": "^9.9.2",
     "@mantine/hooks": "^9.9.2",
+    "@react-router/node": "^8.5.5",
     "@replit/codemirror-vim": "^6.4.0",
     "codemirror": "^6.0.2",
+    "isbot": "^5.2.10",
     "keri": "file:..",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "react-router": "^8.5.5"
   },
   "devDependencies": {
+    "@react-router/dev": "^8.5.5",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.15",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "jsdom": "^31.3.0",
+    "playwright": "^1.66.1",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
   }

@@ -1,7 +1,17 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "files": {
-    "includes": ["**", "!.claude", "!**/dist", "!**/api-docs", "!**/.venv", "!**/docs", "!**/fixtures"]
+    "includes": [
+      "**",
+      "!.claude",
+      "!**/dist",
+      "!demo/build",
+      "!**/.react-router",
+      "!**/api-docs",
+      "!**/.venv",
+      "!**/docs",
+      "!**/fixtures"
+    ]
   },
   "formatter": {
     "lineWidth": 120,
@@ -93,7 +103,7 @@
       }
     },
     {
-      "includes": ["**/*.config.ts"],
+      "includes": ["**/*.config.ts", "demo/src/root.tsx", "demo/src/routes.ts", "demo/src/routes/**"],
       "linter": {
         "rules": {
           "style": {
