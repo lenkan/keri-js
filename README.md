@@ -4,6 +4,8 @@ KERI (Key Event Receipt Infrastructure) for JavaScript: key event logs, ACDC cre
 
 It does no I/O. You bring the network and the storage.
 
+It has no cryptography of its own. It uses [`@noble/curves`](https://github.com/paulmillr/noble-curves) and [`@noble/hashes`](https://github.com/paulmillr/noble-hashes), which are its only dependencies. `keri/cesr` imports nothing at all: it reads and writes digests and signatures, but does not verify them.
+
 [Try it in your browser](https://lenkan.dev/keri-js/). The programs on that page are in [`demo/src/examples`](demo/src/examples), and run on Node.js too. [The vLEI page](https://lenkan.dev/keri-js/vlei/) verifies the public logs of GLEIF.
 
 ## Install

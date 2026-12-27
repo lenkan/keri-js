@@ -4,7 +4,7 @@ import classes from "./Hero.module.css";
 
 export interface HeroProps {
   title: string;
-  description: string;
+  description: ReactNode;
   /** The buttons */
   children: ReactNode;
 }

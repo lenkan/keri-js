@@ -18,6 +18,14 @@ describe(basename(import.meta.url), () => {
     assert.ok(screen.getByRole("region", { name: "Create an identifier" }).matches("#identifier"));
   });
 
+  test("should credit noble in the footer", () => {
+    render(<Home />, { wrapper: MantineProvider });
+
+    const link = within(screen.getByRole("contentinfo")).getByRole("link", { name: "noble" });
+
+    assert.equal(link.getAttribute("href"), "https://paulmillr.com/noble/");
+  });
+
   test("should link to the vLEI page in its section", () => {
     render(<Home />, { wrapper: MantineProvider });
 
