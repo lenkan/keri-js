@@ -1,15 +1,5 @@
 {
-  "compilerOptions": {
-    "strict": true,
-    "noEmit": true,
-    "target": "esnext",
-    "module": "nodenext",
-    "allowImportingTsExtensions": true,
-    "erasableSyntaxOnly": true,
-    "verbatimModuleSyntax": true,
-    "resolveJsonModule": true,
-    "skipLibCheck": true,
-    "types": ["node"]
-  },
-  "include": ["src/**/*.ts", "scripts/**/*.ts", "test_vectors/**/*.ts", "test_interop/**/*.ts", "test_utils/**/*.ts"]
+  // Only `tsc -b` follows the references. `tsc --noEmit` here would check nothing.
+  "files": [],
+  "references": [{ "path": "src" }, { "path": "tsconfig.node.json" }, { "path": "demo" }, { "path": "test_consumer" }]
 }

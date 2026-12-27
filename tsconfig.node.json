@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.base.json",
+  "include": [
+    "src/**/*.test.ts",
+    "scripts/**/*.ts",
+    "test_vectors/**/*.ts",
+    "test_interop/**/*.ts",
+    "test_utils/**/*.ts"
+  ]
+}
