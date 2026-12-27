@@ -40,6 +40,53 @@
   },
   "overrides": [
     {
+      "includes": ["src/**/*.ts"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noUndeclaredDependencies": { "level": "error", "options": { "devDependencies": false } }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/**/*.ts", "!**/*.test.ts", "!src/core/keys/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  { "group": ["**", "!./**", "!../**"], "message": "Only relative imports may be used here." }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/core/keys/**/*.ts", "!**/*.test.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**", "!./**", "!../**", "!@noble/**"],
+                    "message": "Only relative imports and @noble/* may be used here."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": ["demo/src/examples/*.ts", "!**/*.test.ts"],
       "formatter": {
         "lineWidth": 70

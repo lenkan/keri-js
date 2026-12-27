@@ -30,9 +30,9 @@ Each submodule has a `main.ts` that defines what it shows the others. `cesr` als
 
 The package has six entry points: `keri`, `keri/cesr`, `keri/ipex`, `keri/store`, `keri/controller` and `keri/witness`. There are no per-protocol subpaths. The last four publish names that appear nowhere in `keri`: IPEX is one protocol of exchanges that most consumers do not need, `Store` is shared by what needs storage, and the witness brings a router, an SSE encoder and a storage layout that do not belong in every consumer's bundle.
 
-`node:` builtins may not be imported from `src/` at all; `*.test.ts` files are exempt. This keeps the package runnable on Deno and in the browser, and is enforced by the same script.
+`node:` builtins may not be imported from `src/` at all; `*.test.ts` files are exempt. This keeps the package runnable on Deno and in the browser.
 
-That script also rejects any bare import that is not a declared dependency. npm hoists, so an undeclared dependency would resolve locally and break for everyone installing the published package — this check is the only thing that catches it. The table `PACKAGES` in the script says which folder may import which package, and `package.json` may only depend on `@noble/*`.
+Which packages `src/` may import is set by the `overrides` in `biome.json`: none, except `@noble/*` in `src/core/keys`. A later override replaces the options of a rule, and does not add to them. Biome also rejects an import that is not a declared dependency, which npm hoisting would otherwise hide until someone installs the published package. `scripts/check-imports.ts` rejects a `package.json` that depends on anything but `@noble/*`.
 
 Unit tests and vector tests run directly off `src/` with no build step, since Node strips types natively. The demo does too: it resolves `keri` with the `deno` export condition, which points at `src/`. `test:consumer` is the exception: it tests `dist`, so its `pretest:consumer` hook builds first.
 

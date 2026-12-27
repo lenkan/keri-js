@@ -42,11 +42,6 @@ const USES: Record<string, readonly string[]> = {
   witness: ["cesr", "core", "store"],
 };
 
-// The npm packages that each folder may import. A folder that is not here has none. Tests may import any dependency.
-const PACKAGES: Record<string, readonly string[]> = {
-  "core/keys": ["@noble/curves", "@noble/hashes"],
-};
-
 function submodule(path: string): string {
   const [first, second, ...rest] = path.split("/");
   return first === "core" && rest.length > 0 ? `${first}/${second}` : first;
@@ -86,29 +81,8 @@ for await (const file of files) {
   for (const match of content.matchAll(importRegex)) {
     const spec = match[1];
 
+    // Which packages may be imported is in `biome.json`
     if (!spec.startsWith(".")) {
-      if (from === null) {
-        continue;
-      }
-
-      if (spec.startsWith("node:")) {
-        // Keeps src runnable on Deno and in the browser. Tests are exempt — they run on Node.
-        if (!file.endsWith(".test.ts")) {
-          violations.push(`${file}: imports "${spec}" — node: builtins do not belong in src`);
-        }
-        continue;
-      }
-
-      // npm hoists, so an undeclared dependency would resolve here and break for everyone who
-      // installs the published package. This check is what catches it.
-      const name = spec.startsWith("@") ? spec.split("/").slice(0, 2).join("/") : spec.split("/")[0];
-      if (name === NAME) {
-        violations.push(`${file}: imports "${spec}" — use a relative path inside src`);
-      } else if (!dependencies.has(name)) {
-        violations.push(`${file}: imports "${spec}" — not a dependency of ${NAME}`);
-      } else if (!file.endsWith(".test.ts") && !PACKAGES[submodule(from)]?.includes(name)) {
-        violations.push(`${file}: imports "${spec}" — src/${submodule(from)} may not use ${name}`);
-      }
       continue;
     }
 
