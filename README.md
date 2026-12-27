@@ -273,9 +273,9 @@ npm install
 npm run lint
 npm run check           # types
 npm run test            # unit, vector, consumer and demo tests
-npm run consumer:test:deno
+npm run test:deno
 npm run test:interop    # against a running KERIpy, in .venv
-npm run demo:dev        # the demo pages, on a local server
+npm run demo            # the demo pages, on a local server
 ```
 
 [`fixtures/README.md`](fixtures/README.md) says how to set up `.venv` and make the vectors.

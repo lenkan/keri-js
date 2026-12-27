@@ -56,7 +56,7 @@ jobs:
         run: npm ci
 
       - name: Run consumer tests
-        run: npm run consumer:test
+        run: npm run test:consumer
 
   interop:
     runs-on: ubuntu-26.04
@@ -109,7 +109,7 @@ jobs:
           deno-version: "2"
 
       - name: Run consumer tests in deno
-        run: npm run consumer:test:deno
+        run: npm run test:deno
 
       - name: Type check the deno example
         working-directory: examples/witness-deno-deploy
