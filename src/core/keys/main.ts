@@ -18,6 +18,5 @@ export {
   encodeThreshold,
   parseThreshold,
   type Threshold,
-  type WeightedThreshold,
 } from "./threshold.ts";
 export { verifyIndexedSignature, verifySignature } from "./verify-signature.ts";

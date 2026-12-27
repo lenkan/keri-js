@@ -49,7 +49,7 @@ export function finish<Result>({ event, issuer, anchoring, finish }: Transaction
   return finish(anchoring);
 }
 
-export function requireAnchoring(issuer: Identifier, event: RegistryEventBody): KeyEventMessage {
+function requireAnchoring(issuer: Identifier, event: RegistryEventBody): KeyEventMessage {
   const anchoring = findAnchoring(issuer, event);
   if (!anchoring) {
     throw new Error(`${issuer.id} has not anchored ${event.d}`);
