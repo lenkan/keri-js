@@ -3,6 +3,7 @@ import { basename } from "node:path";
 import { describe, test } from "node:test";
 import {
   createRegistry,
+  encode,
   generateKeyPair,
   Identifier,
   Issuance,
@@ -11,6 +12,7 @@ import {
   Registry,
   type Seal,
   SignedMessage,
+  verify,
 } from "../core/main.ts";
 import { admit, grant, readAdmit, readGrant } from "./main.ts";
 
@@ -47,6 +49,16 @@ describe(basename(import.meta.url), () => {
         note: "Your LEI",
         credentialSaid: issuance.credential.said,
       });
+    });
+
+    test("should give no issuance to verify without the registry of the credential", async () => {
+      const { issuer, issuance } = issued();
+      const granting = issuer.exchange(grant({ issuance, recipient: HOLDER }));
+
+      const result = await verify(encode([issuer, SignedMessage.from(granting.sign(key))]));
+
+      assert.equal(readGrant(result.messages[0])?.credentialSaid, issuance.credential.said);
+      assert.equal(result.issuances.size, 0);
     });
 
     test("should embed the credential, its issuance and the event that anchors it", () => {

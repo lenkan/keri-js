@@ -6,7 +6,6 @@
     "test": "node --test 'tests/**/*.test.ts'"
   },
   "dependencies": {
-    "@noble/curves": "^2.5.1",
     "keri": "file:.."
   }
 }

@@ -869,4 +869,64 @@ describe(basename(import.meta.url), () => {
       assert.throws(() => inception.anchor(company as unknown as Identifier), /Not an identifier made by keri/);
     });
   });
+
+  describe("version 2", () => {
+    test("should be anchored by its delegator at inception and rotation", async () => {
+      let company = Identifier.from(signedInception(2));
+      const inception = incept({
+        version: 2,
+        keys: [second.publicKey],
+        next: [third.publicKeyDigest],
+        delegator: company.id,
+      }).sign(second);
+      company = Identifier.from(company.interact([inception.seal]).sign(first));
+      const team = Identifier.from(inception.anchor(company));
+      const rotation = team.rotate({ keys: [third.publicKey], next: [first.publicKeyDigest] }).sign(third);
+      company = Identifier.from(company.interact([rotation.seal]).sign(first));
+
+      const rotated = Identifier.from(rotation.anchor(company));
+
+      assert.equal(rotated.state.delegator, company.id);
+      assert.equal(rotated.state.sequence, 1);
+      assert.equal(rotated.state.version, 2);
+    });
+
+    test("should take the third of 2-of-3 signatures after the log has moved on", () => {
+      const inception = incept({
+        version: 2,
+        keys: [first.publicKey, second.publicKey, third.publicKey],
+        threshold: 2,
+        next: [first.publicKeyDigest, second.publicKeyDigest, third.publicKeyDigest],
+        nextThreshold: 2,
+      });
+      const group = Identifier.from(inception.sign(first).sign(second));
+      group.commit(group.interact([]).sign(first).sign(second));
+
+      group.commit(propose(inception.sign(third).message, group));
+
+      assert.equal(group.messages[0].signatures.length, 3);
+      assert.equal(group.state.sequence, 1);
+    });
+
+    test("should replace a witness in a rotation", () => {
+      const w3 = generateKeyPair({ nonTransferable: true });
+      const inception = incept({
+        version: 2,
+        keys: [first.publicKey],
+        next: [second.publicKeyDigest],
+        witnesses: [w1.publicKey, w2.publicKey],
+        witnessThreshold: 2,
+      }).sign(first);
+      const alice = Identifier.from(
+        inception.attach(createReceipt(inception, w1)).attach(createReceipt(inception, w2)),
+      );
+      const rotation = alice
+        .rotate({ keys: [second.publicKey], next: [third.publicKeyDigest], witnesses: [w2.publicKey, w3.publicKey] })
+        .sign(second);
+
+      const rotated = Identifier.from(rotation.attach(createReceipt(rotation, w2)).attach(createReceipt(rotation, w3)));
+
+      assert.deepEqual(rotated.state.witnesses, [w2.publicKey, w3.publicKey]);
+    });
+  });
 });
