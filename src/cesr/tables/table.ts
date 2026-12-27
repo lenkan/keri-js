@@ -1,7 +1,7 @@
 export type SoftPart = "size" | "pad" | "text" | "head";
 
 /** The number of characters of each part between the code and the value, in order */
-export type Soft = { readonly [K in SoftPart]?: number };
+type Soft = { readonly [K in SoftPart]?: number };
 
 export interface BaseCode {
   readonly name: string;
@@ -49,7 +49,7 @@ export type Field =
   | { readonly name: string; readonly group: GroupDefinition }
   | { readonly name: string; readonly anyGroups: true };
 
-export type GroupDefinition =
+type GroupDefinition =
   | { readonly code: string; readonly count: "items"; readonly item: readonly Field[] }
   | { readonly code: string; readonly count: "quadlets"; readonly item?: readonly Field[] };
 

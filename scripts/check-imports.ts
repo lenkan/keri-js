@@ -6,20 +6,9 @@ const SRC = resolve(ROOT, "src");
 
 const manifest = JSON.parse(await readFile(resolve(ROOT, "package.json"), "utf8"));
 const NAME: string = manifest.name;
-const dependencies = new Set(
-  Object.keys({ ...manifest.dependencies, ...manifest.peerDependencies, ...manifest.optionalDependencies }),
-);
-
 // The `\s+` keeps strings that end in "from" or "import", such as `describe("from", …)`, from matching
 const importRegex = /(?:(?:from|import)\s+|import\s*\(\s*)["']([^"']+)["']/g;
 const violations: string[] = [];
-
-// A declared package is installed by everyone, also when nothing imports it
-for (const name of dependencies) {
-  if (!name.startsWith("@noble/")) {
-    violations.push(`package.json: depends on "${name}" — only @noble/* may be a dependency`);
-  }
-}
 
 /** Path relative to `src`, or null when the file lives outside the published source. */
 function locate(absFile: string): string | null {

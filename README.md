@@ -274,6 +274,7 @@ Not supported: keys other than Ed25519, groups of weights in a threshold, and re
 npm install
 npm run lint
 npm run check           # types
+npm run knip            # unused code and dependencies
 npm run test            # unit, vector, consumer and demo tests
 npm run test:deno
 npm run test:browser    # needs `npx playwright install` once

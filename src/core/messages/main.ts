@@ -30,7 +30,6 @@ export {
   ACDC_VERSION_STRING,
   encodeEvent,
   KERI_VERSION_STRINGS,
-  type KeriVersion,
   randomNonce,
   timestamp,
   verifyEventSaid,
