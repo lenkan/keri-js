@@ -13,7 +13,7 @@ At most three.
 These go in, in this order. At most five.
 
 1. **Chained credentials.** `verify` reads the edges of a credential, but does not enforce their operators, such as `I2I`. Done when a chain with a broken link is refused.
-2. **vLEI demo.** First a timeline of GLEIF Root, External and Internal, which needs nothing before it. Done when the demo page also verifies a chain of credentials that uses the vLEI schemas, from the root down to a role.
+2. **vLEI demo.** Done when the demo page, which has the logs of GLEIF, also verifies a chain of credentials that uses the vLEI schemas, from the root down to a role.
 3. **Native CESR.** Done when a log can be made, sent and verified without JSON.
 4. **CBOR.** Done when messages from KERIpy in CBOR are read and verified.
 

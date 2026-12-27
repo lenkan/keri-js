@@ -1,0 +1,108 @@
+/* Stays in view: at the bottom of a small screen, and next to the timeline on a large one */
+.panel {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  overflow: auto;
+  max-height: 45vh;
+  padding: 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--mantine-radius-default);
+  background: var(--surface);
+  font-size: 0.9rem;
+  line-height: 1.55;
+
+  & code {
+    font-family: var(--mantine-font-family-monospace);
+    font-size: 0.8rem;
+    overflow-wrap: anywhere;
+  }
+}
+
+.heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.title {
+  margin: 0;
+  font-family: inherit;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.verified {
+  color: var(--success);
+}
+
+.broken {
+  margin: 0;
+  color: var(--error);
+}
+
+.facts {
+  margin: 1rem 0 0;
+
+  & dt {
+    margin-top: 0.6rem;
+    color: var(--muted);
+  }
+
+  & dd {
+    margin: 0;
+  }
+}
+
+.new {
+  margin-left: 0.5rem;
+  padding: 0.05em 0.45em;
+  border-radius: 0.3em;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 0.75rem;
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--text);
+  }
+}
+
+.note {
+  margin: 1rem 0 0;
+}
+
+.actions {
+  margin-top: 0.75rem;
+}
+
+.result {
+  margin-top: 0.75rem;
+
+  & p {
+    margin: 0;
+  }
+}
+
+.problem {
+  color: var(--error);
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 62em) {
+  .panel {
+    top: calc(var(--header-height) + 1rem);
+    bottom: auto;
+    max-height: calc(100vh - var(--header-height) - 2rem);
+  }
+}

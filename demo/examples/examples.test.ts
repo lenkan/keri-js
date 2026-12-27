@@ -63,6 +63,21 @@ describe(basename(import.meta.url), () => {
     });
   });
 
+  describe("delegation.ts", () => {
+    test("should verify the logs of GLEIF, two of them delegated by the first", async () => {
+      const output = await runExample("delegation.ts");
+
+      assert.match(output, /^Identifier: EDP1\S+\nDelegator: none$/m);
+      assert.match(output, /^Identifier: EINm\S+\nDelegator: EDP1\S+$/m);
+      assert.match(output, /^Identifier: EFcr\S+\nDelegator: EDP1\S+$/m);
+    });
+
+    test("should be JavaScript", async () => {
+      const { source, stripped } = await readTypes("delegation.ts");
+      assert.equal(stripped, source);
+    });
+  });
+
   describe("verify.ts", () => {
     test("should verify the credential made by KERIpy", async () => {
       const output = await runExample("verify.ts");
