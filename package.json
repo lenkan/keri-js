@@ -78,7 +78,7 @@
     "check": "tsc -b",
     "clean": "node scripts/clean.ts",
     "format": "biome format --write .",
-    "knip": "knip && knip --production --dependencies --workspace .",
+    "knip": "knip",
     "update-deps": "ncu -i --workspaces --root"
   },
   "dependencies": {

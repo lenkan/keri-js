@@ -32,7 +32,7 @@ The package has six entry points: `keri`, `keri/cesr`, `keri/ipex`, `keri/store`
 
 `node:` builtins may not be imported from `src/` at all; `*.test.ts` files are exempt. This keeps the package runnable on Deno and in the browser.
 
-Which packages `src/` may import is set by the `overrides` in `biome.json`: none, except `@noble/*` in `src/core/keys`. A later override replaces the options of a rule, and does not add to them. Biome also rejects an import that is not a declared dependency, which npm hoisting would otherwise hide until someone installs the published package. `npm run knip` rejects a dependency that `src/` does not import.
+Which packages `src/` may import is set by the `overrides` in `biome.json`: none, except `@noble/*` in `src/core/keys`. A later override replaces the options of a rule, and does not add to them. Biome also rejects an import that is not a declared dependency, which npm hoisting would otherwise hide until someone installs the published package. `npm run knip` rejects a dependency that nothing imports. It does not catch one that only tests or scripts import, which belongs in `devDependencies`.
 
 Unit tests and vector tests run directly off `src/` with no build step, since Node strips types natively. The demo does too: it resolves `keri` with the `deno` export condition, which points at `src/`. `test:consumer` is the exception: it tests `dist`, so its `pretest:consumer` hook builds first.
 
