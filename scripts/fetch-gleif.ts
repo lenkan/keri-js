@@ -1,19 +1,28 @@
 import { mkdir, writeFile } from "node:fs/promises";
 
-/** One of the witnesses of each, from https://gleif-it.github.io/.well-known/oobi/index.json */
-const LOGS = {
-  root: "http://5.161.69.25:5623/oobi/EDP1vHcw_wc4M__Fj53-cJaBnZZASd-aMTaSyWEQ-PC2/witness",
-  external: "http://65.21.253.212:5623/oobi/EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS/witness",
-  internal: "http://13.244.119.106:5623/oobi/EFcrtYzHx11TElxDmEDx355zm7nJhbmdcIluw7UMbUIL/witness",
+const CATALOG = "https://gleif-it.github.io/.well-known/oobi";
+
+const IDENTIFIERS = {
+  root: "EDP1vHcw_wc4M__Fj53-cJaBnZZASd-aMTaSyWEQ-PC2",
+  external: "EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS",
+  internal: "EFcrtYzHx11TElxDmEDx355zm7nJhbmdcIluw7UMbUIL",
 };
 
 const directory = new URL("../fixtures/gleif/", import.meta.url);
 await mkdir(directory, { recursive: true });
 
-for (const [name, url] of Object.entries(LOGS)) {
+for (const [name, id] of Object.entries(IDENTIFIERS)) {
+  const oobi = await get(`${CATALOG}/${id}/index.json`);
+  // Not any of the witnesses: some leave out receipts, and their log does not verify to its end
+  const [url] = (await oobi.json()).a.urls;
+  const log = await get(url);
+  await writeFile(new URL(`${name}.cesr`, directory), new Uint8Array(await log.arrayBuffer()));
+}
+
+async function get(url: string): Promise<Response> {
   const response = await fetch(url);
   if (!response.ok) {
     throw new Error(`${url} answered ${response.status}`);
   }
-  await writeFile(new URL(`${name}.cesr`, directory), new Uint8Array(await response.arrayBuffer()));
+  return response;
 }
