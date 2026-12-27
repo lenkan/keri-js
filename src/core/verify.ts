@@ -1,7 +1,7 @@
 import {
-  copyIssuance,
-  Issuance,
-  loadIssuance,
+  Credential,
+  copyCredential,
+  loadCredential,
   loadRegistry,
   loadRevocation,
   Registry,
@@ -45,8 +45,8 @@ export interface Verification {
   /** Valid events that still lack something. `identifiers` has the ones before them, if they are complete. */
   readonly pending: ReadonlyMap<string, PendingEvent>;
   readonly registries: ReadonlyMap<string, Registry>;
-  /** By the SAID of the credential */
-  readonly issuances: ReadonlyMap<string, Issuance>;
+  /** By their `said` */
+  readonly credentials: ReadonlyMap<string, Credential>;
   /** Signed by a sender that is in `identifiers`. Only those that are new in this call. */
   readonly messages: readonly SignedMessage[];
   /**
@@ -66,7 +66,7 @@ export interface Verification {
 /** Something in the input that did not verify. More kinds may come. */
 export interface Problem {
   /** `stream` when the rest of one cannot be read, and `malformed` when a message is not what it says it is */
-  readonly kind: "stream" | "malformed" | "identifier" | "registry" | "issuance" | "message";
+  readonly kind: "stream" | "malformed" | "identifier" | "registry" | "credential" | "message";
   /** The `id` of the identifier or registry, or the SAID of the credential or message, when it is known */
   readonly subject: string | null;
   /** For people to read. The text can change. */
@@ -79,7 +79,7 @@ export type VerifyInput = ParseInput | readonly Encodable[];
 /** An earlier result, or a list of what is in one */
 export type VerifyKnown = Verification | readonly KnownItem[];
 
-type KnownItem = Identifier | PendingEvent | Registry | Issuance;
+type KnownItem = Identifier | PendingEvent | Registry | Credential;
 
 /**
  * Verifies all of `input`, also an identifier that is in it. Only what is `known` is taken as verified already, and
@@ -116,7 +116,7 @@ class Known {
   readonly identifiers = new Map<string, Identifier>();
   readonly pending = new Map<string, PendingEvent>();
   readonly registries = new Map<string, Registry>();
-  readonly issuances = new Map<string, Issuance>();
+  readonly credentials = new Map<string, Credential>();
   readonly referenced = new Set<string>();
 
   constructor(known: VerifyKnown) {
@@ -141,8 +141,8 @@ class Known {
     for (const registry of result.registries.values()) {
       this.#add(registry);
     }
-    for (const issuance of result.issuances.values()) {
-      this.#add(issuance);
+    for (const credential of result.credentials.values()) {
+      this.#add(credential);
     }
     for (const reference of result.referenced) {
       this.referenced.add(reference);
@@ -156,10 +156,10 @@ class Known {
       keep(this.pending, item.id, item);
     } else if (item instanceof Registry) {
       keep(this.registries, item.id, item);
-    } else if (item instanceof Issuance) {
-      keep(this.issuances, item.credential.said, copyIssuance(item));
+    } else if (item instanceof Credential) {
+      keep(this.credentials, item.said, copyCredential(item));
     } else {
-      throw new TypeError("Not an identifier, pending event, registry or issuance made by keri");
+      throw new TypeError("Not an identifier, pending event, registry or credential made by keri");
     }
   }
 }
@@ -169,7 +169,7 @@ class Run {
   readonly #identifiers: Map<string, Identifier>;
   readonly #pending: Map<string, PendingEvent>;
   readonly #registries: Map<string, Registry>;
-  readonly #issuances: Map<string, Issuance>;
+  readonly #credentials: Map<string, Credential>;
   readonly #messages: SignedMessage[] = [];
   readonly #referenced: Set<string>;
   readonly #problems: Problem[] = [];
@@ -179,7 +179,7 @@ class Run {
   readonly #inceptions = new Map<string, RegistryMessage>();
   /** Issuances and revocations, by the SAID of the credential */
   readonly #transactions = new Map<string, RegistryMessage[]>();
-  readonly #credentials = new Map<string, CredentialMessage>();
+  readonly #containers = new Map<string, CredentialMessage>();
   readonly #routed: RoutedMessage[] = [];
   readonly #loaded = new Set<string>();
 
@@ -188,7 +188,7 @@ class Run {
     this.#identifiers = new Map(known.identifiers);
     this.#pending = new Map(known.pending);
     this.#registries = new Map(known.registries);
-    this.#issuances = new Map(known.issuances);
+    this.#credentials = new Map(known.credentials);
     this.#referenced = new Set(known.referenced);
 
     for (const message of received) {
@@ -207,8 +207,8 @@ class Run {
     for (const [id, inception] of this.#inceptions) {
       this.#loadRegistry(id, inception);
     }
-    for (const said of new Set([...this.#credentials.keys(), ...this.#transactions.keys()])) {
-      this.#loadIssuance(said);
+    for (const said of new Set([...this.#containers.keys(), ...this.#transactions.keys()])) {
+      this.#loadCredential(said);
     }
     this.#dropRevoked();
     for (const message of this.#routed) {
@@ -219,7 +219,7 @@ class Run {
       identifiers: this.#identifiers,
       pending: this.#pending,
       registries: this.#registries,
-      issuances: this.#issuances,
+      credentials: this.#credentials,
       messages: this.#messages,
       referenced: [...this.#referenced],
       changed: this.#changed(),
@@ -233,7 +233,7 @@ class Run {
       ...changedIn(this.#identifiers, known.identifiers),
       ...changedIn(this.#pending, known.pending),
       ...changedIn(this.#registries, known.registries),
-      ...changedIn(this.#issuances, known.issuances),
+      ...changedIn(this.#credentials, known.credentials),
     ]);
   }
 
@@ -270,7 +270,7 @@ class Run {
         case "credential": {
           const body = signedBody(message);
           this.#refer(body.d, body.i, body.ri, ...Object.values(readEdges(body)));
-          keep(this.#credentials, body.d, message);
+          keep(this.#containers, body.d, message);
           break;
         }
         case "query":
@@ -410,19 +410,19 @@ class Run {
     }
   }
 
-  #loadIssuance(said: string): void {
+  #loadCredential(said: string): void {
     const transactions = this.#transactions.get(said) ?? [];
     const issuances = transactions.filter((event) => signedBody(event).t === "iss");
     const revocations = transactions.filter((event) => signedBody(event).t === "rev");
-    let issuance = this.#issuances.get(said);
+    let credential = this.#credentials.get(said);
 
     try {
-      if (!issuance) {
-        const credential = this.#credentials.get(said);
-        if (!credential) {
+      if (!credential) {
+        const container = this.#containers.get(said);
+        if (!container) {
           throw new Error("The credential is not in the input");
         }
-        const { ri } = signedBody(credential);
+        const { ri } = signedBody(container);
         if (ri === undefined) {
           throw new Error("It has no registry, so its status cannot be checked");
         }
@@ -436,20 +436,20 @@ class Run {
         }
 
         const issuer = this.#issuer(registry.issuer);
-        issuance = loadFirst(issuances, (event) => loadIssuance(credential, event, registry, issuer));
-        this.#issuances.set(said, issuance);
+        credential = loadFirst(issuances, (event) => loadCredential(container, event, registry, issuer));
+        this.#credentials.set(said, credential);
       }
 
-      if (revocations.length > 0 && issuance.status === "issued") {
-        const current = issuance;
-        const issuer = this.#issuer(current.credential.issuer);
-        this.#issuances.set(
+      if (revocations.length > 0 && credential.status === "issued") {
+        const current = credential;
+        const issuer = this.#issuer(current.issuer);
+        this.#credentials.set(
           said,
           loadFirst(revocations, (event) => loadRevocation(current, event, issuer)),
         );
       }
     } catch (error) {
-      this.#report("issuance", said, error);
+      this.#report("credential", said, error);
     }
   }
 
@@ -457,7 +457,8 @@ class Run {
   #dropRevoked(): void {
     const revoked = new Map<string, Set<unknown>>();
 
-    for (const [said, { credential, status }] of this.#issuances) {
+    for (const [said, credential] of this.#credentials) {
+      const { status } = credential;
       const issuer = this.#identifiers.get(credential.issuer);
       if (status === "revoked" || !issuer) {
         continue;
@@ -466,8 +467,8 @@ class Run {
       const anchored = revoked.get(issuer.id) ?? findAnchoredLogs(issuer, REVOCATION_SEQUENCE);
       revoked.set(issuer.id, anchored);
       if (anchored.has(said)) {
-        this.#issuances.delete(said);
-        this.#report("issuance", said, `${issuer.id} has revoked it, and the revocation is not in the input`);
+        this.#credentials.delete(said);
+        this.#report("credential", said, `${issuer.id} has revoked it, and the revocation is not in the input`);
       }
     }
   }

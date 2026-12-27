@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { encode, generateKeyPair, Identifier, Registry, SignedMessage, verify } from "keri";
+import { Credential, encode, generateKeyPair, Identifier, Registry, SignedMessage, verify } from "keri";
 import { grant, readGrant } from "keri/ipex";
 
 const SCHEMA = "EBfdlu8R27Fbx-ehrqwImnK-8Cm79sqbAQ4MmvEAYqao";
@@ -11,42 +11,48 @@ test("issues, grants, stores, loads and revokes a credential", async () => {
   const key = generateKeyPair();
   const next = generateKeyPair();
 
-  let issuer = Identifier.from(Identifier.incept({ keys: [key.publicKey], next: [next.publicKeyDigest] }).sign(key));
+  const icp = Identifier.incept({ keys: [key.publicKey], next: [next.publicKeyDigest] });
+  const acme = Identifier.from(icp.sign(key));
 
   // A registry is a log of its own. The issuer only anchors its seal.
-  const creating = Registry.incept(issuer);
-  issuer = Identifier.from(issuer.interact([creating.seal]).sign(key));
-  const registry = creating.anchor(issuer);
+  const vcp = Registry.incept(acme);
+  acme.commit(acme.interact([vcp]).sign(key));
+  const registry = Registry.from(vcp, acme);
 
-  // Makes the credential, which is a document, and its issuance, which is a log of its own
-  const issuing = registry.issue({ schema: SCHEMA, issuee: HOLDER, claims: { LEI: "5493001KJTIIGC8Y1R17" } });
-  const { credential } = issuing;
-  issuer = Identifier.from(issuer.interact([issuing.seal]).sign(key));
-  const issuance = issuing.anchor(issuer);
+  // The credential and its issuance
+  const iss = Credential.issue({
+    issuer: acme.id,
+    registry: registry.id,
+    schema: SCHEMA,
+    issuee: HOLDER,
+    claims: { LEI: "5493001KJTIIGC8Y1R17" },
+  });
+  acme.commit(acme.interact([iss]).sign(key));
+  const credential = Credential.from(iss, acme);
 
   // Send it to the holder, with everything that proves it
-  const signed = SignedMessage.from(issuer.exchange(grant({ issuance, recipient: HOLDER })).sign(key));
-  const received = await verify(encode([issuer, registry, signed]));
+  const signed = SignedMessage.from(acme.exchange(grant({ credential, recipient: HOLDER })).sign(key));
+  const received = await verify(encode([acme, registry, signed]));
 
   assert.deepEqual(received.problems, []);
   const message = received.messages.find(({ route }) => route === "/ipex/grant");
   const granted = message && readGrant(message);
   assert.ok(granted);
-  assert.equal(received.issuances.get(granted.credentialSaid)?.credential.issuee, HOLDER);
+  assert.equal(received.credentials.get(granted.credentialSaid)?.issuee, HOLDER);
 
   // Revoke it, a year later and in another process
-  const stored = encode([issuer, registry, issuance]);
-  const { identifiers, issuances } = await verify(stored);
-  const loadedIssuer = identifiers.get(issuer.id);
-  const loadedIssuance = issuances.get(credential.said);
-  assert.ok(loadedIssuer && loadedIssuance);
+  const stored = encode([acme, registry, credential]);
+  const { identifiers, credentials } = await verify(stored);
+  const loadedAcme = identifiers.get(acme.id);
+  const loaded = credentials.get(credential.said);
+  assert.ok(loadedAcme && loaded);
 
-  const revoking = loadedIssuance.revoke();
-  const laterIssuer = Identifier.from(loadedIssuer.interact([revoking.seal]).sign(key));
-  loadedIssuance.commit(revoking, laterIssuer);
-  assert.equal(loadedIssuance.status, "revoked");
+  const rev = loaded.revoke();
+  loadedAcme.commit(loadedAcme.interact([rev]).sign(key));
+  loaded.commit(rev, loadedAcme);
+  assert.equal(loaded.status, "revoked");
 
-  const later = await verify(encode([laterIssuer, loadedIssuance]), received);
+  const later = await verify(encode([loadedAcme, loaded]), received);
   assert.deepEqual(later.problems, []);
-  assert.equal(later.issuances.get(credential.said)?.status, "revoked");
+  assert.equal(later.credentials.get(credential.said)?.status, "revoked");
 });

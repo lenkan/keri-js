@@ -19,14 +19,14 @@ function createIssuer(version: 1 | 2 = 1): Identifier {
   return sign(Identifier.incept({ version, keys: [key.publicKey], next: [next.publicKeyDigest] }));
 }
 
-function anchor(issuer: Identifier, seal: Seal): Identifier {
-  return sign(issuer.interact([seal]));
+function anchor(issuer: Identifier, event: { seal: Seal }): Identifier {
+  return sign(issuer.interact([event]));
 }
 
-function created(): { issuer: Identifier; registry: Registry } {
-  const creating = Registry.incept(createIssuer());
-  const issuer = anchor(createIssuer(), creating.seal);
-  return { issuer, registry: creating.anchor(issuer) };
+function incepted(): { issuer: Identifier; registry: Registry } {
+  const vcp = Registry.incept(createIssuer());
+  const issuer = anchor(createIssuer(), vcp);
+  return { issuer, registry: Registry.from(vcp, issuer) };
 }
 
 describe(basename(import.meta.url), () => {
@@ -37,8 +37,8 @@ describe(basename(import.meta.url), () => {
 
       const [one, same] = [Registry.incept(issuer, { nonce }), Registry.incept(issuer, { nonce })];
 
-      assert.equal(one.seal.id, same.seal.id);
-      assert.notEqual(one.seal.id, Registry.incept(issuer).seal.id);
+      assert.equal(one.id, same.id);
+      assert.notEqual(one.id, Registry.incept(issuer).id);
     });
 
     test("should throw on an issuer in version 2", () => {
@@ -46,41 +46,41 @@ describe(basename(import.meta.url), () => {
     });
   });
 
-  describe("anchor", () => {
+  describe("from", () => {
     test("should make a registry when the issuer has anchored it", () => {
-      const creating = Registry.incept(createIssuer());
-      const issuer = anchor(createIssuer(), creating.seal);
+      const vcp = Registry.incept(createIssuer());
+      const issuer = anchor(createIssuer(), vcp);
 
-      const registry = creating.anchor(issuer);
+      const registry = Registry.from(vcp, issuer);
 
-      assert.equal(registry.id, creating.seal.id);
+      assert.equal(registry.id, vcp.id);
       assert.equal(registry.issuer, issuer.id);
     });
 
     test("should throw on a log that has not anchored it", () => {
-      const creating = Registry.incept(createIssuer());
+      const vcp = Registry.incept(createIssuer());
 
-      assert.throws(() => creating.anchor(createIssuer()), /has not anchored/);
+      assert.throws(() => Registry.from(vcp, createIssuer()), /has not anchored/);
     });
 
     test("should throw on the log of someone else than the issuer", () => {
       const other = sign(Identifier.incept({ keys: [key.publicKey], next: [generateKeyPair().publicKeyDigest] }));
-      const creating = Registry.incept(other);
+      const vcp = Registry.incept(other);
 
-      assert.throws(() => creating.anchor(anchor(createIssuer(), creating.seal)), /The issuer is/);
+      assert.throws(() => Registry.from(vcp, anchor(createIssuer(), vcp)), /The issuer is/);
     });
   });
 
   describe("loadRegistry", () => {
     test("should throw on an event that is not an inception", () => {
-      const { issuer, registry } = created();
-      const event = createIssuance({ credential: SCHEMA, registry: registry.id });
+      const { issuer, registry } = incepted();
+      const iss = createIssuance({ credential: SCHEMA, registry: registry.id });
 
-      assert.throws(() => loadRegistry(event, issuer), /A iss is not a registry inception/);
+      assert.throws(() => loadRegistry(iss, issuer), /A iss is not a registry inception/);
     });
 
     test("should throw on the log of someone else than the issuer", () => {
-      const { registry } = created();
+      const { registry } = incepted();
       const other = sign(Identifier.incept({ keys: [key.publicKey], next: [generateKeyPair().publicKeyDigest] }));
 
       assert.throws(() => loadRegistry(registry.messages[0] as RegistryMessage, other), /The issuer is/);

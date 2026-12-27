@@ -1,7 +1,7 @@
 import { verify } from "keri";
 import { stream } from "./stream.ts";
 
-const { identifiers, issuances, messages, problems } =
+const { identifiers, credentials, messages, problems } =
   await verify(stream);
 
 for (const { id, events } of identifiers.values()) {
@@ -9,10 +9,10 @@ for (const { id, events } of identifiers.values()) {
   console.log("Events:", events.length);
 }
 
-for (const { credential, status } of issuances.values()) {
-  console.log("Credential:", credential.said);
+for (const { said, status, claims } of credentials.values()) {
+  console.log("Credential:", said);
   console.log("Status:", status);
-  console.log("Claims:", credential.claims);
+  console.log("Claims:", claims);
 }
 
 for (const { kind, route, sender } of messages) {

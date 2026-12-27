@@ -5,27 +5,25 @@
  * anchors. An event that is not complete is a `PendingEvent`, and an `Identifier`, a verified key event
  * log, only has complete ones:
  *
- *     const inception = Identifier.incept({ keys: [key0.publicKey], next: [key1.publicKeyDigest] });
- *     const alice = Identifier.from(inception.sign(key0));
+ *     const icp = Identifier.incept({ keys: [key0.publicKey], next: [key1.publicKeyDigest] });
+ *     const alice = Identifier.from(icp.sign(key0));
  *     alice.commit(alice.rotate({ keys: [key1.publicKey], next: [key2.publicKeyDigest] }).sign(key1));
  *
  * Messages are what goes in and out, and are read and written with `parse` and `encode`, so none of
- * this needs `keri/cesr`. A registry and the issuance of a credential are logs too, anchored by the
- * issuer instead of signed, so `anchor` on them gives a `Registry` or an `Issuance`. `commit` is all that
- * changes a log. What is received goes through `verify`,
- * which gives nothing that is not verified.
+ * this needs `keri/cesr`. A `Registry` and a `Credential` are logs too, anchored by the issuer instead
+ * of signed, so `from` takes the log of the issuer. `commit` is all that changes a log. What is received
+ * goes through `verify`, which gives nothing that is not verified.
  */
 
 export type {
-  Credential,
   IssueArgs,
-  PendingIssuance,
+  PendingCredential,
   PendingRegistry,
   PendingRevocation,
   RegistryOptions,
   RevokeOptions,
 } from "./credentials/main.ts";
-export { Issuance, Registry } from "./credentials/main.ts";
+export { Credential, Registry } from "./credentials/main.ts";
 export type {
   DigestSeal,
   EventSeal,

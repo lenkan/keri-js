@@ -98,8 +98,10 @@ export class Identifier {
     return new Pending(follow(getEntries(this), createRotation(this.state, args)));
   }
 
-  interact(anchors: readonly Seal[]): PendingEvent {
-    return new Pending(follow(getEntries(this), createInteraction(this.state, anchors)));
+  /** Anchors seals, or what has one, such as a pending `iss` */
+  interact(anchors: readonly (Seal | { readonly seal: Seal })[]): PendingEvent {
+    const seals = anchors.map((anchor) => ("seal" in anchor ? anchor.seal : anchor));
+    return new Pending(follow(getEntries(this), createInteraction(this.state, seals)));
   }
 
   exchange(args: ExchangeArgs): PendingMessage {

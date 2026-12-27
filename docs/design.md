@@ -30,11 +30,12 @@ No network, no storage and no `node:` imports. The only dependencies are `@noble
 ## Decisions
 
 - Evidence is signatures, receipts and anchors, with one method for each: `sign`, `attach` and `anchor`. `attach` takes receipts and signed copies, as they arrive in a stream. They throw on evidence that is not valid. Someone who wants to drop it catches the error.
-- A new log is made by a static `incept` on its class, and what continues one is a method on it: `rotate`, `issue`, `revoke`.
-- A registry and an issuance can only lack their anchor, so `anchor` gives a `Registry` or an `Issuance`, or throws. A revocation goes through `commit`, so that there is no revoked copy next to an `Issuance` that says issued.
+- A new log is made by a static method on its class, `incept` or `issue`, and `from` starts it. What continues one is a method on it: `rotate`, `revoke`.
+- A registry and a credential can only lack their anchor, so `from` takes the log of the issuer. A revocation goes through `commit`, so that there is no revoked copy next to a `Credential` that says issued.
+- A `Credential` is an ACDC and its log together, so one that exists is issued. `Credential.issue` takes the ids of the issuer and the registry, and needs no `Registry`.
 - `commit` changes a log in place. With a new value for each event, keeping the old one by mistake would fork the identifier.
 - Receipts and signatures that arrive after the commit are committed like an event: the log takes an event that it has already.
-- A log does not know about registries, credentials or IPEX. It anchors seals. A registry and an issuance are logs of their own.
+- A log does not know about registries, credentials or IPEX. It anchors seals. A registry and a credential have logs of their own.
 - `verify` keeps nothing, and does not call back to load anything. What is known is passed in, apart from what is received. An `Identifier` that is received is verified again, so what is trusted follows from where it is passed and not from its type.
 - The functions that make a bare message, with nothing checked, are not public. Two ways to do it is how checks get skipped.
 - Loading a log replays it. A trusted snapshot would be faster, but is a way past rule 1.

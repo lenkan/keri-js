@@ -2,10 +2,10 @@
  * IPEX: exchanges with fixed routes and contents. `grant` and `admit` make the arguments of `exchange` on
  * the log of the sender, so that it is signed like any other. `readGrant` and `readAdmit` read them back.
  */
-import type { ExchangeArgs, Issuance, SignedMessage } from "../core/main.ts";
+import type { Credential, ExchangeArgs, SignedMessage } from "../core/main.ts";
 
 export interface GrantArgs {
-  issuance: Issuance;
+  credential: Credential;
   recipient: string;
   note?: string;
 }
@@ -21,7 +21,7 @@ export interface Grant {
   readonly sender: string;
   readonly recipient: string;
   readonly note: string;
-  /** Look it up in the `issuances` that `verify` gave with the message. It is not verified when it is not there. */
+  /** Look it up in the `credentials` that `verify` gave with the message. It is not verified when it is not there. */
   readonly credentialSaid: string;
 }
 
@@ -35,17 +35,17 @@ export interface Admit {
 
 /** Presents a credential, with the issuance and the event that anchors it, as KERIpy expects them. */
 export function grant(args: GrantArgs): ExchangeArgs {
-  const { issuance, recipient, note = "" } = args;
-  if (issuance.status !== "issued") {
-    throw new Error(`${issuance.credential.said} is ${issuance.status}`);
+  const { credential, recipient, note = "" } = args;
+  if (credential.status !== "issued") {
+    throw new Error(`${credential.said} is ${credential.status}`);
   }
 
-  const [acdc, iss] = issuance.messages;
+  const [acdc, iss] = credential.messages;
   return {
     route: "/ipex/grant",
     recipient,
     data: { m: note, i: recipient },
-    embeds: { acdc, iss, anc: issuance.anchor },
+    embeds: { acdc, iss, anc: credential.anchor },
   };
 }
 

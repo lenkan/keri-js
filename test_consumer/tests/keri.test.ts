@@ -4,10 +4,24 @@ import { digest, encode, encodePublicKey, generateKeyPair, Identifier, verify } 
 
 test("creates, rotates and verifies an identifier from a ReadableStream", async () => {
   const [key, next] = [generateKeyPair(), generateKeyPair()];
-  const created = Identifier.from(Identifier.incept({ keys: [key.publicKey], next: [next.publicKeyDigest] }).sign(key));
-  const alice = Identifier.from(created.rotate({ keys: [next.publicKey], next: [] }).sign(next));
+  const created = Identifier.from(
+    Identifier.incept({
+      keys: [key.publicKey],
+      next: [next.publicKeyDigest],
+    }).sign(key),
+  );
 
-  const { identifiers, problems } = await verify(new Blob([Uint8Array.from(encode([alice]))]).stream());
+  const alice = Identifier.from(
+    created
+      .rotate({
+        keys: [next.publicKey],
+        next: [],
+      })
+      .sign(next),
+  );
+
+  const stream = new Blob([Uint8Array.from(encode([created, alice]))]).stream();
+  const { identifiers, problems } = await verify(stream);
 
   assert.deepEqual(problems, []);
   assert.deepEqual(identifiers.get(alice.id)?.state, alice.state);
