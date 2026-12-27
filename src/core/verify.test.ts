@@ -696,7 +696,7 @@ describe(basename(import.meta.url), () => {
     test("should report a credential without its issuance", async () => {
       const { issuer, registry, credential } = issued();
 
-      const result = await verify(encode([issuer, registry, credential.messages[0]]));
+      const result = await verify(encode([issuer, registry, credential.acdc]));
 
       assert.equal(result.credentials.size, 0);
       assert.match(result.problems[0].detail, /Its issuance is not in the input/);

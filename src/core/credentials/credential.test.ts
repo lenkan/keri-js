@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 import { Identifier, type PendingEvent } from "../identifiers/main.ts";
 import { generateKeyPair } from "../keys/main.ts";
 import { verify } from "../main.ts";
-import { type CredentialMessage, encode, type RegistryMessage } from "../messages/main.ts";
+import { encode, type RegistryMessage } from "../messages/main.ts";
 import { Credential, copyCredential, loadCredential, loadRevocation } from "./credential.ts";
 import { createIssuance, createRevocation } from "./issuance-event.ts";
 import { Registry } from "./registry.ts";
@@ -74,9 +74,27 @@ describe(basename(import.meta.url), () => {
       credential.commit(rev, later);
 
       assert.equal(credential.status, "revoked");
+      assert.equal(credential.acdc, credential.messages[0]);
       const report = await verify(encode([later, registry, credential]));
       assert.deepEqual(report.problems, []);
       assert.equal(report.credentials.get(credential.said)?.status, "revoked");
+    });
+
+    test("should give the ACDC, before and after it is anchored", () => {
+      const { issuer, registry } = incepted();
+      const iss = Credential.issue({
+        issuer: issuer.id,
+        registry: registry.id,
+        schema: SCHEMA,
+        issuee: HOLDER,
+        claims: { LEI: "1" },
+      });
+      const credential = Credential.from(iss, anchor(issuer, iss));
+
+      const { d, i, ri, s } = iss.acdc.body;
+      assert.deepEqual({ d, i, ri, s }, { d: iss.said, i: issuer.id, ri: registry.id, s: SCHEMA });
+      assert.deepEqual(credential.acdc.raw, iss.acdc.raw);
+      assert.equal(credential.acdc, credential.messages[0]);
     });
 
     test("should verify when the iss was stored before it was anchored", async () => {
@@ -212,7 +230,11 @@ describe(basename(import.meta.url), () => {
       const { issuer, credential } = issued();
       const rev = credential.revoke();
 
-      assert.throws(() => Credential.from(rev, anchor(issuer, rev)), /Not a pending credential made by keri/);
+      assert.throws(
+        // @ts-expect-error A revocation has no ACDC
+        () => Credential.from(rev, anchor(issuer, rev)),
+        /Not a pending credential made by keri/,
+      );
     });
   });
 
@@ -310,25 +332,23 @@ describe(basename(import.meta.url), () => {
     test("should throw on a credential of another registry", () => {
       const { issuer, credential } = issued();
       const { registry } = incepted();
-      const [container, iss] = credential.messages as [CredentialMessage, RegistryMessage];
+      const iss = credential.messages[1] as RegistryMessage;
 
-      assert.throws(() => loadCredential(container, iss, registry, issuer), /It is not issued in registry/);
+      assert.throws(() => loadCredential(credential.acdc, iss, registry, issuer), /It is not issued in registry/);
     });
 
     test("should throw on the issuance of another credential", () => {
       const { issuer, registry, credential } = issued();
-      const [container] = credential.messages as [CredentialMessage];
       const iss = createIssuance({ credential: SCHEMA, registry: registry.id });
 
-      assert.throws(() => loadCredential(container, iss, registry, issuer), /is not the issuance of/);
+      assert.throws(() => loadCredential(credential.acdc, iss, registry, issuer), /is not the issuance of/);
     });
 
     test("should throw on an issuance in another registry", () => {
       const { issuer, registry, credential } = issued();
-      const [container] = credential.messages as [CredentialMessage];
       const iss = createIssuance({ credential: credential.said, registry: SCHEMA });
 
-      assert.throws(() => loadCredential(container, iss, registry, issuer), /is not the issuance of/);
+      assert.throws(() => loadCredential(credential.acdc, iss, registry, issuer), /is not the issuance of/);
     });
   });
 

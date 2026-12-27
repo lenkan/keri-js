@@ -111,7 +111,7 @@ There are three kinds of log. `from` starts one, and `commit` continues it.
 | Registry      | `vcp = Registry.incept(acme)` | an anchor in the log of the issuer | `Registry.from(vcp, acme)`   | none                           |
 | Credential    | `iss = Credential.issue(…)`   | an anchor in the log of the issuer | `Credential.from(iss, acme)` | `credential.commit(rev, acme)` |
 
-`vcp`, `iss` and `rev` are not signed. The issuer anchors them in its log instead. A `Credential` is the ACDC together with its issuance and revocation.
+`vcp`, `iss` and `rev` are not signed. The issuer anchors them in its log instead. A `Credential` is the ACDC together with its issuance and revocation. The ACDC alone is `credential.acdc`, or `iss.acdc` before it is anchored, and its fields are in `acdc.body`.
 
 ```ts
 import { Credential, encode, Registry, SignedMessage } from "keri";

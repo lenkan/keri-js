@@ -191,7 +191,7 @@ function rebuild(log: Log): Rebuilt[] {
         default: {
           const credential = credentials.get(sad.d as string);
           assert.ok(credential, `${entry.name} has no issuance before it`);
-          return { entry, message: credential.messages[0] };
+          return { entry, message: credential.acdc };
         }
       }
     } catch (error) {

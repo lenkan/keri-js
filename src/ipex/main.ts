@@ -40,12 +40,12 @@ export function grant(args: GrantArgs): ExchangeArgs {
     throw new Error(`${credential.said} is ${credential.status}`);
   }
 
-  const [acdc, iss] = credential.messages;
+  const [, iss] = credential.messages;
   return {
     route: "/ipex/grant",
     recipient,
     data: { m: note, i: recipient },
-    embeds: { acdc, iss, anc: credential.anchor },
+    embeds: { acdc: credential.acdc, iss, anc: credential.anchor },
   };
 }
 

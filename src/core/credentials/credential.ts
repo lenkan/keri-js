@@ -19,7 +19,8 @@ export interface PendingCredential {
   /** Of the credential */
   readonly said: string;
   readonly seal: EventSeal;
-  /** The credential and its `iss` */
+  readonly acdc: CredentialMessage;
+  /** The ACDC and its `iss` */
   readonly messages: readonly KeriMessage[];
 }
 
@@ -28,7 +29,7 @@ export interface PendingRevocation {
   /** Of the credential */
   readonly said: string;
   readonly seal: EventSeal;
-  /** The credential, its `iss` and its `rev` */
+  /** The ACDC, its `iss` and its `rev` */
   readonly messages: readonly KeriMessage[];
 }
 
@@ -50,6 +51,7 @@ export interface RevokeOptions {
 }
 
 interface CredentialState {
+  readonly acdc: CredentialMessage;
   readonly container: Container;
   readonly status: "issued" | "revoked";
   readonly issuedAt: Date;
@@ -157,7 +159,12 @@ export class Credential {
     return this.#state.anchor;
   }
 
-  /** The credential, and its issuance and revocation */
+  /** The document itself, whose `body` has the fields as they are written */
+  get acdc(): CredentialMessage {
+    return this.#state.acdc;
+  }
+
+  /** The ACDC, and its issuance and revocation */
   get messages(): readonly KeriMessage[] {
     return this.#state.messages;
   }
@@ -202,6 +209,13 @@ export class Credential {
 }
 
 class PendingCredentialEvent extends PendingTransaction<CredentialState> implements PendingCredential {
+  readonly acdc: CredentialMessage;
+
+  constructor(acdc: CredentialMessage, transaction: Transaction<CredentialState>) {
+    super(transaction);
+    this.acdc = acdc;
+  }
+
   get said(): string {
     return signedBody(this.transaction.event).i;
   }
@@ -243,7 +257,7 @@ export function loadRevocation(credential: Credential, revocation: RegistryMessa
   }
   verifyEventSaid(body);
 
-  const container = readCredential(credential.messages[0] as CredentialMessage);
+  const container = readCredential(credential.acdc);
   return anchorCredential(pendingRevocation(credential, container, revocation), issuer);
 }
 
@@ -257,7 +271,7 @@ export function copyCredential(credential: Credential): Credential {
 }
 
 function pendingCredential(message: CredentialMessage, event: RegistryMessage<IssuanceEventBody>): PendingCredential {
-  return new PendingCredentialEvent({
+  return new PendingCredentialEvent(message, {
     issuer: readCredential(message).issuer,
     event,
     before: [message],
@@ -275,12 +289,13 @@ function pendingRevocation(
   }
 
   // Read now, since the credential can change before this is anchored
-  const { issuedAt, anchor, messages } = credential;
+  const { acdc, issuedAt, anchor, messages } = credential;
   const transaction: Transaction<CredentialState> = {
     issuer: container.issuer,
     event,
     before: messages,
     finish: (anchoring) => ({
+      acdc,
       container,
       status: "revoked",
       issuedAt,
@@ -298,14 +313,15 @@ function issued(
   anchor: KeyEventMessage,
 ): CredentialState {
   const iss = seal(issuance, anchor);
-  const document = attachSourceSeal({ ...message, sourceSeals: [] }, iss);
+  const acdc = attachSourceSeal({ ...message, sourceSeals: [] }, iss);
   return {
-    container: readCredential(document),
+    acdc,
+    container: readCredential(acdc),
     status: "issued",
     issuedAt: new Date(signedBody(iss).dt),
     revokedAt: null,
     anchor,
-    messages: [document, iss],
+    messages: [acdc, iss],
   };
 }
 
