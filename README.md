@@ -283,3 +283,11 @@ npm run demo            # the demo pages, on a local server
 ```
 
 [`fixtures/README.md`](fixtures/README.md) says how to set up `.venv` and make the vectors.
+
+To release, create a GitHub release from `main`. Its tag is tested and then published to npm as `latest`.
+
+```sh
+gh release create v0.3.0 --generate-notes
+```
+
+On `0.x`, a breaking change or a feature is a new minor version, and fixes alone are a new patch.
