@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { signRaw } from "../../../test_utils/signing.ts";
-import { generateKeyPair } from "../keys/main.ts";
+import { generateKeyPair, signWith } from "../keys/main.ts";
 import { Identifier, incept, propose, SignedMessage } from "./main.ts";
 
 const [first, second, third] = [generateKeyPair(), generateKeyPair(), generateKeyPair()];
@@ -49,8 +49,7 @@ describe(basename(import.meta.url), () => {
       assert.deepEqual(pending.missing.signatures, [me.id]);
 
       const signed = SignedMessage.from(pending.sign(witness));
-      const signature = signRaw(pending.raw, witness.privateKey);
-      assert.deepEqual(signed.message.nonTransferableSignatures, [{ publicKey: witness.publicKey, signature }]);
+      assert.deepEqual(signed.message.nonTransferableSignatures, [signWith(witness, pending.raw)]);
       assert.deepEqual(signed.message.endorsements, []);
     });
 
@@ -119,8 +118,7 @@ describe(basename(import.meta.url), () => {
 
       const merged = SignedMessage.from(pending.attach(pending.sign(witness).message));
 
-      const signature = signRaw(pending.raw, witness.privateKey);
-      assert.deepEqual(merged.message.nonTransferableSignatures, [{ publicKey: witness.publicKey, signature }]);
+      assert.deepEqual(merged.message.nonTransferableSignatures, [signWith(witness, pending.raw)]);
     });
 
     test("should leave out the signatures of others", () => {
@@ -128,9 +126,7 @@ describe(basename(import.meta.url), () => {
       const other = createGroup().exchange({ route: "/r" }).sign(first).message;
       const message = {
         ...pending.sign(first).message,
-        nonTransferableSignatures: [
-          { publicKey: witness.publicKey, signature: signRaw(pending.raw, witness.privateKey) },
-        ],
+        nonTransferableSignatures: [signWith(witness, pending.raw)],
       };
       const signed = { ...message, endorsements: [...message.endorsements, ...other.endorsements] };
 

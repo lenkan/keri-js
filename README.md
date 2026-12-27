@@ -55,7 +55,7 @@ const key = await crypto.subtle.generateKey("Ed25519", false, ["sign"]);
 const publicKey = encodePublicKey(await crypto.subtle.exportKey("raw", key.publicKey));
 
 const inception = incept({ keys: [publicKey], next: [nextDigest] });
-const signature = await crypto.subtle.sign("Ed25519", key.privateKey, inception.raw);
+const signature = new Uint8Array(await crypto.subtle.sign("Ed25519", key.privateKey, inception.raw));
 const alice = Identifier.from(inception.sign({ publicKey, signature }));
 ```
 

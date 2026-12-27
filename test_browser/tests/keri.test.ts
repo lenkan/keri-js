@@ -16,10 +16,10 @@ test("creates, rotates and verifies an identifier from a ReadableStream", async 
 });
 
 test("signs with a key that WebCrypto does not export", async () => {
-  const key = (await crypto.subtle.generateKey("Ed25519", false, ["sign"])) as CryptoKeyPair;
+  const key = await crypto.subtle.generateKey("Ed25519", false, ["sign"]);
   const publicKey = encodePublicKey(await crypto.subtle.exportKey("raw", key.publicKey));
   const inception = incept({ keys: [publicKey], next: [digest(generateKeyPair().publicKey)] });
-  const signature = await crypto.subtle.sign("Ed25519", key.privateKey, inception.raw);
+  const signature = new Uint8Array(await crypto.subtle.sign("Ed25519", key.privateKey, inception.raw));
 
   const alice = Identifier.from(inception.sign({ publicKey, signature }));
 

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
-import { signRaw } from "../../../test_utils/signing.ts";
 import { decodePrimitive, encodePrimitive, indexedSignatures, signatures } from "../../cesr/main.ts";
 import { generateKeyPair, indexSignature, type Signer, signWith } from "../keys/main.ts";
 import { type KeyEventMessage, keyEventMessage } from "../messages/main.ts";
@@ -225,7 +224,7 @@ describe(basename(import.meta.url), () => {
       const signer = { publicKey: first.publicKey, sign: async (payload: Uint8Array) => first.sign(payload) };
       const inception = incept({ keys: [first.publicKey], next: [] });
 
-      assert.throws(() => inception.sign(signer as unknown as Signer), /has to be awaited/);
+      assert.throws(() => inception.sign(signer as unknown as Signer), /format bytes/);
     });
 
     test("should accept the plain bytes of a signature", () => {
@@ -266,7 +265,7 @@ describe(basename(import.meta.url), () => {
 
     test("should throw on a forged receipt", () => {
       const inception = witnessedInception();
-      const signature = forge(signRaw(inception.raw, w1.privateKey));
+      const signature = forge(signWith(w1, inception.raw).signature);
       const forged = createReceipt(inception, w1);
 
       assert.throws(

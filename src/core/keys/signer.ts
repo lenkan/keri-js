@@ -20,23 +20,17 @@ export interface Signer {
 
 /** The signature in CESR, made with the signer when it is one. Throws when it is not valid. */
 export function signWith(by: Signer | Signature, payload: Uint8Array): { publicKey: string; signature: string } {
-  // Typed as `unknown` since JavaScript can give an async signer, or its promise of a signature
-  const signature: unknown = "sign" in by ? by.sign(payload) : by.signature;
   const { publicKey } = by;
-  if (publicKey === undefined || signature === undefined || signature instanceof Promise) {
-    throw new Error("Not a signature, and a signer that is async has to be awaited first");
-  }
-
-  const encoded = encodeSignature(publicKey, signature as Signature["signature"]);
-  verifySignature(payload, publicKey, encoded);
-  return { publicKey, signature: encoded };
+  const signature = encodeSignature(publicKey, "sign" in by ? by.sign(payload) : by.signature);
+  verifySignature(payload, publicKey, signature);
+  return { publicKey, signature };
 }
 
 /** An unindexed signature paired with the key that produced it. */
 export interface Signature {
   publicKey: string;
-  /** The plain bytes, as WebCrypto or a KMS gives them. The key says which algorithm it is. */
-  signature: Uint8Array | ArrayBuffer;
+  /** The plain bytes. The key says which algorithm it is. */
+  signature: Uint8Array;
 }
 
 export interface PublicKeyOptions {
@@ -73,12 +67,12 @@ export function encodePublicKey(bytes: Uint8Array | ArrayBuffer, options?: Publi
 /** The signature codes of each key code */
 const SIGNATURE_CODES: Readonly<Record<string, "0B">> = { B: "0B", D: "0B" };
 
-function encodeSignature(publicKey: string, signature: Signature["signature"]): string {
+function encodeSignature(publicKey: string, signature: Uint8Array): string {
   const code = SIGNATURE_CODES[decodePrimitive(keys, publicKey).code];
   if (!code) {
     throw new Error(`Unsupported key: ${publicKey}`);
   }
-  return encodePrimitive(signatures, { code, value: new Uint8Array(signature) });
+  return encodePrimitive(signatures, { code, value: signature });
 }
 
 const MAX_SMALL_INDEX = 63;
