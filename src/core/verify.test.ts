@@ -48,6 +48,11 @@ function receipted(event: PendingEvent): PendingEvent {
   return event.attach(createReceipt(event, w1)).attach(createReceipt(event, w2));
 }
 
+/** Without those of the addresses that KERIpy adds to a log, each signed by a witness, which has no log */
+function logProblems({ problems }: Verification): Verification["problems"] {
+  return problems.filter(({ kind }) => kind !== "message");
+}
+
 function forged(message: KeyEventMessage): KeyEventMessage {
   const [signature] = message.signatures;
   const { code, value, index } = decodePrimitive(indexedSignatures, signature);
@@ -193,6 +198,27 @@ describe(basename(import.meta.url), () => {
       assert.deepEqual(result.problems, []);
       const [delegator, delegate] = [...result.identifiers.values()];
       assert.equal(delegate.state.delegator, delegator.id);
+    });
+
+    test("should give the log of GLEIF Root", async () => {
+      const result = await verify(await readFixture("gleif/root"));
+
+      assert.deepEqual(logProblems(result), []);
+      assert.equal(result.identifiers.get("EDP1vHcw_wc4M__Fj53-cJaBnZZASd-aMTaSyWEQ-PC2")?.state.sequence, 4);
+    });
+
+    test("should give the log of GLEIF External", async () => {
+      const result = await verify(await readFixture("gleif/external"));
+
+      assert.deepEqual(logProblems(result), []);
+      assert.equal(result.identifiers.get("EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS")?.state.sequence, 35);
+    });
+
+    test("should give the log of GLEIF Internal, with a rotation that adds keys", async () => {
+      const result = await verify(await readFixture("gleif/internal"));
+
+      assert.deepEqual(logProblems(result), []);
+      assert.equal(result.identifiers.get("EFcrtYzHx11TElxDmEDx355zm7nJhbmdcIluw7UMbUIL")?.state.sequence, 46);
     });
 
     test("should give the log in a stream", async () => {

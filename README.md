@@ -264,7 +264,7 @@ A deployment needs a durable `Store`, such as the one over Deno KV in [`examples
 
 Tested against KERIpy 1.3.6, and 2.1.0.dev3 for KERI v2. `incept({ version: 2 })` makes a v2 log. Credentials are v1 only.
 
-Not supported: keys other than Ed25519, groups of weights in a threshold, and recovery and reserve rotations. [`docs/specs`](docs/specs) has the details.
+Not supported: keys other than Ed25519, groups of weights in a threshold, and recovery rotations. [`docs/specs`](docs/specs) has the details.
 
 ## Development
 

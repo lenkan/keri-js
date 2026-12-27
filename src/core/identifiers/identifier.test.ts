@@ -563,10 +563,10 @@ describe(basename(import.meta.url), () => {
       assert.throws(() => propose(createInteraction(alice.state, []), alice), /establishment only/);
     });
 
-    test("should throw on a rotation to a key that was not committed to", () => {
+    test("should throw on a rotation to only a key that was not committed to", () => {
       const alice = Identifier.from(signedInception());
 
-      assert.throws(() => alice.rotate({ keys: [third.publicKey], next: [] }), /was not committed to/);
+      assert.throws(() => alice.rotate({ keys: [third.publicKey], next: [] }), /cannot meet the prior next threshold/);
     });
 
     test("should throw on a rotation signature that names another prior next key", () => {
@@ -710,6 +710,48 @@ describe(basename(import.meta.url), () => {
 
       assert.throws(
         () => alice.rotate({ keys: [group[0].publicKey], threshold: 1, next: [] }),
+        /cannot meet the prior next threshold/,
+      );
+    });
+
+    test("should add a new key when the keys that were committed to have signed", () => {
+      const alice = Identifier.from(signedInception());
+      const rotation = alice.rotate({ keys: [third.publicKey, second.publicKey], threshold: 1, next: [] });
+
+      const rotated = Identifier.from(rotation.sign(second));
+
+      assert.deepEqual(rotated.state.keys, [third.publicKey, second.publicKey]);
+    });
+
+    test("should not be complete with only the new key, when that meets the new threshold", () => {
+      const alice = Identifier.from(signedInception());
+      const rotation = alice.rotate({ keys: [third.publicKey, second.publicKey], threshold: 1, next: [] });
+
+      const signed = rotation.sign(third);
+
+      assert.deepEqual(signed.missing.signatures, [second.publicKey]);
+      assert.throws(() => Identifier.from(signed), /needs a signature/);
+    });
+
+    test("should need the new key when the new threshold does", () => {
+      const alice = Identifier.from(signedInception());
+      const rotation = alice.rotate({ keys: [third.publicKey, second.publicKey], threshold: 2, next: [] });
+
+      assert.deepEqual(rotation.sign(second).missing.signatures, [third.publicKey]);
+      assert.equal(rotation.sign(second).sign(third).complete, true);
+    });
+
+    test("should throw on a new key next to too few that were committed to", () => {
+      const [a, b] = [generateKeyPair(), generateKeyPair()];
+      const inception = incept({
+        keys: [first.publicKey],
+        next: [a.publicKeyDigest, b.publicKeyDigest],
+        nextThreshold: 2,
+      });
+      const alice = Identifier.from(inception.sign(first));
+
+      assert.throws(
+        () => alice.rotate({ keys: [a.publicKey, third.publicKey], next: [] }),
         /cannot meet the prior next threshold/,
       );
     });

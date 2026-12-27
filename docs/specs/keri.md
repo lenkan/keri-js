@@ -31,7 +31,6 @@ The public API makes, reads and verifies **KERI v1** and v2 messages with a JSON
 **Not supported:**
 
 - Recovery rotations, which replace earlier `ixn` events.
-- Partial and reserve rotations: every new key must have been committed to.
 - Nested weight lists in a threshold. A flat list of fractions works.
 - Key algorithms other than Ed25519, for signing and verifying.
 - Configuration traits other than `EO` (no `ixn`) and `DND` (may not delegate), which are enforced. The others are ignored, and traits are only taken at inception.
@@ -116,7 +115,7 @@ Every establishment event is checked as KERIpy checks it, before it is accepted,
 
 Field order: `[v, t, d, i, s, p, kt, k, nt, n, bt, br, ba, a]`, with `c` before `a` in v2.
 
-Rules: `s = previous.s + 1`, `p = previous.d`. New `k` must hash to the previous event's `n`. The signatures must meet **both** thresholds: the new `kt` over `k` by index, and the prior `nt` over the prior `n` by ondex. A signature's ondex is where its key's digest sits in the prior `n`; when that differs from its index, it takes a big code (`2A` for Ed25519). KERIpy (`Kever.exposeds`) counts toward the prior `nt` only signatures whose ondex names their own key's digest.
+Rules: `s = previous.s + 1`, `p = previous.d`. Enough of the new `k` must hash to the previous event's `n` to meet its `nt`. The rest of `k` may be new keys, and the rest of `n` may be held back, but a digest that is held back has to be in the new `n` to be used later. The signatures must meet **both** thresholds: the new `kt` over `k` by index, and the prior `nt` over the prior `n` by ondex. A signature's ondex is where its key's digest sits in the prior `n`; when that differs from its index, it takes a big code (`2A` for Ed25519). A new key has no ondex, and takes a code for the current keys only (`B` or `2B`). KERIpy (`Kever.exposeds`) counts toward the prior `nt` only signatures whose ondex names their own key's digest.
 
 ### Interaction (`ixn`)
 
