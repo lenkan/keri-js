@@ -1,4 +1,4 @@
-/** What the events of registries and issuances share: they are not signed, and count when the issuer has anchored them. */
+/** What the events of registries and credentials share: they are not signed, and count when the issuer has anchored them. */
 import { attachSourceSeal, type EventSeal, findAnchoring, type Identifier } from "../identifiers/main.ts";
 import {
   type KeriMessage,

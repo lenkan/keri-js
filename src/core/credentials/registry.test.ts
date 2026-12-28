@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import { Identifier, type PendingEvent, type Seal } from "../identifiers/main.ts";
 import { generateKeyPair } from "../keys/main.ts";
 import type { RegistryMessage } from "../messages/main.ts";
+import { Credential } from "./credential.ts";
 import { createIssuance } from "./issuance-event.ts";
 import { loadRegistry, Registry } from "./registry.ts";
 
@@ -68,6 +69,17 @@ describe(basename(import.meta.url), () => {
       const vcp = Registry.incept(other);
 
       assert.throws(() => Registry.from(vcp, anchor(createIssuer(), vcp)), /The issuer is/);
+    });
+
+    test("should throw on a pending credential", () => {
+      const { issuer, registry } = incepted();
+      const iss = Credential.issue({ issuer: issuer.id, registry: registry.id, schema: SCHEMA, claims: {} });
+
+      assert.throws(
+        // @ts-expect-error It has no `id`
+        () => Registry.from(iss, anchor(issuer, iss)),
+        /Not a pending registry made by keri/,
+      );
     });
   });
 

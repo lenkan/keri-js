@@ -16,7 +16,7 @@ import {
   verifyKeyOrder,
 } from "../messages/main.ts";
 
-export interface CredentialMessageArgs {
+export interface IssueArgs {
   issuer: string;
   /** The identifier of the registry */
   registry: string;
@@ -25,6 +25,7 @@ export interface CredentialMessageArgs {
   claims: Record<string, unknown>;
   edges?: Record<string, unknown>;
   rules?: Record<string, unknown>;
+  /** Of the credential and of its issuance */
   timestamp?: Date;
 }
 
@@ -140,7 +141,7 @@ export function verifyCredentialSaid(body: CredentialBody): void {
   verifyEventSaid(body);
 }
 
-export function createCredential(args: CredentialMessageArgs): CredentialMessage {
+export function createCredential(args: IssueArgs): CredentialMessage {
   const metadata = Object.keys(args.claims).find((name) => ATTRIBUTE_METADATA.includes(name));
   if (metadata) {
     throw new Error(`"${metadata}" is not a claim, it is a field of the attribute section`);

@@ -4,24 +4,24 @@ const key0 = generateKeyPair();
 const key1 = generateKeyPair();
 
 // Only a digest of the next key is published
-const inception = Identifier.incept({
+const icp = Identifier.incept({
   keys: [key0.publicKey],
   next: [key1.publicKeyDigest],
 }).sign(key0);
-const alice = Identifier.from(inception);
+const alice = Identifier.from(icp);
 
 console.log("Identifier:", alice.id);
 console.log("Key:", alice.state.keys[0]);
 
 // Rotate to the next key
 const key2 = generateKeyPair();
-const rotation = alice
+const rot = alice
   .rotate({
     keys: [key1.publicKey],
     next: [key2.publicKeyDigest],
   })
   .sign(key1);
-alice.commit(rotation);
+alice.commit(rot);
 
 console.log("New key:", alice.state.keys[0]);
 

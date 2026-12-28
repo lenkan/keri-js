@@ -45,7 +45,7 @@ export interface Verification {
   /** Valid events that still lack something. `identifiers` has the ones before them, if they are complete. */
   readonly pending: ReadonlyMap<string, PendingEvent>;
   readonly registries: ReadonlyMap<string, Registry>;
-  /** By their `said` */
+  /** By the SAID of the credential */
   readonly credentials: ReadonlyMap<string, Credential>;
   /** Signed by a sender that is in `identifiers`. Only those that are new in this call. */
   readonly messages: readonly SignedMessage[];
@@ -458,9 +458,8 @@ class Run {
     const revoked = new Map<string, Set<unknown>>();
 
     for (const [said, credential] of this.#credentials) {
-      const { status } = credential;
       const issuer = this.#identifiers.get(credential.issuer);
-      if (status === "revoked" || !issuer) {
+      if (credential.status === "revoked" || !issuer) {
         continue;
       }
 

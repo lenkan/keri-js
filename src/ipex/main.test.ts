@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
-import { Credential, encode, generateKeyPair, Identifier, Registry, SignedMessage, verify } from "../core/main.ts";
+import {
+  Credential,
+  encode,
+  generateKeyPair,
+  Identifier,
+  Registry,
+  type Seal,
+  SignedMessage,
+  verify,
+} from "../core/main.ts";
 import { admit, grant, readAdmit, readGrant } from "./main.ts";
 
 const SCHEMA = "EBfdlu8R27Fbx-ehrqwImnK-8Cm79sqbAQ4MmvEAYqao";
@@ -9,7 +18,7 @@ const HOLDER = "EK6sRsUxUa4baTVYf_e2ketpucvddhhKHStYA7ho4foC";
 const GRANT = "EEXV71avZSL6fKJnQky_oxHqRPlNYR3zNGD-OpJe0DJa";
 const [key, next] = [generateKeyPair(), generateKeyPair()];
 
-function anchor(issuer: Identifier, event: Parameters<Identifier["interact"]>[0][number]): Identifier {
+function anchor(issuer: Identifier, event: { seal: Seal }): Identifier {
   return Identifier.from(issuer.interact([event]).sign(key));
 }
 

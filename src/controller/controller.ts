@@ -6,6 +6,7 @@ import {
   type PendingMessage,
   propose,
   type RotateArgs,
+  type Seal,
   type Signature,
   SignedMessage,
 } from "../core/main.ts";
@@ -34,7 +35,7 @@ export type ControllerRotateOptions = Omit<RotateArgs, "keys" | "threshold" | "n
 
 export interface ControllerInteractArgs {
   id: string;
-  anchors: Parameters<Identifier["interact"]>[0];
+  anchors: readonly (Seal | { readonly seal: Seal })[];
 }
 
 export interface ControllerAnchorArgs {

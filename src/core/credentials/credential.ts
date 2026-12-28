@@ -9,7 +9,7 @@ import {
   signedBody,
   verifyEventSaid,
 } from "../messages/main.ts";
-import { type Container, createCredential, readCredential } from "./credential-message.ts";
+import { type Container, createCredential, type IssueArgs, readCredential } from "./credential-message.ts";
 import { createIssuance, createRevocation } from "./issuance-event.ts";
 import type { Registry } from "./registry.ts";
 import { finish, PendingTransaction, seal, type Transaction } from "./transaction.ts";
@@ -33,19 +33,6 @@ export interface PendingRevocation {
   readonly messages: readonly KeriMessage[];
 }
 
-export interface IssueArgs {
-  issuer: string;
-  /** The identifier of the registry */
-  registry: string;
-  schema: string;
-  issuee?: string;
-  claims: Record<string, unknown>;
-  edges?: Record<string, unknown>;
-  rules?: Record<string, unknown>;
-  /** Of the credential and of its issuance */
-  timestamp?: Date;
-}
-
 export interface RevokeOptions {
   timestamp?: Date;
 }
@@ -66,7 +53,7 @@ const sources = new WeakMap<Credential, { event: PendingCredential | PendingRevo
 // Set by `Credential`, whose constructor is private
 let anchorCredential: (event: PendingCredential | PendingRevocation, issuer: Identifier) => Credential;
 
-/** An ACDC that is issued, and maybe revoked: the container and its log. The times are what the issuer says. */
+/** An ACDC that is issued, and maybe revoked, together with its log. The times are what the issuer says. */
 export class Credential {
   #state: CredentialState;
 
@@ -90,13 +77,7 @@ export class Credential {
     if (!(event instanceof PendingCredentialEvent)) {
       throw new Error("Not a pending credential made by keri");
     }
-    const credential = new Credential(event, issuer);
-    const { registry } = credential;
-    // The identifier of a registry is the SAID of its inception
-    if (!findAnchoring(issuer, { i: registry, s: "0", d: registry })) {
-      throw new Error(`${issuer.id} has not anchored registry ${registry}`);
-    }
-    return credential;
+    return new Credential(event, issuer);
   }
 
   static {
@@ -177,7 +158,7 @@ export class Credential {
       issuance: signedBody(readIssuanceEvent(this.#state)).d,
       timestamp: options.timestamp,
     });
-    return pendingRevocation(this, this.#state.container, event);
+    return pendingRevocation(this, event);
   }
 
   /**
@@ -257,8 +238,7 @@ export function loadRevocation(credential: Credential, revocation: RegistryMessa
   }
   verifyEventSaid(body);
 
-  const container = readCredential(credential.acdc);
-  return anchorCredential(pendingRevocation(credential, container, revocation), issuer);
+  return anchorCredential(pendingRevocation(credential, revocation), issuer);
 }
 
 /** The same credential, apart from what is committed to the other one later */
@@ -279,18 +259,15 @@ function pendingCredential(message: CredentialMessage, event: RegistryMessage<Is
   });
 }
 
-function pendingRevocation(
-  credential: Credential,
-  container: Container,
-  event: RegistryMessage<RevocationEventBody>,
-): PendingRevocation {
+function pendingRevocation(credential: Credential, event: RegistryMessage<RevocationEventBody>): PendingRevocation {
   if (credential.status === "revoked") {
     throw new Error(`${credential.said} is revoked already`);
   }
 
   // Read now, since the credential can change before this is anchored
   const { acdc, issuedAt, anchor, messages } = credential;
-  const transaction: Transaction<CredentialState> = {
+  const container = readCredential(acdc);
+  return new PendingRevocationEvent({
     issuer: container.issuer,
     event,
     before: messages,
@@ -303,8 +280,7 @@ function pendingRevocation(
       anchor,
       messages: [...messages, seal(event, anchoring)],
     }),
-  };
-  return new PendingRevocationEvent(transaction);
+  });
 }
 
 function issued(
@@ -329,7 +305,13 @@ function finishCredential(event: PendingCredential | PendingRevocation, issuer: 
   if (!(event instanceof PendingCredentialEvent || event instanceof PendingRevocationEvent)) {
     throw new Error("Not a pending credential or revocation made by keri");
   }
-  return finish(event.transaction, issuer);
+  const state = finish(event.transaction, issuer);
+  const { registry } = state.container;
+  // The identifier of a registry is the SAID of its inception
+  if (!findAnchoring(issuer, { i: registry, s: "0", d: registry })) {
+    throw new Error(`${issuer.id} has not anchored registry ${registry}`);
+  }
+  return state;
 }
 
 function readIssuanceEvent({ messages }: Pick<Credential, "messages">): RegistryMessage<IssuanceEventBody> {

@@ -31,21 +31,21 @@ const receiptor = createReceiptor({
 
 const key0 = generateKeyPair();
 const key1 = generateKeyPair();
-let event = Identifier.incept({
+let icp = Identifier.incept({
   keys: [key0.publicKey],
   next: [key1.publicKeyDigest],
   witnesses: witnesses.map(({ id }) => id),
   witnessThreshold: 2,
 }).sign(key0);
 
-const { receipts, failures } = await receiptor.collect(event);
-event = event.attach(...receipts);
+const { receipts, failures } = await receiptor.collect(icp);
+icp = icp.attach(...receipts);
 
 console.log("Receipts:", receipts.length);
 console.log("Failures:", failures.length);
 
-if (event.complete) {
-  console.log("Committed:", Identifier.from(event).id);
+if (icp.complete) {
+  console.log("Committed:", Identifier.from(icp).id);
 } else {
-  console.log("Pending, no receipt from:", event.missing.receipts);
+  console.log("Pending, no receipt from:", icp.missing.receipts);
 }

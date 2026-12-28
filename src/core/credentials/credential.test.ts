@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
-import { Identifier, type PendingEvent } from "../identifiers/main.ts";
+import { Identifier, type PendingEvent, type Seal } from "../identifiers/main.ts";
 import { generateKeyPair } from "../keys/main.ts";
 import { verify } from "../main.ts";
 import { encode, type RegistryMessage } from "../messages/main.ts";
@@ -23,7 +23,7 @@ function createIssuer(version: 1 | 2 = 1): Identifier {
   return sign(Identifier.incept({ version, keys: [key.publicKey], next: [next.publicKeyDigest] }));
 }
 
-function anchor(issuer: Identifier, event: Parameters<Identifier["interact"]>[0][number]): Identifier {
+function anchor(issuer: Identifier, event: Seal | { seal: Seal }): Identifier {
   return sign(issuer.interact([event]));
 }
 
@@ -139,7 +139,7 @@ describe(basename(import.meta.url), () => {
       const { issuer, registry } = incepted();
       const timestamp = new Date("2026-01-01T00:00:00.000Z");
 
-      const iss = Credential.issue({ ...args(), issuer: issuer.id, registry: registry.id, timestamp });
+      const iss = Credential.issue({ issuer: issuer.id, registry: registry.id, schema: SCHEMA, claims: {}, timestamp });
       const credential = Credential.from(iss, anchor(issuer, iss));
 
       assert.deepEqual(credential.timestamp, timestamp);
@@ -224,6 +224,17 @@ describe(basename(import.meta.url), () => {
       const iss = Credential.issue({ issuer: before.id, registry: SCHEMA, schema: SCHEMA, claims: {} });
 
       assert.throws(() => Credential.from(iss, anchor(before, iss)), /has not anchored registry/);
+    });
+
+    test("should throw from the constructor too, which JavaScript can call", () => {
+      const before = createIssuer();
+      const iss = Credential.issue({ issuer: before.id, registry: SCHEMA, schema: SCHEMA, claims: {} });
+
+      assert.throws(
+        // @ts-expect-error The constructor is private
+        () => new Credential(iss, anchor(before, iss)),
+        /has not anchored registry/,
+      );
     });
 
     test("should throw on a pending revocation", () => {
