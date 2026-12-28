@@ -5,7 +5,6 @@ import {
   createCredential,
   createIssuance,
   createRevocation,
-  type EventSeal,
   type IssuanceEventBody,
   type IssueArgs,
   type KeriMessage,
@@ -16,78 +15,54 @@ import {
   signedBody,
   verifyEventSaid,
 } from "../messages/main.ts";
-import { findAnchoring, type Identifier } from "./identifier.ts";
-import type { Registry } from "./registry.ts";
-import { finish, PendingTransaction, seal, type Transaction } from "./transaction.ts";
+import { KeyEvent } from "./key-event.ts";
+import { type Entries, findAnchoredLogs } from "./key-event-log.ts";
+import {
+  anchorIn,
+  attachAnchor,
+  requireAnchoring,
+  requireIssuer,
+  requireRegistry,
+  requireVersion1,
+} from "./registry.ts";
 
-/** Not signed. It counts when the issuer has anchored its seal, and `Credential.from` then takes it. */
-export interface PendingCredential {
-  /** Of the credential */
-  readonly said: string;
-  readonly seal: EventSeal;
-  readonly acdc: CredentialMessage;
-  /** The ACDC and its `iss` */
-  readonly messages: readonly KeriMessage[];
-}
-
-/** Not signed. `Credential.commit` takes it once the issuer has anchored its seal. */
-export interface PendingRevocation {
-  /** Of the credential */
-  readonly said: string;
-  readonly seal: EventSeal;
-  /** The ACDC, its `iss` and its `rev` */
-  readonly messages: readonly KeriMessage[];
-}
+/** A credential is issued by event 0 of its log */
+const REVOCATION_SEQUENCE = 1;
 
 export interface RevokeOptions {
   timestamp?: Date;
 }
 
+/** Never changes. A revocation gives a new one. */
 interface CredentialState {
-  readonly acdc: CredentialMessage;
   readonly container: Container;
-  readonly status: "issued" | "revoked";
-  readonly issuedAt: Date;
-  readonly revokedAt: Date | null;
+  readonly acdc: CredentialMessage;
+  readonly iss: RegistryMessage<IssuanceEventBody>;
+  readonly rev: RegistryMessage<RevocationEventBody> | null;
+  /** Of the issuance */
   readonly anchor: KeyEventMessage;
-  readonly messages: readonly KeriMessage[];
 }
 
-// What each was made from, or was last changed by
-const sources = new WeakMap<Credential, { event: PendingCredential | PendingRevocation; issuer: Identifier }>();
+// Set by `Credential`, since only this package may see them
+let readState: (credential: Credential) => CredentialState;
+let writeState: (credential: Credential, state: CredentialState) => void;
 
-// Set by `Credential`, whose constructor is private
-let anchorCredential: (event: PendingCredential | PendingRevocation, issuer: Identifier) => Credential;
-
-/** An ACDC that is issued, and maybe revoked, together with its log. The times are what the issuer says. */
+/**
+ * An ACDC that is issued, and maybe revoked, together with its log. The times are what the issuer says. It changes
+ * when its revocation is committed to the log of the issuer.
+ */
 export class Credential {
   #state: CredentialState;
 
-  // `private` is not checked in JavaScript, so the constructor is what verifies.
-  // biome-ignore lint/style/useConsistentMemberAccessibility: a constructor cannot be a `#` member
-  private constructor(event: PendingCredential | PendingRevocation, issuer: Identifier) {
-    this.#state = finishCredential(event, issuer);
-    sources.set(this, { event, issuer });
-  }
-
-  /** A new credential, pending until the issuer has anchored it: `from` makes the `Credential` */
-  static issue(args: IssueArgs): PendingCredential {
-    const { timestamp = new Date() } = args;
-    const message = createCredential({ ...args, timestamp });
-    const { d } = signedBody(message);
-    return pendingCredential(message, createIssuance({ credential: d, registry: args.registry, timestamp }));
-  }
-
-  /** Throws when the issuer has not anchored the issuance, or the registry. */
-  static from(event: PendingCredential, issuer: Identifier): Credential {
-    if (!(event instanceof PendingCredentialEvent)) {
-      throw new Error("Not a pending credential made by keri");
-    }
-    return new Credential(event, issuer);
+  constructor(state: CredentialState) {
+    this.#state = state;
   }
 
   static {
-    anchorCredential = (event, issuer) => new Credential(event, issuer);
+    readState = (credential) => credential.#state;
+    writeState = (credential, state) => {
+      credential.#state = state;
+    };
   }
 
   get said(): string {
@@ -130,15 +105,16 @@ export class Credential {
   }
 
   get status(): "issued" | "revoked" {
-    return this.#state.status;
+    return this.#state.rev ? "revoked" : "issued";
   }
 
   get issuedAt(): Date {
-    return this.#state.issuedAt;
+    return new Date(signedBody(this.#state.iss).dt);
   }
 
   get revokedAt(): Date | null {
-    return this.#state.revokedAt;
+    const { rev } = this.#state;
+    return rev && new Date(signedBody(rev).dt);
   }
 
   /** The event of the issuer that anchors the issuance, which a grant embeds */
@@ -153,176 +129,120 @@ export class Credential {
 
   /** The ACDC, and its issuance and revocation */
   get messages(): readonly KeriMessage[] {
-    return this.#state.messages;
-  }
-
-  /** Throws when it is revoked already. */
-  revoke(options: RevokeOptions = {}): PendingRevocation {
-    const event = createRevocation({
-      credential: this.said,
-      registry: this.registry,
-      issuance: signedBody(readIssuanceEvent(this.#state)).d,
-      timestamp: options.timestamp,
-    });
-    return pendingRevocation(this, event);
-  }
-
-  /**
-   * The revocation of this credential, with the log of the issuer that has anchored it. One that is here already is
-   * accepted again. Throws, and changes nothing, when it disagrees or is not anchored.
-   */
-  commit(revocation: PendingRevocation, issuer: Identifier): void {
-    if (!(revocation instanceof PendingRevocationEvent)) {
-      throw new Error("Not a pending revocation made by keri");
-    }
-    const next = finishCredential(revocation, issuer);
-    if (next.container.said !== this.said) {
-      throw new Error(`It is of ${next.container.said}, not ${this.said}`);
-    }
-
-    // The issuance, and then the revocation
-    for (const position of [1, 2]) {
-      const [mine, theirs] = [this.messages[position], next.messages[position]];
-      if (mine && theirs && signedBody(mine).d !== signedBody(theirs).d) {
-        throw new Error(`Event ${signedBody(theirs).d} disagrees with ${signedBody(mine).d}, which the log has`);
-      }
-    }
-
-    if (this.status === "issued") {
-      this.#state = next;
-      sources.set(this, { event: revocation, issuer });
-    }
+    const { acdc, iss, rev } = this.#state;
+    return rev ? [acdc, iss, rev] : [acdc, iss];
   }
 }
 
-class PendingCredentialEvent extends PendingTransaction<CredentialState> implements PendingCredential {
+/** The key event that anchors the issuance of a credential */
+export class Issuance extends KeyEvent {
+  // Not in `messages`, which are the key event log: witnesses get that, and must not get the credential.
   readonly acdc: CredentialMessage;
+  readonly iss: RegistryMessage<IssuanceEventBody>;
 
-  constructor(acdc: CredentialMessage, transaction: Transaction<CredentialState>) {
-    super(transaction);
+  constructor(entries: Entries, acdc: CredentialMessage, iss: RegistryMessage<IssuanceEventBody>) {
+    super(entries);
     this.acdc = acdc;
-  }
-
-  get said(): string {
-    return signedBody(this.transaction.event).i;
+    this.iss = iss;
   }
 }
 
-class PendingRevocationEvent extends PendingTransaction<CredentialState> implements PendingRevocation {
-  get said(): string {
-    return signedBody(this.transaction.event).i;
+/** The key event that anchors the revocation of a credential */
+export class Revocation extends KeyEvent {
+  /** Becomes revoked when this is committed */
+  readonly credential: Credential;
+  /** Not in `messages`, which are the key event log */
+  readonly rev: RegistryMessage<RevocationEventBody>;
+
+  constructor(entries: Entries, credential: Credential, rev: RegistryMessage<RevocationEventBody>) {
+    super(entries);
+    this.credential = credential;
+    this.rev = rev;
   }
 }
 
-/** A credential, from its events and the log of the issuer. Throws when it is not anchored. */
-export function loadCredential(
-  message: CredentialMessage,
-  issuance: RegistryMessage,
-  registry: Registry,
-  issuer: Identifier,
-): Credential {
+/** Throws when the log has not anchored the registry. */
+export function issue(issuer: Entries, args: IssueArgs): Issuance {
+  const { id } = requireVersion1(issuer);
+  const { registry, timestamp = new Date() } = args;
+
+  const acdc = createCredential({ ...args, issuer: id, timestamp });
+  requireRegistry(issuer, registry);
+
+  const iss = createIssuance({ credential: signedBody(acdc).d, registry, timestamp });
+  return new Issuance(anchorIn(issuer, iss), acdc, iss);
+}
+
+/** Throws when the log has not anchored the issuance, or has anchored a revocation already. */
+export function revoke(issuer: Entries, credential: Credential, options: RevokeOptions): Revocation {
+  if (!(credential instanceof Credential)) {
+    throw new Error("Not a credential made by keri");
+  }
+  const { said, registry } = credential;
+  const { iss } = readState(credential);
+  requireIssuer(issuer, credential.issuer);
+  requireAnchoring(issuer, iss);
+  requireNotRevoked(issuer, said);
+
+  const { timestamp } = options;
+  const rev = createRevocation({ credential: said, registry, issuance: signedBody(iss).d, timestamp });
+  return new Revocation(anchorIn(issuer, rev), credential, rev);
+}
+
+/** A credential, from its events and the log of the issuer. Throws when it or its registry is not anchored. */
+export function loadCredential(message: CredentialMessage, issuance: RegistryMessage, issuer: Entries): Credential {
   const container = readCredential(message);
-  if (container.registry !== registry.id || container.issuer !== registry.issuer) {
-    throw new Error(`It is not issued in registry ${registry.id} by ${registry.issuer}`);
-  }
+  requireIssuer(issuer, container.issuer);
 
   const body = signedBody(issuance);
-  if (!isIssue(issuance) || body.i !== container.said || !("ri" in body) || body.ri !== registry.id) {
+  if (!isIssue(issuance) || body.i !== container.said || !("ri" in body) || body.ri !== container.registry) {
     throw new Error(`Event ${body.d} is not the issuance of ${container.said}`);
   }
   verifyEventSaid(body);
+  requireRegistry(issuer, container.registry);
 
-  return anchorCredential(pendingCredential(message, issuance), issuer);
+  const anchor = requireAnchoring(issuer, issuance);
+  const iss = attachAnchor(issuance, anchor);
+  const acdc = attachSourceSeal({ ...message, sourceSeals: [] }, iss);
+  // Read again, since a caller can hold the container of the other
+  return new Credential({ container: readCredential(acdc), acdc, iss, rev: null, anchor });
 }
 
 /** `credential` with its revocation, and does not change it. Throws when it is of another, or is not anchored. */
-export function loadRevocation(credential: Credential, revocation: RegistryMessage, issuer: Identifier): Credential {
-  const { d } = signedBody(readIssuanceEvent(credential));
+export function loadRevocation(credential: Credential, revocation: RegistryMessage, issuer: Entries): Credential {
+  const state = readState(credential);
+  const { d } = signedBody(state.iss);
   const body = signedBody(revocation);
   if (!isRevoke(revocation) || body.i !== credential.said || !("p" in body) || body.p !== d) {
     throw new Error(`Event ${body.d} is not the revocation of ${d}`);
   }
+  if (state.rev && signedBody(state.rev).d !== body.d) {
+    throw new Error(`${credential.said} is revoked already`);
+  }
   verifyEventSaid(body);
 
-  return anchorCredential(pendingRevocation(credential, revocation), issuer);
+  return new Credential({ ...state, rev: attachAnchor(revocation, requireAnchoring(issuer, revocation)) });
 }
 
 /** The same credential, apart from what is committed to the other one later */
 export function copyCredential(credential: Credential): Credential {
-  const source = sources.get(credential);
-  if (!source) {
-    throw new Error("Not a credential made by keri");
+  return new Credential(readState(credential));
+}
+
+/** Makes `credential` what `other` is */
+export function replaceCredential(credential: Credential, other: Credential): void {
+  writeState(credential, readState(other));
+}
+
+/** The SAIDs of the credentials that the log has revoked */
+export function findRevoked(issuer: Entries): ReadonlySet<unknown> {
+  return findAnchoredLogs(issuer, REVOCATION_SEQUENCE);
+}
+
+export function requireNotRevoked(issuer: Entries, said: string): void {
+  if (findRevoked(issuer).has(said)) {
+    throw new Error(`${said} is revoked already`);
   }
-  return anchorCredential(source.event, source.issuer);
-}
-
-function pendingCredential(message: CredentialMessage, event: RegistryMessage<IssuanceEventBody>): PendingCredential {
-  return new PendingCredentialEvent(message, {
-    issuer: readCredential(message).issuer,
-    event,
-    before: [message],
-    finish: (anchoring) => issued(message, event, anchoring),
-  });
-}
-
-function pendingRevocation(credential: Credential, event: RegistryMessage<RevocationEventBody>): PendingRevocation {
-  if (credential.status === "revoked") {
-    throw new Error(`${credential.said} is revoked already`);
-  }
-
-  // Read now, since the credential can change before this is anchored
-  const { acdc, issuedAt, anchor, messages } = credential;
-  const container = readCredential(acdc);
-  return new PendingRevocationEvent({
-    issuer: container.issuer,
-    event,
-    before: messages,
-    finish: (anchoring) => ({
-      acdc,
-      container,
-      status: "revoked",
-      issuedAt,
-      revokedAt: new Date(signedBody(event).dt),
-      anchor,
-      messages: [...messages, seal(event, anchoring)],
-    }),
-  });
-}
-
-function issued(
-  message: CredentialMessage,
-  issuance: RegistryMessage<IssuanceEventBody>,
-  anchor: KeyEventMessage,
-): CredentialState {
-  const iss = seal(issuance, anchor);
-  const acdc = attachSourceSeal({ ...message, sourceSeals: [] }, iss);
-  return {
-    acdc,
-    container: readCredential(acdc),
-    status: "issued",
-    issuedAt: new Date(signedBody(iss).dt),
-    revokedAt: null,
-    anchor,
-    messages: [acdc, iss],
-  };
-}
-
-function finishCredential(event: PendingCredential | PendingRevocation, issuer: Identifier): CredentialState {
-  if (!(event instanceof PendingCredentialEvent || event instanceof PendingRevocationEvent)) {
-    throw new Error("Not a pending credential or revocation made by keri");
-  }
-  const state = finish(event.transaction, issuer);
-  const { registry } = state.container;
-  // The identifier of a registry is the SAID of its inception
-  if (!findAnchoring(issuer, { i: registry, s: "0", d: registry })) {
-    throw new Error(`${issuer.id} has not anchored registry ${registry}`);
-  }
-  return state;
-}
-
-function readIssuanceEvent({ messages }: Pick<Credential, "messages">): RegistryMessage<IssuanceEventBody> {
-  const [, iss] = messages as [CredentialMessage, RegistryMessage<IssuanceEventBody>];
-  return iss;
 }
 
 function isIssue(message: RegistryMessage): message is RegistryMessage<IssuanceEventBody> {

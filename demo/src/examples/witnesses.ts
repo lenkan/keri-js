@@ -31,17 +31,18 @@ const receiptor = createReceiptor({
 
 const key0 = generateKeyPair();
 const key1 = generateKeyPair();
-let icp = Identifier.incept({
+const icp = Identifier.incept({
   keys: [key0.publicKey],
   next: [key1.publicKeyDigest],
   witnesses: witnesses.map(({ id }) => id),
   witnessThreshold: 2,
-}).sign(key0);
+});
+icp.sign(key0);
 
-const { receipts, failures } = await receiptor.collect(icp);
-icp = icp.attach(...receipts);
+// Attaches the receipts to the event
+const { failures } = await receiptor.collect(icp);
 
-console.log("Receipts:", receipts.length);
+console.log("Receipts:", icp.receipts.length);
 console.log("Failures:", failures.length);
 
 if (icp.complete) {

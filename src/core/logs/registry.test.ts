@@ -2,99 +2,94 @@ import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { generateKeyPair } from "../keys/main.ts";
-import { createIssuance, type RegistryMessage, type Seal } from "../messages/main.ts";
-import { Credential } from "./credential.ts";
-import { Identifier, type PendingEvent } from "./identifier.ts";
-import { loadRegistry, Registry } from "./registry.ts";
+import { createIssuance, type RegistryMessage } from "../messages/main.ts";
+import { Identifier } from "./identifier.ts";
+import { getLog } from "./key-event-log.ts";
+import { loadRegistry } from "./registry.ts";
 
 const SCHEMA = "EBfdlu8R27Fbx-ehrqwImnK-8Cm79sqbAQ4MmvEAYqao";
 const key = generateKeyPair();
 const next = generateKeyPair();
 
-function sign(event: PendingEvent): Identifier {
-  return Identifier.from(event.sign(key));
-}
-
 function createIssuer(version: 1 | 2 = 1): Identifier {
-  return sign(Identifier.incept({ version, keys: [key.publicKey], next: [next.publicKeyDigest] }));
+  return Identifier.from(Identifier.incept({ version, keys: [key.publicKey], next: [next.publicKeyDigest] }).sign(key));
 }
 
-function anchor(issuer: Identifier, event: { seal: Seal }): Identifier {
-  return sign(issuer.interact([event]));
-}
-
-function incepted(): { issuer: Identifier; registry: Registry } {
-  const vcp = Registry.incept(createIssuer());
-  const issuer = anchor(createIssuer(), vcp);
-  return { issuer, registry: Registry.from(vcp, issuer) };
+function createOther(): Identifier {
+  return Identifier.from(
+    Identifier.incept({ keys: [key.publicKey], next: [generateKeyPair().publicKeyDigest] }).sign(key),
+  );
 }
 
 describe(basename(import.meta.url), () => {
-  describe("incept", () => {
+  describe("createRegistry", () => {
+    test("should make a registry when it is committed", () => {
+      const acme = createIssuer();
+      const registration = acme.createRegistry();
+
+      const registry = acme.commit(registration.sign(key));
+
+      assert.equal(registry.id, registration.vcp.body.i);
+      assert.equal(registry.issuer, acme.id);
+      assert.equal(acme.state.sequence, 1);
+    });
+
     test("should have the same identifier when it has the same nonce", () => {
       const nonce = "0AAUiJMii_rPXXCiLTEEaDT7";
-      const issuer = createIssuer();
+      const acme = createIssuer();
 
-      const [one, same] = [Registry.incept(issuer, { nonce }), Registry.incept(issuer, { nonce })];
+      const [one, same] = [acme.createRegistry({ nonce }), acme.createRegistry({ nonce })];
+
+      assert.equal(one.vcp.body.i, same.vcp.body.i);
+      assert.notEqual(one.vcp.body.i, acme.createRegistry().vcp.body.i);
+    });
+
+    test("should give the same registry when it is committed again", () => {
+      const acme = createIssuer();
+      const registration = acme.createRegistry().sign(key);
+
+      const [one, same] = [acme.commit(registration), acme.commit(registration)];
 
       assert.equal(one.id, same.id);
-      assert.notEqual(one.id, Registry.incept(issuer).id);
+      assert.equal(acme.state.sequence, 1);
+    });
+
+    test("should throw on a commit without a signature, and change nothing", () => {
+      const acme = createIssuer();
+
+      assert.throws(() => acme.commit(acme.createRegistry()), /needs a signature/);
+      assert.equal(acme.state.sequence, 0);
     });
 
     test("should throw on an issuer in version 2", () => {
-      assert.throws(() => Registry.incept(createIssuer(2)), /version 2/);
-    });
-  });
-
-  describe("from", () => {
-    test("should make a registry when the issuer has anchored it", () => {
-      const vcp = Registry.incept(createIssuer());
-      const issuer = anchor(createIssuer(), vcp);
-
-      const registry = Registry.from(vcp, issuer);
-
-      assert.equal(registry.id, vcp.id);
-      assert.equal(registry.issuer, issuer.id);
-    });
-
-    test("should throw on a log that has not anchored it", () => {
-      const vcp = Registry.incept(createIssuer());
-
-      assert.throws(() => Registry.from(vcp, createIssuer()), /has not anchored/);
-    });
-
-    test("should throw on the log of someone else than the issuer", () => {
-      const other = sign(Identifier.incept({ keys: [key.publicKey], next: [generateKeyPair().publicKeyDigest] }));
-      const vcp = Registry.incept(other);
-
-      assert.throws(() => Registry.from(vcp, anchor(createIssuer(), vcp)), /The issuer is/);
-    });
-
-    test("should throw on a pending credential", () => {
-      const { issuer, registry } = incepted();
-      const iss = Credential.issue({ issuer: issuer.id, registry: registry.id, schema: SCHEMA, claims: {} });
-
-      assert.throws(
-        // @ts-expect-error It has no `id`
-        () => Registry.from(iss, anchor(issuer, iss)),
-        /Not a pending registry made by keri/,
-      );
+      assert.throws(() => createIssuer(2).createRegistry(), /version 2/);
     });
   });
 
   describe("loadRegistry", () => {
     test("should throw on an event that is not an inception", () => {
-      const { issuer, registry } = incepted();
+      const acme = createIssuer();
+      const registry = acme.commit(acme.createRegistry().sign(key));
       const iss = createIssuance({ credential: SCHEMA, registry: registry.id });
 
-      assert.throws(() => loadRegistry(iss, issuer), /A iss is not a registry inception/);
+      assert.throws(() => loadRegistry(iss, getLog(acme)), /A iss is not a registry inception/);
+    });
+
+    test("should throw on a log that has not anchored it", () => {
+      const acme = createIssuer();
+      const { vcp } = acme.createRegistry();
+
+      assert.throws(() => loadRegistry(vcp, getLog(acme)), /has not anchored/);
     });
 
     test("should throw on the log of someone else than the issuer", () => {
-      const { registry } = incepted();
-      const other = sign(Identifier.incept({ keys: [key.publicKey], next: [generateKeyPair().publicKeyDigest] }));
+      const acme = createIssuer();
+      const registry = acme.commit(acme.createRegistry().sign(key));
 
-      assert.throws(() => loadRegistry(registry.messages[0] as RegistryMessage, other), /The issuer is/);
+      assert.throws(
+        () => loadRegistry(registry.messages[0] as RegistryMessage, getLog(createOther())),
+        /The issuer is/,
+      );
     });
   });
 });

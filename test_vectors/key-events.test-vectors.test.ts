@@ -11,9 +11,9 @@ import {
   encodeAttachments,
   Identifier,
   type KeriMessage,
+  type KeyEvent,
   type KeyEventMessage,
   type KeyState,
-  type PendingEvent,
   parse,
   propose,
   type Seal,
@@ -179,7 +179,7 @@ function seal(anchor: Record<string, unknown>): Seal {
 class Unwritable extends Error {}
 
 /** The event, made with the API, before it is signed */
-function build(entry: Case, current: Identifier | null): PendingEvent {
+function build(entry: Case, current: Identifier | null): KeyEvent {
   const sad = entry.sad as unknown as Establishment & { i: string; a?: Record<string, unknown>[] };
   const version = entry.raw.startsWith('{"v":"KERI10') ? 1 : 2;
 
@@ -268,7 +268,7 @@ function rebuild(log: Log): Rebuilt[] {
   const results: Rebuilt[] = [];
   const identifiers = new Map<string, Identifier>();
   const blocked = new Map<string, string>();
-  const built = new Map<string, PendingEvent>();
+  const built = new Map<string, KeyEvent>();
 
   for (const entry of log.events) {
     const id = entry.sad.i as string;
@@ -296,15 +296,15 @@ function rebuild(log: Log): Rebuilt[] {
         continue;
       }
 
-      let pending: PendingEvent;
+      let pending: KeyEvent;
       let unwritable: string | undefined;
       try {
         pending = build(entry, current);
         for (const signer of signers(entry, pending.state.keys, available)) {
-          pending = pending.sign(signer);
+          pending.sign(signer);
         }
         for (const witness of receiptors(entry, pending.state.witnesses, available)) {
-          pending = pending.attach(createReceipt(pending, witness));
+          pending.attach(createReceipt(pending, witness));
         }
       } catch (error) {
         if (!(error instanceof Unwritable)) {
@@ -318,12 +318,12 @@ function rebuild(log: Log): Rebuilt[] {
       if (pending.missing.anchor !== null && delegator) {
         const anchoring = identifiers.get(delegator);
         assert.ok(anchoring, `${entry.name} is delegated by ${delegator}, which the log does not carry`);
-        pending = pending.anchor(anchoring);
+        pending.anchor(anchoring);
       }
 
-      // `commit` throws unless every signature, receipt and anchor is there and verifies.
+      // `from` throws unless every signature, receipt and anchor is there and verifies.
       identifiers.set(id, Identifier.from(pending));
-      built.set(pending.seal.digest, pending);
+      built.set(pending.said, pending);
       results.push({ entry, message: pending.message, unwritable });
     } catch (error) {
       blocked.set(id, entry.name);

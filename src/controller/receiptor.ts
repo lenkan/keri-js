@@ -1,4 +1,4 @@
-import { type KeyEventMessage, type PendingEvent, parse, type ReceiptMessage } from "../core/main.ts";
+import { type KeyEvent, type KeyEventMessage, parse, propose, type ReceiptMessage } from "../core/main.ts";
 import { createRequest, readRejection } from "./request.ts";
 
 export interface ReceiptorOptions {
@@ -14,18 +14,16 @@ export interface ReceiptFailure {
   readonly reason: string;
 }
 
-export interface CollectedReceipts {
-  /** Those the event did not have. Each is valid, and from one of its witnesses. */
-  readonly receipts: readonly ReceiptMessage[];
+export interface CollectResult {
   readonly failures: readonly ReceiptFailure[];
 }
 
 export interface Receiptor {
   /**
-   * Asks the witnesses that have not receipted the event, and gives each witness the receipts of the others. Does
-   * not throw when a witness fails. Call it again to retry, with the receipts added to the event.
+   * Asks the witnesses that have not receipted the event, attaches their receipts to it, and gives each witness the
+   * receipts of the others. Does not throw when a witness fails: call it again to retry.
    */
-  collect(event: PendingEvent): Promise<CollectedReceipts>;
+  collect(event: KeyEvent): Promise<CollectResult>;
 }
 
 export function createReceiptor(options: ReceiptorOptions): Receiptor {
@@ -52,19 +50,17 @@ export function createReceiptor(options: ReceiptorOptions): Receiptor {
   }
 
   /** The events since the last one it receipted: all of them for a new witness, and none for one that keeps up. */
-  async function catchUp(witness: string, event: PendingEvent): Promise<void> {
+  async function catchUp(witness: string, event: KeyEvent): Promise<void> {
     const earlier = event.events.slice(0, -1);
     const start = earlier.findLastIndex(({ receipts }) => receipts.includes(witness)) + 1;
 
-    for (const [index, { state }] of earlier.entries()) {
-      if (index >= start) {
-        // KERIpy puts an event aside when it is a witness of it and gets it on "/"
-        await send(witness, state.witnesses.includes(witness) ? "/receipts" : "/", event.messages[index]);
-      }
+    for (const { state, message } of earlier.slice(start)) {
+      // KERIpy puts an event aside when it is a witness of it and gets it on "/"
+      await send(witness, state.witnesses.includes(witness) ? "/receipts" : "/", message);
     }
   }
 
-  async function receiptFrom(witness: string, event: PendingEvent): Promise<ReceiptMessage> {
+  async function receiptFrom(witness: string, event: KeyEvent): Promise<ReceiptMessage> {
     await catchUp(witness, event);
 
     const response = await post(witness, "/receipts", event.message);
@@ -73,7 +69,8 @@ export function createReceiptor(options: ReceiptorOptions): Receiptor {
     if (!receipt) {
       throw new Error("The witness answered without a receipt");
     }
-    if (!receiptedBy(event.attach(receipt)).includes(witness)) {
+    // On a copy, so that the event never gets the receipt of another
+    if (!propose(event.message, event).attach(receipt).receipts.includes(witness)) {
       throw new Error("The witness answered with the receipt of another");
     }
     return receipt;
@@ -81,7 +78,6 @@ export function createReceiptor(options: ReceiptorOptions): Receiptor {
 
   return {
     async collect(event) {
-      const receipts: ReceiptMessage[] = [];
       const failures: ReceiptFailure[] = [];
 
       async function attempt(witness: string, action: () => Promise<void>): Promise<void> {
@@ -92,26 +88,21 @@ export function createReceiptor(options: ReceiptorOptions): Receiptor {
         }
       }
 
-      const asked = event.state.witnesses.filter((witness) => !receiptedBy(event).includes(witness));
+      const asked = event.state.witnesses.filter((witness) => !event.receipts.includes(witness));
       await Promise.all(
         asked.map((witness) =>
           attempt(witness, async () => {
-            receipts.push(await receiptFrom(witness, event));
+            event.attach(await receiptFrom(witness, event));
           }),
         ),
       );
 
-      const receipted = event.attach(...receipts);
-      const holders = receiptedBy(receipted);
-      if (holders.length > 1) {
-        await Promise.all(holders.map((witness) => attempt(witness, () => send(witness, "/", receipted.message))));
+      const { receipts, message } = event;
+      if (receipts.length > 1) {
+        await Promise.all(receipts.map((witness) => attempt(witness, () => send(witness, "/", message))));
       }
 
-      return { receipts, failures };
+      return { failures };
     },
   };
-}
-
-function receiptedBy(event: PendingEvent): readonly string[] {
-  return event.events.at(-1)?.receipts ?? [];
 }

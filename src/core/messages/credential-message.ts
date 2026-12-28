@@ -12,7 +12,6 @@ import { type CredentialMessage, credentialMessage, signedBody } from "./message
 import { saidify } from "./said.ts";
 
 export interface IssueArgs {
-  issuer: string;
   /** The identifier of the registry */
   registry: string;
   schema: string;
@@ -136,7 +135,7 @@ export function verifyCredentialSaid(body: CredentialBody): void {
   verifyEventSaid(body);
 }
 
-export function createCredential(args: IssueArgs): CredentialMessage {
+export function createCredential(args: IssueArgs & { issuer: string }): CredentialMessage {
   const metadata = Object.keys(args.claims).find((name) => ATTRIBUTE_METADATA.includes(name));
   if (metadata) {
     throw new Error(`"${metadata}" is not a claim, it is a field of the attribute section`);

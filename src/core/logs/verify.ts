@@ -13,36 +13,32 @@ import {
   signedBody,
   type UnknownMessage,
 } from "../messages/main.ts";
-import { Credential, copyCredential, loadCredential, loadRevocation } from "./credential.ts";
+import { Credential, copyCredential, findRevoked, loadCredential, loadRevocation } from "./credential.ts";
+import { Identifier } from "./identifier.ts";
+import { getEntries, KeyEvent } from "./key-event.ts";
 import {
-  before,
-  copyIdentifier,
-  findAnchoredLogs,
-  getStanding,
-  Identifier,
-  isPending,
-  join,
-  type PendingEvent,
+  attachMessage,
+  combine,
+  type Entries,
+  findMissing,
+  getLog,
+  isComplete,
+  lastEntry,
   propose,
-  reopen,
-  settle,
-} from "./identifier.ts";
+  tryAnchor,
+} from "./key-event-log.ts";
 import { loadRegistry, Registry } from "./registry.ts";
-import type { SignedMessage } from "./signed-message.ts";
-import { verifyMessage } from "./verify-message.ts";
-
-/** A credential is issued by event 0 of its log */
-const REVOCATION_SEQUENCE = 1;
+import { type RoutedEvent, verifyMessage } from "./routed-event.ts";
 
 export interface Verification {
   readonly identifiers: ReadonlyMap<string, Identifier>;
   /** Valid events that still lack something. `identifiers` has the ones before them, if they are complete. */
-  readonly pending: ReadonlyMap<string, PendingEvent>;
+  readonly pending: ReadonlyMap<string, KeyEvent>;
   readonly registries: ReadonlyMap<string, Registry>;
   /** By the SAID of the credential */
   readonly credentials: ReadonlyMap<string, Credential>;
   /** Signed by a sender that is in `identifiers`. Only those that are new in this call. */
-  readonly messages: readonly SignedMessage[];
+  readonly messages: readonly RoutedEvent[];
   /**
    * Every identifier, registry and credential that the input mentions, whether it was there or not. For a
    * caller that cannot hold everything: load these, and verify again. Load all of them and not only what is
@@ -73,7 +69,7 @@ export type VerifyInput = ParseInput | readonly Encodable[];
 /** An earlier result, or a list of what is in one */
 export type VerifyKnown = Verification | readonly KnownItem[];
 
-type KnownItem = Identifier | PendingEvent | Registry | Credential;
+type KnownItem = Identifier | KeyEvent | Registry | Credential;
 
 /**
  * Verifies all of `input`, also an identifier that is in it. Only what is `known` is taken as verified already, and
@@ -108,7 +104,7 @@ export async function verify(input: VerifyInput, known: VerifyKnown = []): Promi
 
 class Known {
   readonly identifiers = new Map<string, Identifier>();
-  readonly pending = new Map<string, PendingEvent>();
+  readonly pending = new Map<string, KeyEvent>();
   readonly registries = new Map<string, Registry>();
   readonly credentials = new Map<string, Credential>();
   readonly referenced = new Set<string>();
@@ -145,15 +141,15 @@ class Known {
 
   #add(item: KnownItem): void {
     if (item instanceof Identifier) {
-      keep(this.identifiers, item.id, copyIdentifier(item));
-    } else if (isPending(item)) {
-      keep(this.pending, item.id, item);
+      keep(this.identifiers, item.id, createIdentifier(getLog(item)));
+    } else if (item instanceof KeyEvent) {
+      keep(this.pending, item.id, new KeyEvent(getEntries(item)));
     } else if (item instanceof Registry) {
       keep(this.registries, item.id, item);
     } else if (item instanceof Credential) {
       keep(this.credentials, item.said, copyCredential(item));
     } else {
-      throw new TypeError("Not an identifier, pending event, registry or credential made by keri");
+      throw new TypeError("Not an identifier, key event, registry or credential made by keri");
     }
   }
 }
@@ -161,10 +157,10 @@ class Known {
 class Run {
   readonly #known: Known;
   readonly #identifiers: Map<string, Identifier>;
-  readonly #pending: Map<string, PendingEvent>;
+  readonly #pending: Map<string, KeyEvent>;
   readonly #registries: Map<string, Registry>;
   readonly #credentials: Map<string, Credential>;
-  readonly #messages: SignedMessage[] = [];
+  readonly #messages: RoutedEvent[] = [];
   readonly #referenced: Set<string>;
   readonly #problems: Problem[] = [];
 
@@ -303,23 +299,24 @@ class Run {
       return;
     }
 
-    let joined: PendingEvent;
+    const [log, entries] = [getLog(identifier), getEntries(pending)];
+    let joined: Entries;
     try {
-      joined = join(identifier, pending);
+      joined = combine(log, entries);
     } catch (error) {
       this.#pending.delete(id);
       this.#report("identifier", id, error);
       return;
     }
 
-    const settled = settle(joined);
-    if (settled.identifier && fingerprint(settled.identifier) !== fingerprint(identifier)) {
-      this.#identifiers.set(id, settled.identifier);
+    const complete = takeComplete(joined);
+    if (fingerprint(complete) !== fingerprint(log)) {
+      this.#identifiers.set(id, createIdentifier(complete));
     }
-    if (!settled.pending) {
+    if (complete.length === joined.length) {
       this.#pending.delete(id);
-    } else if (fingerprint(settled.pending) !== fingerprint(pending)) {
-      this.#pending.set(id, settled.pending);
+    } else if (fingerprint(joined) !== fingerprint(entries)) {
+      this.#pending.set(id, new KeyEvent(joined));
     }
   }
 
@@ -329,9 +326,11 @@ class Run {
     }
     this.#loaded.add(id);
 
+    const pending = this.#pending.get(id);
+    const identifier = this.#identifiers.get(id);
     // What is pending has all the events of the identifier, since they are reconciled
-    const before = this.#pending.get(id) ?? this.#identifiers.get(id) ?? null;
-    let current: PendingEvent | null = before instanceof Identifier ? reopen(before) : before;
+    const before = pending ? getEntries(pending) : identifier ? getLog(identifier) : [];
+    let current = before;
 
     const events = (this.#keyEvents.get(id) ?? []).toSorted((a, b) => sequenceNumber(a) - sequenceNumber(b));
     for (const event of events) {
@@ -344,43 +343,42 @@ class Run {
 
     for (const receipt of this.#receipts.get(id) ?? []) {
       try {
-        if (!current) {
+        if (current.length === 0) {
           throw new Error(`The receipt is for ${signedBody(receipt).d}, and there is no log`);
         }
-        current = current.attach(receipt);
+        current = attachMessage(current, receipt);
       } catch (error) {
         this.#report("identifier", id, error);
       }
     }
 
-    if (current && !current.complete && current.state.delegator) {
-      const delegator = this.#loadIdentifier(current.state.delegator);
+    if (current.length === 0) {
+      return null;
+    }
+
+    const { state } = lastEntry(current);
+    if (state.delegator && !current.every(isComplete)) {
+      const delegator = this.#loadIdentifier(state.delegator);
       if (delegator?.state.doNotDelegate) {
         // Not when both are only known, or one such log would be a problem in every later call
         if (this.#keyEvents.has(id) || this.#keyEvents.has(delegator.id)) {
           this.#report("identifier", id, `Its delegator ${delegator.id} does not delegate`);
         }
       } else if (delegator) {
-        try {
-          current = current.anchor(delegator);
-        } catch {
-          // Stays pending, which says what is missing.
-        }
+        current = tryAnchor(current, getLog(delegator));
       }
     }
 
-    if (current && before && fingerprint(current) !== fingerprint(before)) {
+    if (fingerprint(current) !== fingerprint(before)) {
       this.#identifiers.delete(id);
       this.#pending.delete(id);
-    }
 
-    if (current && !this.#identifiers.has(id) && !this.#pending.has(id)) {
-      const { identifier, pending } = settle(current);
-      if (identifier) {
-        this.#identifiers.set(id, identifier);
+      const complete = takeComplete(current);
+      if (complete.length > 0) {
+        this.#identifiers.set(id, createIdentifier(complete));
       }
-      if (pending) {
-        this.#pending.set(id, pending);
+      if (complete.length < current.length) {
+        this.#pending.set(id, new KeyEvent(current));
       }
     }
 
@@ -398,7 +396,7 @@ class Run {
       if (!issuer) {
         throw new Error(`The log of its issuer is not known`);
       }
-      this.#registries.set(id, loadRegistry(inception, issuer));
+      this.#registries.set(id, loadRegistry(inception, getLog(issuer)));
     } catch (error) {
       this.#report("registry", id, error);
     }
@@ -430,7 +428,7 @@ class Run {
         }
 
         const issuer = this.#issuer(registry.issuer);
-        credential = loadFirst(issuances, (event) => loadCredential(container, event, registry, issuer));
+        credential = loadFirst(issuances, (event) => loadCredential(container, event, issuer));
         this.#credentials.set(said, credential);
       }
 
@@ -449,7 +447,7 @@ class Run {
 
   /** A sender can leave out a revocation, but not its anchor in the log of the issuer. */
   #dropRevoked(): void {
-    const revoked = new Map<string, Set<unknown>>();
+    const revoked = new Map<string, ReadonlySet<unknown>>();
 
     for (const [said, credential] of this.#credentials) {
       const issuer = this.#identifiers.get(credential.issuer);
@@ -457,7 +455,7 @@ class Run {
         continue;
       }
 
-      const anchored = revoked.get(issuer.id) ?? findAnchoredLogs(issuer, REVOCATION_SEQUENCE);
+      const anchored = revoked.get(issuer.id) ?? findRevoked(getLog(issuer));
       revoked.set(issuer.id, anchored);
       if (anchored.has(said)) {
         this.#credentials.delete(said);
@@ -466,12 +464,12 @@ class Run {
     }
   }
 
-  #issuer(id: string): Identifier {
+  #issuer(id: string): Entries {
     const issuer = this.#identifiers.get(id);
     if (!issuer) {
       throw new Error(`The log of issuer ${id} is not known`);
     }
-    return issuer;
+    return getLog(issuer);
   }
 
   #verifyMessage(message: RoutedMessage): void {
@@ -537,31 +535,50 @@ function typeName(value: unknown): string {
 }
 
 /** First seen holds a sequence number only against an event that has come less far. */
-function next(current: PendingEvent | null, event: KeyEventMessage): PendingEvent {
+function next(current: Entries, event: KeyEventMessage): Entries {
   const { d } = signedBody(event);
   const sequence = sequenceNumber(event);
-  const existing = current && sequence <= current.state.sequence ? current.messages[sequence] : undefined;
+  const existing = current.at(sequence);
 
-  if (!current || !existing) {
-    return propose(event, current);
+  if (!existing) {
+    return propose(current, event);
   }
-  if (signedBody(existing).d === d) {
-    return current.attach(event);
+  if (existing.body.d === d) {
+    return attachMessage(current, event);
   }
 
-  const candidate = propose(event, before(current, sequence));
+  const candidate = propose(current.slice(0, sequence), event);
   if (getStanding(candidate, sequence) > getStanding(current, sequence)) {
     return candidate;
   }
-  throw new Error(`Event ${d} disagrees with ${signedBody(existing).d}, which came first`);
+  throw new Error(`Event ${d} disagrees with ${existing.body.d}, which came first`);
+}
+
+/** How far the event at `sequence` has come: 2 when it is complete, 1 when it is signed, 0 when it is not */
+function getStanding(entries: Entries, sequence: number): number {
+  const entry = entries[sequence];
+  if (isComplete(entry)) {
+    return 2;
+  }
+  return findMissing(entry).signatures.length === 0 ? 1 : 0;
+}
+
+/** The events before the first one that lacks something */
+function takeComplete(entries: Entries): Entries {
+  const incomplete = entries.findIndex((entry) => !isComplete(entry));
+  return incomplete === -1 ? entries : entries.slice(0, incomplete);
+}
+
+function createIdentifier(entries: Entries): Identifier {
+  return Identifier.from(new KeyEvent(entries));
 }
 
 /** Changes with every event, signature, receipt and anchor, and when a pending event is replaced */
-function fingerprint(identifier: Identifier | PendingEvent): string {
-  return identifier.messages
+function fingerprint(entries: Entries): string {
+  return entries
     .map(
-      (message) =>
-        `${signedBody(message).d}:${message.signatures.length}:${message.witnessSignatures.length}:${message.sourceSeals.length}`,
+      ({ body, message }) =>
+        `${body.d}:${message.signatures.length}:${message.witnessSignatures.length}:${message.sourceSeals.length}`,
     )
     .join(",");
 }

@@ -17,7 +17,7 @@ With `keri` you hold verified identifiers, propose events, and add the evidence 
 
 ## Rules
 
-1. **Nothing unverified looks verified.** They have different types: `Identifier`, a verified key event log, and `PendingEvent`. A message from `parse` is neither.
+1. **Nothing unverified looks verified.** An `Identifier`, a `Registry` and a `Credential` are verified. A `KeyEvent` and a `RoutedEvent` say in `missing` what they lack. Until that is nothing, a `KeyEvent` cannot be committed, and a `RoutedEvent` cannot be encoded. A message from `parse` is none of these.
 2. **The library works out what an event needs**: which keys sign, which witnesses receipt, who anchors it. It never asks for something it can work out.
 3. **One way in, one way forward.** Received data goes through `verify`. New events are proposed, completed and committed.
 4. **Words in arguments.** KERI's one-letter labels are only in message bodies.
@@ -25,17 +25,21 @@ With `keri` you hold verified identifiers, propose events, and add the evidence 
 6. **The version is chosen once, in `Identifier.incept`.** What follows in a log is of its version, and a receipt is of the version of its event.
 7. **No cryptography of our own.** Hashes and signatures come from `@noble/*`, and randomness from the platform. `keri` decides what is hashed and signed, and what has to match.
 
-No network, no storage and no `node:` imports. The only dependencies are `@noble/*`, used in `core/keys`, and `cesr` has none. Values are never modified: only `commit` changes something, and only a log.
+No network, no storage and no `node:` imports. The only dependencies are `@noble/*`, used in `core/keys`, and `cesr` has none. Two things change in place, and nothing else: `sign`, `attach` and `anchor` change an event, and `commit` changes a log, and the credential that a revocation is for. Each changes nothing when it throws.
 
 ## Decisions
 
 - Evidence is signatures, receipts and anchors, with one method for each: `sign`, `attach` and `anchor`. `attach` takes receipts and signed copies, as they arrive in a stream. They throw on evidence that is not valid. Someone who wants to drop it catches the error.
-- A new log is made by a static method on its class, `incept` or `issue`, and `from` starts it. What continues one is a method on it: `rotate`, `revoke`.
-- A registry and a credential can only lack their anchor, so `from` takes the log of the issuer. A revocation goes through `commit`, so that there is no revoked copy next to a `Credential` that says issued.
-- A `Credential` is an ACDC and its log together, so one that exists is issued. `Credential.issue` takes the ids of the issuer and the registry, and needs no `Registry`.
-- `commit` changes a log in place. With a new value for each event, keeping the old one by mistake would fork the identifier.
+- Everything starts from an `Identifier`. Its methods make key events, which go into its log, and routed events, which go to someone else. It never has keys.
+- A registry, an issuance and a revocation are key events of the issuer: the interaction, together with what it anchors. `commit` gives the `Registry` or the `Credential`, so neither exists before it is anchored.
+- `commit` of a revocation changes the log and the credential together, so that there is no `Credential` that says issued next to a log that has revoked it.
+- `messages` of an issuance has only the key event log. It is what witnesses get, and a credential is not for them.
+- An interaction anchors one issuance or revocation, since KERIpy 1.3.6 does not accept one that shares its interaction with another seal.
+- `issue` takes the id of the registry and not a `Registry`, and looks for it in the log.
+- `sign` and `attach` change an event in place, as `commit` does a log. With a new value each time, keeping the old one by mistake would lose a signature, or fork the identifier.
+- The type of a `RoutedEvent` does not say whether it is signed. `complete` does, and `messages` throws, so that `encode` cannot send one that is not.
 - Receipts and signatures that arrive after the commit are committed like an event: the log takes an event that it has already.
-- A log does not know about registries, credentials or IPEX. It anchors seals. A registry and a credential have logs of their own.
+- An `Identifier` does not know about IPEX. That is one protocol of exchanges, and makes what `exchange` takes.
 - `verify` keeps nothing, and does not call back to load anything. What is known is passed in, apart from what is received. An `Identifier` that is received is verified again, so what is trusted follows from where it is passed and not from its type.
 - The functions that make a bare message, with nothing checked, are not public. Two ways to do it is how checks get skipped.
 - Loading a log replays it. A trusted snapshot would be faster, but is a way past rule 1.
@@ -57,7 +61,7 @@ No network, no storage and no `node:` imports. The only dependencies are `@noble
 ## Not included
 
 - A `Keystore` and a `Store` that last. The package only has those in memory
-- Registries and credentials in `Controller`. Make them with `keri`, and anchor them with `interact`
+- Registries and credentials in `Controller`. Make them with `keri`
 - Groups of identifiers. In `keri` a group is keys and a threshold, and `Controller` makes identifiers with one key
 - Recovery rotations, and groups of weights in a threshold
 - ACDC v2: SAIDs over the most compact form, and blinded registries

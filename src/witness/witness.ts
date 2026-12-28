@@ -4,14 +4,14 @@ import {
   ed25519Signer,
   Identifier,
   type KeriMessage,
+  type KeyEvent,
   type KeyEventMessage,
-  type PendingEvent,
   propose,
   type QueryMessage,
   type ReceiptMessage,
   type ReplyMessage,
+  type RoutedEvent,
   type RoutedMessage,
-  SignedMessage,
   type Signer,
   verifyMessage,
 } from "../core/main.ts";
@@ -63,7 +63,7 @@ function isRoute<K extends RoutedMessage["kind"]>(
 }
 
 /** Signed with the latest keys, since a key that was rotated away may have been stolen */
-function verified(message: RoutedMessage, log: PendingEvent): SignedMessage | Error {
+function verified(message: RoutedMessage, log: KeyEvent): RoutedEvent | Error {
   try {
     const signed = verifyMessage(message, log);
     return signed.current ? signed : new Error("Signed with keys that have been rotated away");
@@ -83,7 +83,7 @@ export class Witness {
   readonly #storage: WitnessStorage;
 
   /** Holds the promise, so that a write also drops a load in flight. */
-  readonly #logs = new Map<string, Promise<PendingEvent | null>>();
+  readonly #logs = new Map<string, Promise<KeyEvent | null>>();
   readonly #signer: Signer;
   readonly #url: string | null;
   readonly #kel: Identifier;
@@ -149,7 +149,7 @@ export class Witness {
       timestamp,
     });
 
-    return [inception, ...[location, role].map((reply) => SignedMessage.from(reply.sign(this.#signer)).message)];
+    return [inception, ...[location, role].flatMap((reply) => reply.sign(this.#signer).messages)];
   }
 
   async receipt(message: KeyEventMessage): Promise<ReceiptMessage> {
@@ -160,7 +160,7 @@ export class Witness {
       throw new WitnessError("Missing controller signatures");
     }
 
-    let event: PendingEvent;
+    let event: KeyEvent;
     try {
       // A controller that lost the response asks again, and an event that is stored already is accepted again.
       event = propose(message, await this.#loadLog(body.i));
@@ -170,7 +170,7 @@ export class Witness {
       throw new WitnessError(`Failed to append message to KEL: ${reason}`);
     }
 
-    // Not `event.missing`, which is about the first incomplete event: often an earlier one, that lacks receipts.
+    // Not `event.complete`, since this event and the ones before it can lack receipts
     if (event.events.some(({ missing }) => missing.signatures.length > 0)) {
       this.#log.warn("rejecting receipt: signing threshold not met", { id: body.i, s: body.s, d: body.d });
       throw new WitnessError("Failed to append message to KEL: Threshold not met");
@@ -244,8 +244,8 @@ export class Witness {
   async #handleKeyEvent(message: KeyEventMessage): Promise<void> {
     const { i: id, s, d } = message.body;
 
-    let log: PendingEvent | null;
-    let event: PendingEvent;
+    let log: KeyEvent | null;
+    let event: KeyEvent;
     try {
       log = await this.#loadLog(id);
       event = propose(message, log);
@@ -255,9 +255,9 @@ export class Witness {
       return;
     }
 
-    const stored = log?.events.some(({ digest }) => digest === d) ?? false;
-    const missing = event.events.at(-1)?.missing;
-    if (!stored && (!missing || missing.signatures.length > 0 || missing.receipts.length > 0)) {
+    const stored = log?.messages.some(({ body }) => body.d === d) ?? false;
+    const { signatures, receipts } = event.missing;
+    if (!stored && (signatures.length > 0 || receipts.length > 0)) {
       this.#log.debug("ignoring key event: it lacks signatures or receipts", { id, s, d });
       return;
     }
@@ -302,10 +302,9 @@ export class Witness {
       })),
     ];
 
-    let receipted = event;
     for (const part of parts) {
       try {
-        receipted = receipted.attach(part);
+        event.attach(part);
       } catch (error) {
         this.#log.warn("ignoring witness signature: verification failed", {
           id: body.i,
@@ -317,7 +316,7 @@ export class Witness {
 
     // Each signature is stored under its own witness index, so this adds keys rather than rewriting the
     // event. Two witnesses reporting at the same moment write different keys and neither can lose the other's.
-    await this.#storage.saveEvent(receipted.message, new Date());
+    await this.#storage.saveEvent(event.message, new Date());
 
     this.#log.debug("stored witness sigs", { id: body.i, d: body.d });
     this.#invalidate(body.i);
@@ -453,8 +452,8 @@ export class Witness {
   }
 
   /** Always pending, since an event is stored before the other witnesses have receipted it. */
-  async #loadLog(id: string): Promise<PendingEvent | null> {
-    let log: PendingEvent | null = null;
+  async #loadLog(id: string): Promise<KeyEvent | null> {
+    let log: KeyEvent | null = null;
     for await (const message of this.#storage.getKeyEvents(id)) {
       log = propose(message, log);
     }
@@ -469,7 +468,7 @@ export class Witness {
    * Only for authorizing: `#handleReceipt` adds to the event it reads back, and a
    * cached log would hand it a copy that predates the last write.
    */
-  #authority(id: string): Promise<PendingEvent | null> {
+  #authority(id: string): Promise<KeyEvent | null> {
     const cached = this.#logs.get(id);
     if (cached !== undefined) {
       return cached;

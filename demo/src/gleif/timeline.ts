@@ -1,13 +1,13 @@
-import { digest, type LogEvent, parse, verify } from "keri";
+import { digest, type KeyEvent, parse, verify } from "keri";
 
-export interface TimelineEvent extends LogEvent {
-  /** The identifier whose log it is in */
-  readonly id: string;
+/** Plain data, since a worker sends it to the page */
+export interface TimelineEvent
+  extends Pick<KeyEvent, "id" | "said" | "type" | "sequence" | "state" | "anchors" | "signatures" | "receipts"> {
   /** When a witness says that it got the event. Nobody signs this. */
   readonly firstSeen: string;
   /** The keys of a rotation that the event before it did not commit to */
   readonly newKeys: readonly string[];
-  /** The digest of the delegator's event that anchors it */
+  /** The SAID of the delegator's event that anchors it */
   readonly approvedBy: string | null;
 }
 
@@ -33,20 +33,29 @@ export async function readTimeline(stream: string): Promise<Timeline> {
     for (const event of events) {
       for (const anchor of event.anchors) {
         if (anchor.kind === "event" && identifiers.get(anchor.id)?.state.delegator === id) {
-          approvals.set(anchor.digest, event.digest);
+          approvals.set(anchor.digest, event.said);
         }
       }
     }
   }
 
-  const events = [...identifiers.values()].flatMap(({ id, events }) =>
-    events.map((event, index) => ({
-      ...event,
-      id,
-      firstSeen: dates.get(event.digest) ?? "",
-      newKeys: event.type === "rotation" ? findNewKeys(event, events[index - 1]) : [],
-      approvedBy: approvals.get(event.digest) ?? null,
-    })),
+  const events = [...identifiers.values()].flatMap(({ events }) =>
+    events.map((event, index) => {
+      const { id, said, type, sequence, state, anchors, signatures, receipts } = event;
+      return {
+        id,
+        said,
+        type,
+        sequence,
+        state,
+        anchors,
+        signatures,
+        receipts,
+        firstSeen: dates.get(said) ?? "",
+        newKeys: type === "rotation" ? findNewKeys(event, events[index - 1]) : [],
+        approvedBy: approvals.get(said) ?? null,
+      };
+    }),
   );
 
   return {
@@ -62,7 +71,7 @@ export function groupByDay(events: readonly TimelineEvent[]): Row[] {
   return [...days].map(([date, events]) => ({ date, events }));
 }
 
-/** By digest. Each witness has its own, and the first one counts. */
+/** By SAID. Each witness has its own, and the first one counts. */
 async function readDates(stream: string): Promise<Map<string, string>> {
   const dates = new Map<string, string>();
   for await (const message of parse(stream)) {
@@ -75,6 +84,6 @@ async function readDates(stream: string): Promise<Map<string, string>> {
   return dates;
 }
 
-function findNewKeys(event: LogEvent, before: LogEvent): string[] {
+function findNewKeys(event: KeyEvent, before: KeyEvent): string[] {
   return event.state.keys.filter((key) => !before.state.next.includes(digest(key)));
 }

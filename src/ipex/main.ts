@@ -2,7 +2,7 @@
  * IPEX: exchanges with fixed routes and contents. `grant` and `admit` make the arguments of `exchange` on
  * the log of the sender, so that it is signed like any other. `readGrant` and `readAdmit` read them back.
  */
-import type { Credential, ExchangeArgs, SignedMessage } from "../core/main.ts";
+import type { Credential, ExchangeArgs, RoutedEvent } from "../core/main.ts";
 
 export interface GrantArgs {
   credential: Credential;
@@ -54,7 +54,7 @@ export function admit(grantSaid: string, options: AdmitOptions = {}): ExchangeAr
 }
 
 /** Null when the message is not a grant */
-export function readGrant(message: SignedMessage): Grant | null {
+export function readGrant(message: RoutedEvent): Grant | null {
   const { said, sender } = message;
   const { i: recipient } = message.data;
   const { acdc } = message.embeds;
@@ -66,7 +66,7 @@ export function readGrant(message: SignedMessage): Grant | null {
 }
 
 /** Null when the message is not an admit */
-export function readAdmit(message: SignedMessage): Admit | null {
+export function readAdmit(message: RoutedEvent): Admit | null {
   const { said, sender, prior } = message;
 
   if (message.route !== "/ipex/admit" || prior === null) {
@@ -75,6 +75,6 @@ export function readAdmit(message: SignedMessage): Admit | null {
   return { said, sender, grantSaid: prior, note: readNote(message) };
 }
 
-function readNote({ data }: SignedMessage): string {
+function readNote({ data }: RoutedEvent): string {
   return typeof data.m === "string" ? data.m : "";
 }

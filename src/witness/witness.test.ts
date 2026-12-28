@@ -9,12 +9,11 @@ import {
   generateKeyPair,
   Identifier,
   type KeriMessage,
+  type KeyEvent,
   type KeyEventMessage,
   type KeyPair,
-  type PendingEvent,
   type ReceiptMessage,
   type RoutedMessage,
-  SignedMessage,
 } from "../core/main.ts";
 import { createInception, keyEventMessage } from "../core/messages/main.ts";
 import { MemoryStore, type Store } from "../store/main.ts";
@@ -49,7 +48,7 @@ function makeIdentifier(witnesses: string[] = []) {
 type TestIdentifier = ReturnType<typeof makeIdentifier>;
 
 /** The `rct` that `key` would post, receipting `event`, whether or not the signature is valid */
-function receiptFrom(event: PendingEvent, key: { privateKey: Uint8Array; publicKey: string }): ReceiptMessage {
+function receiptFrom(event: KeyEvent, key: { privateKey: Uint8Array; publicKey: string }): ReceiptMessage {
   const any = generateKeyPair({ nonTransferable: true });
   return {
     ...createReceipt(event, any),
@@ -89,7 +88,7 @@ function pollFor(
   as: TestIdentifier = controller,
 ) {
   const query = committed(as).query({ route: "mbx", query: { src, i: controller.id, topics } });
-  return SignedMessage.from(query.sign(as.signer)).message;
+  return query.sign(as.signer).message;
 }
 
 /** Any message is a valid mailbox payload; an icp is the cheapest one to make. */
@@ -109,7 +108,7 @@ function roleReply(controller: TestIdentifier, witness: Witness, timestamp: Date
     data: { cid: controller.id, role: "mailbox", eid: witness.id },
     timestamp,
   });
-  return SignedMessage.from(reply.sign(controller.signer)).message;
+  return reply.sign(controller.signer).message;
 }
 
 describe(basename(import.meta.url), () => {

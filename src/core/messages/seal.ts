@@ -55,6 +55,12 @@ export function decodeSeal(seal: Record<string, unknown>): Seal {
   return { kind: "unknown", data: structuredClone(seal) };
 }
 
+/** To anchor an event in another log */
+export function createSeal(event: KeyEventMessage | RegistryMessage): EventSeal {
+  const { i, s, d } = signedBody(event);
+  return { kind: "event", id: i, sequence: Number.parseInt(s, 16), digest: d };
+}
+
 /**
  * Point `message` at the event that proves it. For a delegated event or a registry event, that is
  * the key event that anchors it. For a credential, it is its issuance event.
@@ -71,8 +77,7 @@ export function attachSourceSeal(
   message: KeyEventMessage | RegistryMessage | CredentialMessage,
   source: KeyEventMessage | RegistryMessage,
 ): KeyEventMessage | RegistryMessage | CredentialMessage {
-  const { i: id, s, d: digest } = signedBody(source);
-  const sequence = Number.parseInt(s, 16);
+  const { id, sequence, digest } = createSeal(source);
   // KERIpy ignores a seal on a credential that does not name the log it points to.
   const seal = message.kind === "credential" ? { id, sequence, digest } : { sequence, digest };
   return { ...message, sourceSeals: [...message.sourceSeals, seal] };

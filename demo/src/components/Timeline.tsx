@@ -15,8 +15,8 @@ export function Timeline({ timeline, failure }: TimelineState) {
   }
 
   const { events, problem } = timeline;
-  const current = events.find(({ digest }) => digest === selected) ?? events[0];
-  const approval = events.find(({ digest }) => digest === current.approvedBy);
+  const current = events.find(({ said }) => said === selected) ?? events[0];
+  const approval = events.find(({ said }) => said === current.approvedBy);
 
   return (
     <>
@@ -24,7 +24,7 @@ export function Timeline({ timeline, failure }: TimelineState) {
         {problem ?? `All ${events.length} events are verified.`}
       </p>
       <div className={classes.layout}>
-        <Columns events={events} selected={current.digest} related={approval?.digest ?? null} onSelect={setSelected} />
+        <Columns events={events} selected={current.said} related={approval?.said ?? null} onSelect={setSelected} />
         <EventDetails event={current} events={events} onSelect={setSelected} />
       </div>
     </>
@@ -35,7 +35,7 @@ interface ColumnsProps {
   events: readonly TimelineEvent[];
   selected: string;
   related: string | null;
-  onSelect: (digest: string) => void;
+  onSelect: (said: string) => void;
 }
 
 function Columns({ events, selected, related, onSelect }: ColumnsProps) {
@@ -83,7 +83,7 @@ function Columns({ events, selected, related, onSelect }: ColumnsProps) {
         );
       })}
       {events.map((event) => {
-        const approval = events.find(({ digest }) => digest === event.approvedBy);
+        const approval = events.find(({ said }) => said === event.approvedBy);
         if (!approval) {
           return null;
         }
@@ -91,7 +91,7 @@ function Columns({ events, selected, related, onSelect }: ColumnsProps) {
         const sameDay = row(approval) === row(event);
         return (
           <div
-            key={event.digest}
+            key={event.said}
             className={classes.approval}
             data-same-day={sameDay || undefined}
             style={
@@ -112,13 +112,13 @@ function Columns({ events, selected, related, onSelect }: ColumnsProps) {
               <div key={id} className={classes.cell} style={{ gridColumn: column(id), gridRow: lines[index].row }}>
                 {own.map((event) => (
                   <button
-                    key={event.digest}
+                    key={event.said}
                     type="button"
                     className={event.type === "interaction" ? classes.interaction : classes.establishment}
                     aria-label={describeEvent(event)}
-                    aria-pressed={event.digest === selected}
-                    data-related={event.digest === related || undefined}
-                    onClick={() => onSelect(event.digest)}
+                    aria-pressed={event.said === selected}
+                    data-related={event.said === related || undefined}
+                    onClick={() => onSelect(event.said)}
                   >
                     {event.type === "interaction" ? event.sequence : LABELS[event.type]}
                   </button>

@@ -136,7 +136,8 @@ export function credentialMessage(body: CredentialBody): CredentialMessage {
 
 /** For what JavaScript can pass, such as the bytes that were received */
 export function requireMessage(value: unknown): asserts value is KeriMessage {
-  if (typeof value === "object" && value !== null && "kind" in value) {
+  // A routed event has a kind too
+  if (typeof value === "object" && value !== null && "kind" in value && !("message" in value)) {
     return;
   }
 
@@ -144,7 +145,7 @@ export function requireMessage(value: unknown): asserts value is KeriMessage {
     value instanceof Uint8Array
       ? "bytes"
       : typeof value === "object" && value !== null && "message" in value
-        ? "a pending event, so pass its `message`"
+        ? "an event, so pass its `message`"
         : value === null
           ? "null"
           : typeof value;

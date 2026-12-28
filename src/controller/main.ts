@@ -15,7 +15,7 @@ export type { CreateKeyOptions, Keystore, KeystoreSignArgs } from "./keystore.ts
 export { type MailboxReply, readMailbox } from "./mailbox.ts";
 export { MemoryKeystore } from "./memory-keystore.ts";
 export {
-  type CollectedReceipts,
+  type CollectResult,
   createReceiptor,
   type ReceiptFailure,
   type Receiptor,

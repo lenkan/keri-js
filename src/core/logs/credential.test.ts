@@ -6,13 +6,13 @@ import {
   createIssuance,
   createRegistryInception,
   createRevocation,
+  createSeal,
   encode,
   type RegistryMessage,
-  type Seal,
 } from "../messages/main.ts";
-import { Credential, copyCredential, loadCredential, loadRevocation } from "./credential.ts";
-import { Identifier, type PendingEvent } from "./identifier.ts";
-import { Registry } from "./registry.ts";
+import { copyCredential, loadCredential, loadRevocation } from "./credential.ts";
+import { Identifier } from "./identifier.ts";
+import { getLog } from "./key-event-log.ts";
 import { verify } from "./verify.ts";
 
 const SCHEMA = "EBfdlu8R27Fbx-ehrqwImnK-8Cm79sqbAQ4MmvEAYqao";
@@ -20,132 +20,94 @@ const HOLDER = "EK6sRsUxUa4baTVYf_e2ketpucvddhhKHStYA7ho4foC";
 const key = generateKeyPair();
 const next = generateKeyPair();
 
-function sign(event: PendingEvent): Identifier {
-  return Identifier.from(event.sign(key));
-}
-
 function createIssuer(version: 1 | 2 = 1): Identifier {
-  return sign(Identifier.incept({ version, keys: [key.publicKey], next: [next.publicKeyDigest] }));
-}
-
-function anchor(issuer: Identifier, event: Seal | { seal: Seal }): Identifier {
-  return sign(issuer.interact([event]));
+  return Identifier.from(Identifier.incept({ version, keys: [key.publicKey], next: [next.publicKeyDigest] }).sign(key));
 }
 
 function incepted() {
-  const vcp = Registry.incept(createIssuer());
-  const issuer = anchor(createIssuer(), vcp);
-  return { issuer, registry: Registry.from(vcp, issuer) };
+  const acme = createIssuer();
+  const registry = acme.commit(acme.createRegistry().sign(key));
+  return { acme, registry };
 }
 
 function issued(claims: Record<string, unknown> = {}) {
-  const { issuer: before, registry } = incepted();
-  const iss = Credential.issue({ issuer: before.id, registry: registry.id, schema: SCHEMA, claims });
-  const issuer = anchor(before, iss);
-  return { issuer, registry, credential: Credential.from(iss, issuer) };
-}
-
-/** The arguments of `issue` that the tests do not vary */
-function args() {
-  const { issuer, registry } = incepted();
-  return { issuer: issuer.id, registry: registry.id, schema: SCHEMA, claims: {} };
+  const { acme, registry } = incepted();
+  const issuance = acme.issue({ registry: registry.id, schema: SCHEMA, claims }).sign(key);
+  return { acme, registry, credential: acme.commit(issuance) };
 }
 
 describe(basename(import.meta.url), () => {
   describe("issue", () => {
     test("should issue and revoke, in messages that verify", async () => {
-      const { issuer: before, registry } = incepted();
-      const iss = Credential.issue({
-        issuer: before.id,
-        registry: registry.id,
-        schema: SCHEMA,
-        issuee: HOLDER,
-        claims: { LEI: "1" },
-      });
-      const issuer = anchor(before, iss);
-      const credential = Credential.from(iss, issuer);
+      const { acme, registry } = incepted();
+      const issuance = acme.issue({ registry: registry.id, schema: SCHEMA, issuee: HOLDER, claims: { LEI: "1" } });
 
-      assert.equal(credential.said, iss.said);
+      const credential = acme.commit(issuance.sign(key));
+
+      assert.equal(credential.said, issuance.acdc.body.d);
       assert.equal(credential.status, "issued");
       assert.equal(credential.issuee, HOLDER);
-      assert.equal(credential.anchor, issuer.messages[2]);
+      assert.deepEqual(credential.anchor, acme.messages[2]);
+      const before = await verify(encode([acme, registry, credential]));
+      assert.deepEqual(before.problems, []);
+      assert.equal(before.credentials.get(credential.said)?.status, "issued");
 
-      const issued = await verify(encode([issuer, registry, credential]));
-      assert.deepEqual(issued.problems, []);
-      assert.equal(issued.credentials.get(credential.said)?.status, "issued");
+      const revoked = acme.commit(acme.revoke(credential).sign(key));
 
-      const rev = credential.revoke();
-      const later = anchor(issuer, rev);
-      credential.commit(rev, later);
-
+      assert.equal(revoked, credential);
       assert.equal(credential.status, "revoked");
-      assert.equal(credential.acdc, credential.messages[0]);
-      const report = await verify(encode([later, registry, credential]));
-      assert.deepEqual(report.problems, []);
-      assert.equal(report.credentials.get(credential.said)?.status, "revoked");
+      const after = await verify(encode([acme, registry, credential]));
+      assert.deepEqual(after.problems, []);
+      assert.equal(after.credentials.get(credential.said)?.status, "revoked");
     });
 
     test("should give the ACDC, before and after it is anchored", () => {
-      const { issuer, registry } = incepted();
-      const iss = Credential.issue({
-        issuer: issuer.id,
-        registry: registry.id,
-        schema: SCHEMA,
-        issuee: HOLDER,
-        claims: { LEI: "1" },
-      });
-      const credential = Credential.from(iss, anchor(issuer, iss));
+      const { acme, registry } = incepted();
+      const issuance = acme.issue({ registry: registry.id, schema: SCHEMA, issuee: HOLDER, claims: { LEI: "1" } });
 
-      const { d, i, ri, s } = iss.acdc.body;
-      assert.deepEqual({ d, i, ri, s }, { d: iss.said, i: issuer.id, ri: registry.id, s: SCHEMA });
-      assert.deepEqual(credential.acdc.raw, iss.acdc.raw);
+      const credential = acme.commit(issuance.sign(key));
+
+      const { d, i, ri, s } = issuance.acdc.body;
+      assert.deepEqual({ d, i, ri, s }, { d: credential.said, i: acme.id, ri: registry.id, s: SCHEMA });
+      assert.deepEqual(credential.acdc.raw, issuance.acdc.raw);
       assert.equal(credential.acdc, credential.messages[0]);
     });
 
-    test("should verify when the iss was stored before it was anchored", async () => {
-      const { issuer: before, registry } = incepted();
-      const iss = Credential.issue({ issuer: before.id, registry: registry.id, schema: SCHEMA, claims: {} });
-      const stored = encode([iss]);
+    test("should not have the credential in its messages, which go to witnesses", () => {
+      const { acme, registry } = incepted();
 
-      const result = await verify(new Uint8Array([...stored, ...encode([anchor(before, iss), registry])]));
+      const issuance = acme.issue({ registry: registry.id, schema: SCHEMA, claims: { LEI: "secret" } });
 
-      assert.deepEqual(result.problems, []);
-      assert.equal(result.credentials.get(iss.said)?.status, "issued");
+      assert.ok(issuance.messages.every(({ kind }) => kind === "key-event"));
+      assert.doesNotMatch(new TextDecoder().decode(encode([issuance])), /secret/);
     });
 
-    test("should verify as revoked when the rev was stored before it was anchored", async () => {
-      const { issuer, registry, credential } = issued();
-      const rev = credential.revoke();
-      const stored = encode([rev]);
+    test("should verify when the issuance was stored before it was committed", async () => {
+      const { acme, registry } = incepted();
+      const issuance = acme.issue({ registry: registry.id, schema: SCHEMA, claims: {} }).sign(key);
 
-      const result = await verify(new Uint8Array([...stored, ...encode([anchor(issuer, rev), registry])]));
+      const result = await verify(encode([issuance, issuance.acdc, issuance.iss, registry]));
+
+      assert.deepEqual(result.problems, []);
+      assert.equal(result.credentials.get(issuance.acdc.body.d)?.status, "issued");
+    });
+
+    test("should verify as revoked when the revocation was stored before it was committed", async () => {
+      const { acme, registry, credential } = issued();
+      const revocation = acme.revoke(credential).sign(key);
+
+      const result = await verify(encode([revocation, registry, credential, revocation.rev]));
 
       assert.deepEqual(result.problems, []);
       assert.equal(result.credentials.get(credential.said)?.status, "revoked");
     });
 
-    test("should be anchored by an issuer in version 2, in a registry that was received", async () => {
-      const vcp = createRegistryInception({ issuer: createIssuer(2).id });
-      const { i, d } = vcp.body;
-      const before = anchor(createIssuer(2), { kind: "event", id: i, sequence: 0, digest: d });
-      const registry = (await verify(encode([before, vcp]))).registries.get(i);
-      assert.ok(registry);
-
-      const iss = Credential.issue({ issuer: before.id, registry: registry.id, schema: SCHEMA, claims: {} });
-      const issuer = anchor(before, iss);
-      const credential = Credential.from(iss, issuer);
-
-      const report = await verify(encode([issuer, registry, credential]));
-      assert.deepEqual(report.problems, []);
-      assert.equal(report.credentials.get(credential.said)?.status, "issued");
-    });
-
     test("should give the credential and its issuance the same time", () => {
-      const { issuer, registry } = incepted();
+      const { acme, registry } = incepted();
       const timestamp = new Date("2026-01-01T00:00:00.000Z");
 
-      const iss = Credential.issue({ issuer: issuer.id, registry: registry.id, schema: SCHEMA, claims: {}, timestamp });
-      const credential = Credential.from(iss, anchor(issuer, iss));
+      const issuance = acme.issue({ registry: registry.id, schema: SCHEMA, claims: {}, timestamp });
+      const credential = acme.commit(issuance.sign(key));
 
       assert.deepEqual(credential.timestamp, timestamp);
       assert.deepEqual(credential.issuedAt, timestamp);
@@ -158,223 +120,252 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should make the same issuance from the same arguments, for the members of a group", () => {
-      const same = { ...args(), timestamp: new Date("2026-01-01T00:00:00.000Z") };
+      const { acme, registry } = incepted();
+      const same = {
+        registry: registry.id,
+        schema: SCHEMA,
+        claims: {},
+        timestamp: new Date("2026-01-01T00:00:00.000Z"),
+      };
 
-      assert.deepEqual(Credential.issue(same).seal, Credential.issue(same).seal);
+      assert.equal(acme.issue(same).said, acme.issue(same).said);
     });
 
     test("should take claims that are any JSON, and give them back when they are verified", async () => {
       const claims = { age: 42, member: true, middleName: null, roles: ["a", { b: 1.5 }] };
-      const { issuer, registry, credential } = issued(claims);
+      const { acme, registry, credential } = issued(claims);
 
-      const result = await verify(encode([issuer, registry, credential]));
+      const result = await verify(encode([acme, registry, credential]));
 
       assert.deepEqual(result.credentials.get(credential.said)?.claims, claims);
     });
 
     test("should make the same rules and edges whatever SAID they are given with", () => {
-      const same = { ...args(), timestamp: new Date("2026-01-01T00:00:00.000Z") };
+      const { acme, registry } = incepted();
+      const same = {
+        registry: registry.id,
+        schema: SCHEMA,
+        claims: {},
+        timestamp: new Date("2026-01-01T00:00:00.000Z"),
+      };
       const rules = { usageDisclaimer: { l: "None" } };
       const edges = { qvi: { n: SCHEMA, s: SCHEMA } };
 
-      const plain = Credential.issue({ ...same, rules, edges });
-      const given = Credential.issue({ ...same, rules: { d: SCHEMA, ...rules }, edges: { d: SCHEMA, ...edges } });
+      const plain = acme.issue({ ...same, rules, edges });
+      const given = acme.issue({ ...same, rules: { d: SCHEMA, ...rules }, edges: { d: SCHEMA, ...edges } });
 
-      assert.equal(given.said, plain.said);
+      assert.equal(given.acdc.body.d, plain.acdc.body.d);
     });
 
     test("should throw on a claim that is a whole number, which JS would move first", () => {
+      const { acme, registry } = incepted();
       const claims = { revenue: { "2024": 1 } };
 
-      assert.throws(() => Credential.issue({ ...args(), claims }), /claims\.revenue has the key "2024"/);
+      assert.throws(
+        () => acme.issue({ registry: registry.id, schema: SCHEMA, claims }),
+        /claims\.revenue has the key "2024"/,
+      );
     });
 
     test("should throw on a whole number as a key in a list of rules", () => {
+      const { acme, registry } = incepted();
       const rules = { terms: [{ "1": "" }] };
 
-      assert.throws(() => Credential.issue({ ...args(), rules }), /rules\.terms\.0 has the key "1"/);
+      assert.throws(
+        () => acme.issue({ registry: registry.id, schema: SCHEMA, claims: {}, rules }),
+        /rules\.terms\.0 has the key "1"/,
+      );
     });
 
     test("should throw on an edge that is named a whole number", () => {
-      const edges = { "0": {} };
+      const { acme, registry } = incepted();
 
-      assert.throws(() => Credential.issue({ ...args(), edges }), /edges has the key "0"/);
+      assert.throws(
+        () => acme.issue({ registry: registry.id, schema: SCHEMA, claims: {}, edges: { "0": {} } }),
+        /edges has the key "0"/,
+      );
     });
 
     test("should throw on a claim with the name of a field of the attribute section", () => {
-      const claims = { dt: "2026-01-01" };
-
-      assert.throws(() => Credential.issue({ ...args(), claims }), /"dt" is not a claim/);
-    });
-  });
-
-  describe("from", () => {
-    test("should throw on a log that has not anchored the issuance", () => {
-      const { issuer, registry } = incepted();
-      const iss = Credential.issue({ issuer: issuer.id, registry: registry.id, schema: SCHEMA, claims: {} });
-
-      assert.throws(() => Credential.from(iss, issuer), /has not anchored/);
-    });
-
-    test("should throw on the log of someone else than the issuer", () => {
-      const { registry } = incepted();
-      const other = createIssuer(2);
-      const iss = Credential.issue({ issuer: other.id, registry: registry.id, schema: SCHEMA, claims: {} });
-
-      assert.throws(() => Credential.from(iss, anchor(createIssuer(), iss)), /The issuer is/);
-    });
-
-    test("should throw when the issuer has not anchored the registry", () => {
-      const before = createIssuer();
-      const iss = Credential.issue({ issuer: before.id, registry: SCHEMA, schema: SCHEMA, claims: {} });
-
-      assert.throws(() => Credential.from(iss, anchor(before, iss)), /has not anchored registry/);
-    });
-
-    test("should throw from the constructor too, which JavaScript can call", () => {
-      const before = createIssuer();
-      const iss = Credential.issue({ issuer: before.id, registry: SCHEMA, schema: SCHEMA, claims: {} });
+      const { acme, registry } = incepted();
 
       assert.throws(
-        // @ts-expect-error The constructor is private
-        () => new Credential(iss, anchor(before, iss)),
+        () => acme.issue({ registry: registry.id, schema: SCHEMA, claims: { dt: "2026-01-01" } }),
+        /"dt" is not a claim/,
+      );
+    });
+
+    test("should throw on a registry that is not anchored", () => {
+      const acme = createIssuer();
+      const { vcp } = acme.createRegistry();
+
+      assert.throws(
+        () => acme.issue({ registry: vcp.body.i, schema: SCHEMA, claims: {} }),
         /has not anchored registry/,
       );
     });
 
-    test("should throw on a pending revocation", () => {
-      const { issuer, credential } = issued();
-      const rev = credential.revoke();
+    test("should throw on the registry itself, instead of its id", () => {
+      const { acme, registry } = incepted();
 
       assert.throws(
-        // @ts-expect-error A revocation has no ACDC
-        () => Credential.from(rev, anchor(issuer, rev)),
-        /Not a pending credential made by keri/,
+        // @ts-expect-error It takes the id
+        () => acme.issue({ registry, schema: SCHEMA, claims: {} }),
+        /The registry is not a string/,
       );
+    });
+
+    test("should throw on an issuer in version 2", () => {
+      const zoe = createIssuer(2);
+      const vcp = createRegistryInception({ issuer: zoe.id });
+      zoe.commit(zoe.interact([createSeal(vcp)]).sign(key));
+
+      assert.throws(() => zoe.issue({ registry: vcp.body.i, schema: SCHEMA, claims: {} }), /version 2/);
+    });
+  });
+
+  describe("commit of an issuance", () => {
+    test("should throw while it is not signed, and change nothing", () => {
+      const { acme, registry } = incepted();
+
+      const issuance = acme.issue({ registry: registry.id, schema: SCHEMA, claims: {} });
+
+      assert.throws(() => acme.commit(issuance), /needs a signature/);
+      assert.equal(acme.state.sequence, 1);
+    });
+
+    test("should throw when another event was committed first", () => {
+      const { acme, registry } = incepted();
+      const issuance = acme.issue({ registry: registry.id, schema: SCHEMA, claims: {} }).sign(key);
+      acme.commit(acme.interact([]).sign(key));
+
+      assert.throws(() => acme.commit(issuance), /disagrees with/);
+    });
+
+    test("should throw when the credential has been revoked since", () => {
+      const { acme, registry } = incepted();
+      const issuance = acme.issue({ registry: registry.id, schema: SCHEMA, claims: {} }).sign(key);
+      acme.commit(acme.revoke(acme.commit(issuance)).sign(key));
+
+      assert.throws(() => acme.commit(issuance), /is revoked already/);
     });
   });
 
   describe("revoke", () => {
     test("should say when it was issued and when it was revoked", async () => {
       const [issuedAt, revokedAt] = [new Date("2026-01-01T00:00:00.000Z"), new Date("2026-02-01T00:00:00.000Z")];
-      const { issuer: before, registry } = incepted();
-      const iss = Credential.issue({
-        issuer: before.id,
-        registry: registry.id,
-        schema: SCHEMA,
-        claims: {},
-        timestamp: issuedAt,
-      });
-      const afterIssue = anchor(before, iss);
-      const credential = Credential.from(iss, afterIssue);
+      const { acme, registry } = incepted();
+      const issuance = acme.issue({ registry: registry.id, schema: SCHEMA, claims: {}, timestamp: issuedAt });
+      const credential = acme.commit(issuance.sign(key));
       assert.deepEqual(credential.issuedAt, issuedAt);
       assert.equal(credential.revokedAt, null);
 
-      const rev = credential.revoke({ timestamp: revokedAt });
-      const afterRevoke = anchor(afterIssue, rev);
-      credential.commit(rev, afterRevoke);
+      acme.commit(acme.revoke(credential, { timestamp: revokedAt }).sign(key));
 
-      const { credentials } = await verify(encode([afterRevoke, registry, credential]));
+      const { credentials } = await verify(encode([acme, registry, credential]));
       assert.deepEqual(credentials.get(credential.said)?.issuedAt, issuedAt);
       assert.deepEqual(credentials.get(credential.said)?.revokedAt, revokedAt);
     });
-  });
 
-  describe("commit", () => {
-    function revocation() {
-      const { issuer, credential } = issued();
-      const rev = credential.revoke();
-      return { credential, rev, issuer: anchor(issuer, rev) };
-    }
+    test("should throw when it is revoked already", () => {
+      const { acme, credential } = issued();
+      acme.commit(acme.revoke(credential).sign(key));
 
-    test("should revoke the credential", () => {
-      const { credential, rev, issuer } = revocation();
-
-      credential.commit(rev, issuer);
-
-      assert.equal(credential.status, "revoked");
-      assert.equal(credential.messages.length, 3);
+      assert.throws(() => acme.revoke(credential), /is revoked already/);
     });
 
-    test("should change nothing when a revocation is committed again", () => {
-      const { credential, rev, issuer } = revocation();
-      credential.commit(rev, issuer);
+    test("should throw when it is revoked already, also with a copy that does not say so", () => {
+      const { acme, credential } = issued();
+      const copy = copyCredential(credential);
+      acme.commit(acme.revoke(credential).sign(key));
+
+      assert.equal(copy.status, "issued");
+      assert.throws(() => acme.revoke(copy), /is revoked already/);
+    });
+
+    test("should throw on a credential from another issuer", () => {
+      const { credential } = issued();
+      const other = Identifier.from(
+        Identifier.incept({ keys: [key.publicKey], next: [generateKeyPair().publicKeyDigest] }).sign(key),
+      );
+
+      assert.throws(() => other.revoke(credential), /The issuer is/);
+    });
+
+    test("should throw on an object that keri did not make", () => {
+      const { acme, credential } = issued();
+
+      assert.throws(() => acme.revoke({ ...credential } as typeof credential), /Not a credential made by keri/);
+    });
+  });
+
+  describe("commit of a revocation", () => {
+    test("should change nothing when it is committed again", () => {
+      const { acme, credential } = issued();
+      const revocation = acme.revoke(credential).sign(key);
+      acme.commit(revocation);
       const messages = credential.messages;
 
-      credential.commit(rev, issuer);
+      acme.commit(revocation);
 
       assert.deepEqual(credential.messages, messages);
     });
 
-    test("should throw on a revocation that is not anchored, and change nothing", () => {
-      const { issuer, credential } = issued();
+    test("should change neither the log nor the credential when it is not signed", () => {
+      const { acme, credential } = issued();
 
-      assert.throws(() => credential.commit(credential.revoke(), issuer), /has not anchored/);
+      assert.throws(() => acme.commit(acme.revoke(credential)), /needs a signature/);
       assert.equal(credential.status, "issued");
-    });
-
-    test("should throw on a pending credential", () => {
-      const { issuer, registry, credential } = issued();
-      const iss = Credential.issue({ issuer: issuer.id, registry: registry.id, schema: SCHEMA, claims: {} });
-
-      assert.throws(() => credential.commit(iss, anchor(issuer, iss)), /Not a pending revocation made by keri/);
-    });
-
-    test("should throw on the revocation of another credential", () => {
-      const { credential } = issued({ LEI: "2" });
-      const other = revocation();
-
-      assert.throws(() => credential.commit(other.rev, other.issuer), /It is of|The issuer is/);
+      assert.equal(acme.state.sequence, 2);
     });
 
     test("should throw on another revocation than the one that is there", () => {
-      const { issuer, credential } = issued();
-      const one = credential.revoke({ timestamp: new Date("2026-01-01T00:00:00.000Z") });
-      const other = credential.revoke({ timestamp: new Date("2026-02-01T00:00:00.000Z") });
-      credential.commit(one, anchor(issuer, one));
+      const { acme, credential } = issued();
+      const one = acme.revoke(credential, { timestamp: new Date("2026-01-01T00:00:00.000Z") }).sign(key);
+      const other = acme.revoke(credential, { timestamp: new Date("2026-02-01T00:00:00.000Z") }).sign(key);
+      acme.commit(one);
 
-      assert.throws(() => credential.commit(other, anchor(issuer, other)), /disagrees with/);
-    });
-
-    test("should throw on revoke when it is revoked already", () => {
-      const { credential, rev, issuer } = revocation();
-      credential.commit(rev, issuer);
-
-      assert.throws(() => credential.revoke(), /is revoked already/);
+      assert.throws(() => acme.commit(other), /disagrees with/);
+      assert.deepEqual(credential.revokedAt, new Date("2026-01-01T00:00:00.000Z"));
     });
   });
 
   describe("loadCredential", () => {
-    test("should throw on a credential of another registry", () => {
-      const { issuer, credential } = issued();
-      const { registry } = incepted();
+    test("should throw on the log of someone else than the issuer", () => {
+      const { credential } = issued();
       const iss = credential.messages[1] as RegistryMessage;
 
-      assert.throws(() => loadCredential(credential.acdc, iss, registry, issuer), /It is not issued in registry/);
+      assert.throws(() => loadCredential(credential.acdc, iss, getLog(createIssuer(2))), /The issuer is/);
+    });
+
+    test("should throw on a log that has not anchored the issuance", () => {
+      const { acme, registry } = incepted();
+      const { acdc, iss } = acme.issue({ registry: registry.id, schema: SCHEMA, claims: {} });
+
+      assert.throws(() => loadCredential(acdc, iss, getLog(acme)), /has not anchored/);
     });
 
     test("should throw on the issuance of another credential", () => {
-      const { issuer, registry, credential } = issued();
+      const { acme, registry, credential } = issued();
       const iss = createIssuance({ credential: SCHEMA, registry: registry.id });
 
-      assert.throws(() => loadCredential(credential.acdc, iss, registry, issuer), /is not the issuance of/);
+      assert.throws(() => loadCredential(credential.acdc, iss, getLog(acme)), /is not the issuance of/);
     });
 
     test("should throw on an issuance in another registry", () => {
-      const { issuer, registry, credential } = issued();
+      const { acme, credential } = issued();
       const iss = createIssuance({ credential: credential.said, registry: SCHEMA });
 
-      assert.throws(() => loadCredential(credential.acdc, iss, registry, issuer), /is not the issuance of/);
+      assert.throws(() => loadCredential(credential.acdc, iss, getLog(acme)), /is not the issuance of/);
     });
   });
 
   describe("copyCredential", () => {
     test("should not see what is committed to the other one later", () => {
-      const { issuer, credential } = issued();
+      const { acme, credential } = issued();
       const copy = copyCredential(credential);
-      const rev = credential.revoke();
 
-      credential.commit(rev, anchor(issuer, rev));
+      acme.commit(acme.revoke(credential).sign(key));
 
       assert.equal(copy.status, "issued");
       assert.equal(copyCredential(credential).status, "revoked");
@@ -383,17 +374,25 @@ describe(basename(import.meta.url), () => {
 
   describe("loadRevocation", () => {
     test("should throw on the revocation of another credential", () => {
-      const { issuer, credential } = issued();
-      const other = issued({ LEI: "2" }).credential.revoke().messages.at(-1) as RegistryMessage;
+      const { acme, credential } = issued();
+      const other = issued({ LEI: "2" });
+      const { rev } = other.acme.revoke(other.credential);
 
-      assert.throws(() => loadRevocation(credential, other, issuer), /is not the revocation of/);
+      assert.throws(() => loadRevocation(credential, rev, getLog(acme)), /is not the revocation of/);
     });
 
     test("should throw on a revocation that follows another issuance", () => {
-      const { issuer, registry, credential } = issued();
+      const { acme, registry, credential } = issued();
       const rev = createRevocation({ credential: credential.said, registry: registry.id, issuance: SCHEMA });
 
-      assert.throws(() => loadRevocation(credential, rev, issuer), /is not the revocation of/);
+      assert.throws(() => loadRevocation(credential, rev, getLog(acme)), /is not the revocation of/);
+    });
+
+    test("should throw on a revocation that is not anchored", () => {
+      const { acme, credential } = issued();
+      const { rev } = acme.revoke(credential);
+
+      assert.throws(() => loadRevocation(credential, rev, getLog(acme)), /has not anchored/);
     });
   });
 });

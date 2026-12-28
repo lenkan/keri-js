@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { Controller, MemoryKeystore } from "../src/controller/main.ts";
-import type { PendingEvent } from "../src/core/main.ts";
+import type { KeyEvent } from "../src/core/main.ts";
 import { MemoryStore } from "../src/store/main.ts";
 import { startKeripyWitness } from "./utils.ts";
 
@@ -20,7 +20,7 @@ function createController(): Controller {
 }
 
 /** KERIpy can refuse an event until it has taken the ones before it, some time after it has answered */
-async function receipt(controller: Controller, id: string): Promise<PendingEvent> {
+async function receipt(controller: Controller, id: string): Promise<KeyEvent> {
   let { event } = await controller.receipt(id);
   for (let attempt = 0; attempt < 20 && !event.complete; attempt++) {
     await sleep(100);

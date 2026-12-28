@@ -3,9 +3,9 @@ import {
   digest,
   encode,
   type Identifier,
+  type KeyEvent,
   type KeyEventMessage,
-  type PendingEvent,
-  type SignedMessage,
+  type RoutedEvent,
   type Verification,
   verify,
 } from "../core/main.ts";
@@ -18,7 +18,7 @@ const SCHEMES = ["https", "http"];
 
 export interface StoredLog {
   readonly identifier: Identifier | null;
-  readonly pending: PendingEvent | null;
+  readonly pending: KeyEvent | null;
 }
 
 interface StoredLocation {
@@ -57,14 +57,14 @@ export class ControllerStorage {
    * Stores an event as the only one there can be at its sequence number. False when there is one already, even the
    * same one: whoever made that is the one to go on with it.
    */
-  async claim(event: PendingEvent): Promise<boolean> {
-    return this.#store.create(eventKey(event.id, event.state.sequence), encodeText(event.message));
+  async claim(event: KeyEvent): Promise<boolean> {
+    return this.#store.create(eventKey(event.id, event.sequence), encodeText(event.message));
   }
 
   /** Throws when it disagrees with an event that is stored */
-  async saveLog(log: Identifier | PendingEvent): Promise<void> {
-    for (const [index, message] of log.messages.entries()) {
-      const key = eventKey(log.id, index);
+  async saveLog(log: Identifier | KeyEvent): Promise<void> {
+    for (const { said, sequence, message } of log.events) {
+      const key = eventKey(log.id, sequence);
       const text = encodeText(message);
       if (await this.#store.create(key, text)) {
         continue;
@@ -72,7 +72,7 @@ export class ControllerStorage {
 
       const first = await this.#store.get(key);
       if (!first?.startsWith(decodeUtf8(message.raw))) {
-        throw new Error(`Event ${log.events[index].digest} of ${log.id} disagrees with the one that is stored`);
+        throw new Error(`Event ${said} of ${log.id} disagrees with the one that is stored`);
       }
       if (first !== text) {
         await this.#store.put(`${key}:${digest(text)}`, text);
@@ -106,7 +106,7 @@ export class ControllerStorage {
   }
 
   /** Where a witness says that it is. An old message does not replace a newer one. */
-  async saveLocation({ sender, data, timestamp }: SignedMessage): Promise<void> {
+  async saveLocation({ sender, data, timestamp }: RoutedEvent): Promise<void> {
     const { eid, scheme, url } = data;
     if (eid !== sender || typeof scheme !== "string" || !SCHEMES.includes(scheme) || typeof url !== "string") {
       return;
