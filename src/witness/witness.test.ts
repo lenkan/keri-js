@@ -16,7 +16,7 @@ import {
   type RoutedMessage,
   SignedMessage,
 } from "../core/main.ts";
-import { createInception, keyEventMessage } from "../core/messages/main.ts";
+import { createInception, serialize } from "../core/messages/main.ts";
 import { MemoryStore, type Store } from "../store/main.ts";
 import { Witness } from "./witness.ts";
 import { WitnessError } from "./witness-error.ts";
@@ -323,8 +323,10 @@ describe(basename(import.meta.url), () => {
       const witness = makeWitness();
       const victim = await backedBy(witness);
       const stranger = makeIdentifier([witness.id]);
-      const unsigned = keyEventMessage({ ...stranger.message.body, i: victim.id });
-      const forged = { ...unsigned, signatures: [signRaw(unsigned.raw, stranger.signer.privateKey, 0)] };
+      const body = { ...stranger.message.body, i: victim.id };
+      const raw = serialize(body);
+      const signatures = [signRaw(raw, stranger.signer.privateKey, 0)];
+      const forged = { ...stranger.message, body, raw, signatures };
 
       await assert.rejects(() => witness.receipt(forged), WitnessError);
     });

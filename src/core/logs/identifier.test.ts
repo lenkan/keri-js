@@ -8,8 +8,8 @@ import {
   createRotation,
   encode,
   type KeyEventMessage,
-  keyEventMessage,
   type Seal,
+  serialize,
 } from "../messages/main.ts";
 import { createReceipt, Identifier, type PendingEvent, propose } from "./identifier.ts";
 
@@ -644,9 +644,9 @@ describe(basename(import.meta.url), () => {
     test("should throw on an inception that claims the identifier of someone else", () => {
       const alice = Identifier.from(signedInception());
       const bob = Identifier.incept({ keys: [second.publicKey], next: [third.publicKeyDigest] });
-      const claimed = keyEventMessage({ ...bob.message.body, i: alice.id });
+      const body = { ...bob.message.body, i: alice.id };
 
-      assert.throws(() => propose(claimed));
+      assert.throws(() => propose({ ...bob.message, body, raw: serialize(body) }));
     });
 
     test("should throw on an identifier that keri did not make", () => {

@@ -10,12 +10,9 @@ The public API makes, reads and verifies **KERI v1** and v2 messages with a JSON
 
 | Concern | File(s) |
 | --- | --- |
-| Event construction (`icp`/`rot`/`ixn`/`dip`/`drt`) | `src/core/messages/key-event.ts` |
-| Receipts (`rct`) | `src/core/messages/receipt-event.ts` |
+| Making every message: key events, receipts, routed messages, registry events and credentials | `src/core/messages/create-message.ts` |
 | Seals | `src/core/messages/seal.ts` |
-| Routed messages (`qry`/`rpy`/`exn`) | `src/core/messages/routed-event.ts` |
-| Registry events (`vcp`/`iss`/`rev`) | `src/core/messages/registry-event.ts` |
-| Credentials (ACDC) | `src/core/messages/credential-message.ts` |
+| Reading credentials (ACDC) | `src/core/messages/credential-message.ts` |
 | What may follow in a log, and the key state after it | `src/core/logs/key-state.ts` |
 | The evidence of each event, and delegator anchors | `src/core/logs/key-event-log.ts` |
 | Logs and pending events | `src/core/logs/identifier.ts` |
@@ -23,7 +20,7 @@ The public API makes, reads and verifies **KERI v1** and v2 messages with a JSON
 | Fields of each message: order, values, which are the SAID | `src/core/messages/versions/` |
 | Body types, derived from those | `src/core/messages/body.ts` |
 | Reading and writing messages with their attachments | `src/core/messages/parse.ts`, `src/core/messages/encode.ts` |
-| Version string, size and SAID | `src/core/messages/encode-event.ts`, `src/core/messages/said.ts` |
+| Version string, size and SAID | `src/cesr/serialize.ts`, `src/core/messages/body.ts`, `src/core/messages/said.ts` |
 | Signing routed messages, and verifying their sender | `src/core/logs/signed-message.ts`, `src/core/logs/verify-message.ts` |
 | Keys and signers | `src/core/keys/key-pair.ts`, `src/core/keys/signer.ts` |
 | Signatures and thresholds | `src/core/keys/verify-signature.ts`, `src/core/keys/threshold.ts` |
@@ -199,7 +196,7 @@ A SAID is a digest of the very block it lives in. Computation:
 4. CESR-encode the digest.
 5. Substitute back.
 
-The version string `v` carries the body length, so it must also be size-stable before hashing. `encodeEvent` in `src/core/messages/encode-event.ts` handles this by sizing fields with `"#"` placeholders before calling `saidify`. Recomputing a SAID uses the version string of the body as it is, since it is part of what was hashed.
+The version string `v` carries the body length, so it must also be size-stable before hashing. `saidifyBody` in `src/core/messages/body.ts` handles this by sizing fields with `"#"` placeholders before calling `saidify`. Recomputing a SAID uses the version string of the body as it is, since it is part of what was hashed.
 
 ## 5. Seals
 

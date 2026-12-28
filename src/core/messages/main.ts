@@ -2,6 +2,7 @@
  * The messages of every protocol: the fields each version gives them, making, reading and writing them, and the
  * SAID that commits to a body. What they mean is up to `logs`.
  */
+export { serialize } from "../../cesr/internal.ts";
 export type { ParseInput } from "../../cesr/main.ts";
 export type {
   CredentialBody,
@@ -25,25 +26,28 @@ export type {
   RotationEventBody,
   RoutedEventBody,
 } from "./body.ts";
+export { isDelegated, isInception, isRotation, saidifyBody, verifyBodySaid } from "./body.ts";
 export {
-  type Container,
   createCredential,
-  type IssueArgs,
-  readCredential,
-  readEdges,
-} from "./credential-message.ts";
-export { type Encodable, encode, encodeAttachments } from "./encode.ts";
-export { encodeEvent, verifyEventSaid } from "./encode-event.ts";
-export {
+  createExchange,
   createInception,
   createInteraction,
+  createIssuance,
+  createQuery,
+  createRegistryInception,
+  createReply,
+  createRevocation,
   createRotation,
+  type ExchangeArgs,
   type InceptArgs,
-  isDelegated,
-  isInception,
-  isRotation,
+  type IssueArgs,
+  type QueryArgs,
+  type ReplyArgs,
   type RotateArgs,
-} from "./key-event.ts";
+  receipt,
+} from "./create-message.ts";
+export { type Container, readCredential, readEdges } from "./credential-message.ts";
+export { type Encodable, encode, encodeAttachments } from "./encode.ts";
 export type {
   CredentialMessage,
   Endorsement,
@@ -60,18 +64,8 @@ export type {
   SourceSeal,
   UnknownMessage,
 } from "./message.ts";
-export { exchangeMessage, isRouted, keyEventMessage, requireMessage, serialize, signedBody } from "./message.ts";
+export { isRouted, requireMessage, signedBody } from "./message.ts";
 export { parse } from "./parse.ts";
-export { receipt } from "./receipt-event.ts";
-export { createIssuance, createRegistryInception, createRevocation } from "./registry-event.ts";
-export {
-  createExchange,
-  createQuery,
-  createReply,
-  type ExchangeArgs,
-  type QueryArgs,
-  type ReplyArgs,
-} from "./routed-event.ts";
 export { saidify } from "./said.ts";
 export {
   attachSourceSeal,

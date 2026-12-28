@@ -1,5 +1,4 @@
 import type { IssuanceEventBody } from "./body.ts";
-import { verifyKeyOrder } from "./key-order.ts";
 import { type CredentialMessage, type KeyEventMessage, type RegistryMessage, signedBody } from "./message.ts";
 
 export interface EventSeal {
@@ -31,7 +30,6 @@ export function encodeSeal(seal: Seal): Record<string, unknown> {
     case "digest":
       return { d: seal.digest };
     case "unknown":
-      verifyKeyOrder(seal.data, "data");
       return seal.data;
     default:
       throw new TypeError(`Not a seal: ${JSON.stringify(seal)}`);

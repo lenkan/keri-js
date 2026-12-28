@@ -1,3 +1,4 @@
+import { serialize } from "../../cesr/internal.ts";
 import {
   type Body,
   decodeUtf8,
@@ -14,7 +15,6 @@ import {
 } from "../../cesr/main.ts";
 import { type CheckedBody, checkBody, isFieldMap } from "./body.ts";
 import type { Endorsement, KeriMessage, KeyEventMessage, NonTransferableSignature, SourceSeal } from "./message.ts";
-import { serialize } from "./message.ts";
 
 type Content = GroupContent;
 

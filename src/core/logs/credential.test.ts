@@ -183,24 +183,6 @@ describe(basename(import.meta.url), () => {
       assert.equal(given.said, plain.said);
     });
 
-    test("should throw on a claim that is a whole number, which JS would move first", () => {
-      const claims = { revenue: { "2024": 1 } };
-
-      assert.throws(() => Credential.issue({ ...args(), claims }), /claims\.revenue has the key "2024"/);
-    });
-
-    test("should throw on a whole number as a key in a list of rules", () => {
-      const rules = { terms: [{ "1": "" }] };
-
-      assert.throws(() => Credential.issue({ ...args(), rules }), /rules\.terms\.0 has the key "1"/);
-    });
-
-    test("should throw on an edge that is named a whole number", () => {
-      const edges = { "0": {} };
-
-      assert.throws(() => Credential.issue({ ...args(), edges }), /edges has the key "0"/);
-    });
-
     test("should throw on a claim with the name of a field of the attribute section", () => {
       const claims = { dt: "2026-01-01" };
 

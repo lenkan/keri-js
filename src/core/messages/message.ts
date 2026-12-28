@@ -1,4 +1,4 @@
-import { decodeUtf8, encodeUtf8, VersionString } from "../../cesr/main.ts";
+import { decodeUtf8 } from "../../cesr/main.ts";
 import {
   type CredentialBody,
   checkBody,
@@ -95,44 +95,6 @@ export interface UnknownMessage extends Message {
 
 export type KeriMessage =
   KeyEventMessage | ReceiptMessage | RoutedMessage | RegistryMessage | CredentialMessage | UnknownMessage;
-
-/** Writes a body with the size its version string declares. */
-export function serialize(body: { readonly v: string; readonly [key: string]: unknown }): Uint8Array<ArrayBuffer> {
-  const version = VersionString.parse(body.v);
-  const size = encodeUtf8(JSON.stringify(body)).length;
-  return encodeUtf8(JSON.stringify({ ...body, v: new VersionString({ ...version, size }).text }));
-}
-
-export function keyEventMessage<B extends KeyEventBody>(body: B): KeyEventMessage<B> {
-  return { kind: "key-event", body, raw: serialize(body), signatures: [], witnessSignatures: [], sourceSeals: [] };
-}
-
-export function receiptMessage(body: ReceiptEventBody): ReceiptMessage {
-  return { kind: "receipt", body, raw: serialize(body), witnessSignatures: [], nonTransferableSignatures: [] };
-}
-
-export function queryMessage(body: QueryEventBody): QueryMessage {
-  return { kind: "query", body, raw: serialize(body), endorsements: [], nonTransferableSignatures: [] };
-}
-
-export function replyMessage(body: ReplyEventBody): ReplyMessage {
-  return { kind: "reply", body, raw: serialize(body), endorsements: [], nonTransferableSignatures: [] };
-}
-
-export function exchangeMessage(
-  body: ExchangeEventBody | ExchangeInceptionEventBody,
-  embeds: Readonly<Record<string, KeriMessage>> = {},
-): ExchangeMessage {
-  return { kind: "exchange", body, raw: serialize(body), endorsements: [], nonTransferableSignatures: [], embeds };
-}
-
-export function registryMessage<B extends RegistryEventBody>(body: B): RegistryMessage<B> {
-  return { kind: "registry", body, raw: serialize(body), sourceSeals: [] };
-}
-
-export function credentialMessage(body: CredentialBody): CredentialMessage {
-  return { kind: "credential", body, raw: serialize(body), sourceSeals: [] };
-}
 
 /** For what JavaScript can pass, such as the bytes that were received */
 export function requireMessage(value: unknown): asserts value is KeriMessage {

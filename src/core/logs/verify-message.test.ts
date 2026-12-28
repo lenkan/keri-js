@@ -3,7 +3,7 @@ import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { signRaw } from "../../../test_utils/signing.ts";
 import { generateKeyPair } from "../keys/main.ts";
-import { encode, encodeEvent, exchangeMessage, parse, type RoutedMessage } from "../messages/main.ts";
+import { encode, parse, type RoutedMessage, saidifyBody, serialize } from "../messages/main.ts";
 import { createReceipt, Identifier, SignedMessage, verifyMessage } from "./main.ts";
 
 const [first, second, third] = [generateKeyPair(), generateKeyPair(), generateKeyPair()];
@@ -156,14 +156,11 @@ describe(basename(import.meta.url), () => {
 
   test("should throw on an exchange whose embedded messages have the wrong SAID", () => {
     const alice = createIdentifier();
-    const { body } = alice.exchange({ route: "/fwd", embeds: { evt: alice.messages[0] } }).message;
-    assert.ok("e" in body);
-    const wrong = encodeEvent({ ...body, d: "", e: { ...body.e, d: alice.id } });
+    const { message } = alice.exchange({ route: "/fwd", embeds: { evt: alice.messages[0] } });
+    assert.ok(message.kind === "exchange" && "e" in message.body);
+    const body = saidifyBody({ ...message.body, d: "", e: { ...message.body.e, d: alice.id } });
 
-    assert.throws(
-      () => verifyMessage(exchangeMessage(wrong, { evt: alice.messages[0] }), alice),
-      /SAID of the embedded/,
-    );
+    assert.throws(() => verifyMessage({ ...message, body, raw: serialize(body) }, alice), /SAID of the embedded/);
   });
 
   test("should throw on a sender whose inception is not signed", () => {

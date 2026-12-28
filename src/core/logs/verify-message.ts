@@ -5,7 +5,7 @@ import {
   type RoutedMessage,
   saidify,
   signedBody,
-  verifyEventSaid,
+  verifyBodySaid,
 } from "../messages/main.ts";
 import { getSpeaker, type Identifier, type PendingEvent } from "./identifier.ts";
 import { pendingMessage, SignedMessage } from "./signed-message.ts";
@@ -22,7 +22,7 @@ export function verifyMessage(message: RoutedMessage, sender: Identifier | Pendi
   const named = message.endorsements.find(({ id }) => id === sender.id)?.establishment;
   const speaker = getSpeaker(sender, named);
   const body = signedBody(message);
-  verifyEventSaid(body);
+  verifyBodySaid(body);
 
   if ("i" in body && body.i !== "" && body.i !== speaker.id) {
     throw new Error(`The message is from ${body.i}, not ${speaker.id}`);

@@ -14,7 +14,7 @@ import {
   type RevocationEventBody,
   readCredential,
   signedBody,
-  verifyEventSaid,
+  verifyBodySaid,
 } from "../messages/main.ts";
 import { findAnchoring, type Identifier } from "./identifier.ts";
 import type { Registry } from "./registry.ts";
@@ -230,7 +230,7 @@ export function loadCredential(
   if (!isIssue(issuance) || body.i !== container.said || !("ri" in body) || body.ri !== registry.id) {
     throw new Error(`Event ${body.d} is not the issuance of ${container.said}`);
   }
-  verifyEventSaid(body);
+  verifyBodySaid(body);
 
   return anchorCredential(pendingCredential(message, issuance), issuer);
 }
@@ -242,7 +242,7 @@ export function loadRevocation(credential: Credential, revocation: RegistryMessa
   if (!isRevoke(revocation) || body.i !== credential.said || !("p" in body) || body.p !== d) {
     throw new Error(`Event ${body.d} is not the revocation of ${d}`);
   }
-  verifyEventSaid(body);
+  verifyBodySaid(body);
 
   return anchorCredential(pendingRevocation(credential, revocation), issuer);
 }

@@ -67,16 +67,6 @@ describe(basename(import.meta.url), () => {
 
       assert.throws(() => pending.sign(third), /is not a signing key/);
     });
-
-    test("should throw on a whole number as a key in what is to be signed", () => {
-      const alice = createIdentifier();
-      const body = { "2024": 1 };
-
-      assert.throws(() => alice.reply({ route: "/r", data: body }), /data has the key "2024"/);
-      assert.throws(() => alice.query({ route: "r", query: body }), /query has the key "2024"/);
-      assert.throws(() => alice.exchange({ route: "/r", data: body }), /data has the key "2024"/);
-      assert.throws(() => alice.exchange({ route: "/r", query: body }), /query has the key "2024"/);
-    });
   });
 
   describe("exchange", () => {

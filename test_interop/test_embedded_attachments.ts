@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import test, { describe } from "node:test";
 import { fileURLToPath } from "node:url";
 import { decodeUtf8, encodeUtf8 } from "../src/cesr/main.ts";
-import { encode, encodeEvent, type KeriMessage } from "../src/core/messages/main.ts";
+import { encode, type KeriMessage, saidifyBody } from "../src/core/messages/main.ts";
 import { AID, bodies, indexedSig, readOne, SAID } from "../test_utils/samples.ts";
 
 /**
@@ -80,7 +80,7 @@ async function exchangeWithEmbed(signatures: number): Promise<Uint8Array> {
     sourceSeals: [],
   };
 
-  const body = encodeEvent({ ...bodies().exn, d: "", e: { evt: JSON.parse(decodeUtf8(embedded.raw)) } });
+  const body = saidifyBody({ ...bodies().exn, d: "", e: { evt: JSON.parse(decodeUtf8(embedded.raw)) } });
   const exchange = {
     ...(await readOne(body)),
     endorsements: [{ id: AID, establishment: { sequence: 0, digest: SAID }, signatures: [indexedSig(0)] }],

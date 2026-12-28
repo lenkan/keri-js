@@ -1,28 +1,7 @@
 import { digestCode } from "../keys/main.ts";
-import {
-  type CredentialBody,
-  type CredentialEdges,
-  type CredentialRules,
-  type CredentialSubject,
-  isFieldMap,
-} from "./body.ts";
-import { ACDC_VERSION_STRING, encodeEvent, timestamp, verifyEventSaid } from "./encode-event.ts";
-import { verifyKeyOrder } from "./key-order.ts";
-import { type CredentialMessage, credentialMessage, signedBody } from "./message.ts";
+import { type CredentialBody, isFieldMap, verifyBodySaid } from "./body.ts";
+import { type CredentialMessage, signedBody } from "./message.ts";
 import { saidify } from "./said.ts";
-
-export interface IssueArgs {
-  issuer: string;
-  /** The identifier of the registry */
-  registry: string;
-  schema: string;
-  issuee?: string;
-  claims: Record<string, unknown>;
-  edges?: Record<string, unknown>;
-  rules?: Record<string, unknown>;
-  /** Of the credential and of its issuance */
-  timestamp?: Date;
-}
 
 /** What an ACDC says, without its log */
 export interface Container {
@@ -82,7 +61,7 @@ const SECTION_LABELS = ["a", "e", "r"];
 
 // `d` is the section SAID, `i` the issuee, `dt` the issuance date and `u` the
 // blinding nonce — none of them claims the issuer is asserting.
-const ATTRIBUTE_METADATA = ["d", "i", "dt", "u"];
+export const ATTRIBUTE_METADATA = ["d", "i", "dt", "u"];
 
 function attributes(body: CredentialBody): Record<string, unknown> | null {
   const section = body.a as unknown;
@@ -133,56 +112,5 @@ export function verifyCredentialSaid(body: CredentialBody): void {
     }
   }
 
-  verifyEventSaid(body);
-}
-
-export function createCredential(args: IssueArgs): CredentialMessage {
-  const metadata = Object.keys(args.claims).find((name) => ATTRIBUTE_METADATA.includes(name));
-  if (metadata) {
-    throw new Error(`"${metadata}" is not a claim, it is a field of the attribute section`);
-  }
-
-  if (typeof args.issuer !== "string") {
-    throw new Error("The issuer is not a string, such as the `id` of an identifier");
-  }
-  if (typeof args.registry !== "string") {
-    throw new Error("The registry is not a string, such as the `id` of a registry");
-  }
-
-  // An object here would be written as `{}` without complaint
-  if (args.issuee && typeof args.issuee !== "string") {
-    throw new Error("The issuee is not a string, such as the `id` of an identifier");
-  }
-
-  verifyKeyOrder(args.claims, "claims");
-  verifyKeyOrder(args.edges, "edges");
-  verifyKeyOrder(args.rules, "rules");
-
-  const claims = Object.entries(args.claims).map(([name, value]) => [
-    name,
-    value instanceof Date ? timestamp(value) : value,
-  ]);
-
-  const body = encodeEvent<CredentialBody>({
-    v: ACDC_VERSION_STRING,
-    d: "",
-    i: args.issuer,
-    ri: args.registry,
-    s: args.schema,
-    a: section<CredentialSubject>({
-      ...(args.issuee && { i: args.issuee }),
-      dt: timestamp(args.timestamp),
-      ...Object.fromEntries(claims),
-    }),
-    ...(args.edges && { e: section<CredentialEdges>(args.edges) }),
-    r: section<CredentialRules>(args.rules ?? {}),
-  });
-
-  return credentialMessage(body);
-}
-
-/** A SAID given in `fields` is replaced, since it is computed over the placeholder */
-function section<T extends { d: string }>(fields: Record<string, unknown>): T {
-  const { d: _, ...rest } = fields;
-  return saidify({ d: "", ...rest }, ["d"]) as T;
+  verifyBodySaid(body);
 }

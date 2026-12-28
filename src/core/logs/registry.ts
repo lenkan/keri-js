@@ -4,7 +4,7 @@ import {
   type KeriMessage,
   type RegistryMessage,
   signedBody,
-  verifyEventSaid,
+  verifyBodySaid,
 } from "../messages/main.ts";
 import type { Identifier } from "./identifier.ts";
 import { finish, PendingTransaction, seal } from "./transaction.ts";
@@ -75,7 +75,7 @@ export function loadRegistry(event: RegistryMessage, issuer: Identifier): Regist
     throw new Error(`A ${body.t} is not a registry inception`);
   }
 
-  verifyEventSaid(body);
+  verifyBodySaid(body);
   return Registry.from(pendingRegistry(body.ii, event), issuer);
 }
 

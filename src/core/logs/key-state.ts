@@ -10,7 +10,7 @@ import {
   isRotation,
   type KeyEventBody,
   type RotationEventBody,
-  verifyEventSaid,
+  verifyBodySaid,
 } from "../messages/main.ts";
 import { unsigned } from "./signatures.ts";
 
@@ -119,7 +119,7 @@ function verifyInception(body: Inception): void {
   }
 
   // Covers `i` too, unless it is a key.
-  verifyEventSaid(body);
+  verifyBodySaid(body);
 
   if (body.t === "dip" || !Object.hasOwn(keys.codes, decodePrimitive(identifiers, body.i).code)) {
     return;
@@ -135,7 +135,7 @@ function verifyInception(body: Inception): void {
 }
 
 function verifyContinuation(body: Rotation | InteractionEventBody, prior: KeyState, version: 1 | 2): void {
-  verifyEventSaid(body);
+  verifyBodySaid(body);
 
   if (body.i !== prior.id) {
     throw new Error(`Event belongs to ${body.i}, not ${prior.id}`);

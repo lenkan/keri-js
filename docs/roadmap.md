@@ -22,6 +22,7 @@ Ideas, with what would make us do them. Drop one when that is no longer likely.
 - **Evidence that two logs conflict.** `verify` reports a conflict like any other problem, in text. When someone builds a watcher.
 - **Native CESR.** A log that is made, sent and verified without JSON. When real data or a project built on `keri` needs it.
 - **CBOR.** Reading and verifying messages from KERIpy in CBOR. When someone has to read such data.
+- **Field names that are whole numbers.** JavaScript moves a key like `"2024"` first, so a valid message from KERIpy that has one after another field is refused with a SAID mismatch, and the same content made here and in KERIpy gets different SAIDs. The digest has to be over the bytes as they were received. When real data has such a field.
 
 ## Not here
 

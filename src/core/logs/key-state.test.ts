@@ -8,8 +8,8 @@ import {
   createRotation,
   type DelegatedInceptionEventBody,
   type DelegatedRotationEventBody,
-  encodeEvent,
   type InceptionEventBody,
+  saidifyBody,
 } from "../messages/main.ts";
 import { applyEvent, type KeyState } from "./key-state.ts";
 
@@ -27,7 +27,7 @@ function incepted(): KeyState {
 describe(basename(import.meta.url), () => {
   describe("inception", () => {
     test("should throw on a sequence number that is not zero", () => {
-      const body = encodeEvent({ ...inception(), d: "", i: "", s: "1" });
+      const body = saidifyBody({ ...inception(), d: "", i: "", s: "1" });
 
       assert.throws(() => applyEvent(body, null), /must have sequence number 0, got 1/);
     });
@@ -37,7 +37,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should throw on an identifier that is a key other than the signing key", () => {
-      const body = encodeEvent({ ...inception(), d: "", i: third.publicKey });
+      const body = saidifyBody({ ...inception(), d: "", i: third.publicKey });
 
       assert.throws(() => applyEvent(body, null), /must be the only signing key/);
     });
@@ -77,7 +77,7 @@ describe(basename(import.meta.url), () => {
 
     test("should throw on a delegated rotation of a log that is not delegated", () => {
       const { body } = createRotation(incepted(), { keys: [second.publicKey], next: [third.publicKeyDigest] });
-      const delegated = encodeEvent({ ...body, t: "drt", d: "" } as DelegatedRotationEventBody);
+      const delegated = saidifyBody({ ...body, t: "drt", d: "" } as DelegatedRotationEventBody);
 
       assert.throws(() => applyEvent(delegated, incepted()), /Cannot apply drt to an undelegated log/);
     });
