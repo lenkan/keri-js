@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { beforeEach, describe, test } from "node:test";
 import { decodeUtf8 } from "../cesr/main.ts";
-import { digest, encode, generateKeyPair, Identifier, type RoutedEvent } from "../core/main.ts";
+import { digest, encode, generateKeyPair, Identifier, type RoutedEvent, verify } from "../core/main.ts";
 import { MemoryStore } from "../store/main.ts";
 import { Witness } from "../witness/main.ts";
 import { Controller } from "./controller.ts";
@@ -10,6 +10,7 @@ import { MemoryKeystore } from "./memory-keystore.ts";
 
 const urls = ["https://wan.example.com", "https://wil.example.com", "https://wes.example.com"];
 const [wan, wil, wes] = urls;
+const schema = digest("schema");
 
 let witnesses: Map<string, Witness>;
 /** What is served at other URLs */
@@ -41,6 +42,18 @@ function createController(): Controller {
 async function introduceWitnesses(to: Controller): Promise<string[]> {
   const introduced = await Promise.all(Array.from(witnesses.values(), ({ oobi }) => to.introduce(oobi as string)));
   return introduced.map(({ id }) => id);
+}
+
+/** Gives the id of the registry */
+async function createRegistry(id: string): Promise<string> {
+  const { vcp } = await controller.createRegistry(id);
+  return vcp.body.i;
+}
+
+/** Gives the SAID of the credential */
+async function issue(id: string, registry: string): Promise<string> {
+  const { acdc } = await controller.issue({ id, registry, schema, claims: { name: "Alice" } });
+  return acdc.body.d;
 }
 
 function serve(url: string, ...items: Parameters<typeof encode>[0][number][]): string {
@@ -260,6 +273,144 @@ describe(basename(import.meta.url), () => {
 
     assert.deepEqual(failures, []);
     assert.ok(event.complete);
+  });
+
+  test("should create a registry, and load it in another process", async () => {
+    const { id } = await controller.incept();
+
+    const { vcp, complete } = await controller.createRegistry(id);
+
+    const registry = await new Controller({ keystore, store, fetch }).loadRegistry(vcp.body.i);
+    assert.ok(complete);
+    assert.equal(registry.id, vcp.body.i);
+    assert.equal(registry.issuer, id);
+  });
+
+  test("should issue a credential, and load it in another process", async () => {
+    const { id } = await controller.incept();
+    const registry = await createRegistry(id);
+
+    const { acdc } = await controller.issue({ id, registry, schema, claims: { name: "Alice" } });
+
+    const credential = await new Controller({ keystore, store, fetch }).loadCredential(acdc.body.d);
+    assert.equal(credential.issuer, id);
+    assert.equal(credential.status, "issued");
+    assert.deepEqual(credential.claims, { name: "Alice" });
+  });
+
+  test("should give a credential that someone else can verify", async () => {
+    const { id } = await controller.incept();
+    const registry = await createRegistry(id);
+    const said = await issue(id, registry);
+
+    const { credentials, problems } = await verify(
+      encode([
+        await controller.load(id),
+        await controller.loadRegistry(registry),
+        await controller.loadCredential(said),
+      ]),
+    );
+
+    assert.deepEqual(problems, []);
+    assert.equal(credentials.get(said)?.status, "issued");
+  });
+
+  test("should revoke a credential", async () => {
+    const { id } = await controller.incept();
+    const said = await issue(id, await createRegistry(id));
+    const timestamp = new Date("2026-02-01");
+
+    await controller.revoke({ id, credential: said, timestamp });
+
+    const credential = await controller.loadCredential(said);
+    assert.equal(credential.status, "revoked");
+    assert.deepEqual(credential.revokedAt, timestamp);
+    await assert.rejects(() => controller.revoke({ id, credential: said }), /is revoked already/);
+  });
+
+  test("should have no registry or credential until its event is receipted", async () => {
+    const ids = await introduceWitnesses(controller);
+    const { id } = await controller.incept({ witnesses: ids });
+    await controller.receipt(id);
+
+    const registry = await createRegistry(id);
+    await assert.rejects(() => controller.loadRegistry(registry), /is not complete: E\S+ has not anchored/);
+    await assert.rejects(() => controller.issue({ id, registry, schema, claims: {} }), /Event 1 of E\S+ is not/);
+    await controller.receipt(id);
+    assert.equal((await controller.loadRegistry(registry)).id, registry);
+
+    const said = await issue(id, registry);
+    await assert.rejects(() => controller.loadCredential(said), /is not complete: E\S+ has not anchored/);
+    await controller.receipt(id);
+    assert.equal((await controller.loadCredential(said)).status, "issued");
+
+    await controller.revoke({ id, credential: said });
+    assert.equal((await controller.loadCredential(said)).status, "issued");
+    await controller.receipt(id);
+    assert.equal((await controller.loadCredential(said)).status, "revoked");
+  });
+
+  test("should load the revocation that is anchored when two are made at once", async () => {
+    const { id } = await controller.incept();
+    const said = await issue(id, await createRegistry(id));
+    const other = new Controller({ keystore, store, fetch });
+
+    const results = await Promise.allSettled([
+      controller.revoke({ id, credential: said, timestamp: new Date("2026-02-01") }),
+      other.revoke({ id, credential: said, timestamp: new Date("2026-02-02") }),
+    ]);
+
+    const [made] = results.filter((result) => result.status === "fulfilled").map(({ value }) => value);
+    const { revokedAt } = await controller.loadCredential(said);
+    assert.deepEqual(results.map(({ status }) => status).toSorted(), ["fulfilled", "rejected"]);
+    assert.deepEqual(revokedAt, new Date(made.rev.body.dt));
+  });
+
+  test("should store what an event anchors before the event", async () => {
+    const { id } = await controller.incept();
+    const registry = await createRegistry(id);
+    const said = await issue(id, registry);
+    const written: string[] = [];
+    const { put, create } = store;
+    store.put = (key, value) => {
+      written.push(key.split(":")[0]);
+      return put.call(store, key, value);
+    };
+    store.create = (key, value) => {
+      written.push(key.split(":")[0]);
+      return create.call(store, key, value);
+    };
+
+    await controller.createRegistry(id);
+    await controller.issue({ id, registry, schema, claims: {} });
+    await controller.revoke({ id, credential: said });
+
+    assert.deepEqual(written, ["registry", "log", "credential", "credential", "log", "credential", "log"]);
+  });
+
+  test("should not issue in a registry of someone else", async () => {
+    const { id } = await controller.incept();
+    const { id: other } = await controller.incept();
+    const registry = await createRegistry(other);
+
+    await assert.rejects(() => controller.issue({ id, registry, schema, claims: {} }), /has not anchored registry/);
+
+    assert.equal((await controller.load(id)).state.sequence, 0);
+  });
+
+  test("should not revoke a credential of someone else", async () => {
+    const { id } = await controller.incept();
+    const { id: other } = await controller.incept();
+    const credential = await issue(other, await createRegistry(other));
+
+    await assert.rejects(() => controller.revoke({ id, credential }), /The issuer is E/);
+
+    assert.equal((await controller.loadCredential(credential)).status, "issued");
+  });
+
+  test("should throw for a registry or a credential that it does not know", async () => {
+    await assert.rejects(() => controller.loadRegistry("E_unknown"), /There is no registry E_unknown/);
+    await assert.rejects(() => controller.loadCredential("E_unknown"), /There is no credential E_unknown/);
   });
 
   test("should sign a message", async () => {

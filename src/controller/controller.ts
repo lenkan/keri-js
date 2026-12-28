@@ -1,8 +1,16 @@
 import {
+  type Credential,
   digest,
   Identifier,
   type InceptArgs,
+  type Issuance,
+  type IssueArgs,
   type KeyEvent,
+  type Registration,
+  type Registry,
+  type RegistryOptions,
+  type Revocation,
+  type RevokeOptions,
   type RotateArgs,
   type RoutedEvent,
   type Seal,
@@ -40,6 +48,18 @@ export interface ControllerAnchorArgs {
   delegator: Identifier;
 }
 
+export interface ControllerIssueArgs extends IssueArgs {
+  /** The issuer */
+  id: string;
+}
+
+export interface ControllerRevokeArgs extends RevokeOptions {
+  /** The issuer */
+  id: string;
+  /** The SAID of the credential */
+  credential: string;
+}
+
 export interface ReceiptedEvent {
   readonly event: KeyEvent;
   readonly failures: readonly ReceiptFailure[];
@@ -48,8 +68,8 @@ export interface ReceiptedEvent {
 /**
  * Makes identifiers with keys of its keystore, and stores their logs.
  *
- * `incept`, `rotate` and `interact` sign an event and store it, and send it to nobody. The event counts when it is
- * complete, and until then no other can follow it.
+ * `incept`, `rotate`, `interact`, `createRegistry`, `issue` and `revoke` sign an event and store it, and send it to
+ * nobody. The event counts when it is complete, and until then no other can follow it.
  */
 export class Controller {
   readonly #keystore: Keystore;
@@ -90,6 +110,38 @@ export class Controller {
   async interact({ id, anchors }: ControllerInteractArgs): Promise<KeyEvent> {
     const identifier = await this.#loadSettled(id);
     return this.#start(identifier.interact(anchors));
+  }
+
+  /** Where `id` issues credentials */
+  async createRegistry(id: string, options: RegistryOptions = {}): Promise<Registration> {
+    const identifier = await this.#loadSettled(id);
+    const registration = identifier.createRegistry(options);
+
+    await this.#signWithKeys(registration);
+    await this.#storage.saveRegistry(registration.vcp);
+    await this.#claim(registration);
+    return registration;
+  }
+
+  async issue({ id, ...args }: ControllerIssueArgs): Promise<Issuance> {
+    const identifier = await this.#loadSettled(id);
+    const issuance = identifier.issue(args);
+    const { acdc, iss } = issuance;
+
+    await this.#signWithKeys(issuance);
+    await this.#storage.saveCredential(iss.body.i, [acdc, iss]);
+    await this.#claim(issuance);
+    return issuance;
+  }
+
+  async revoke({ id, credential: said, ...options }: ControllerRevokeArgs): Promise<Revocation> {
+    const identifier = await this.#loadSettled(id);
+    const revocation = identifier.revoke(await this.loadCredential(said), options);
+
+    await this.#signWithKeys(revocation);
+    await this.#storage.saveCredential(said, [revocation.rev]);
+    await this.#claim(revocation);
+    return revocation;
   }
 
   /**
@@ -144,6 +196,24 @@ export class Controller {
     return (await this.#storage.loadLog(id)).pending;
   }
 
+  /** Throws until the event that anchors it is complete. */
+  async loadRegistry(id: string): Promise<Registry> {
+    const registry = await this.#storage.loadRegistry(id);
+    if (!registry) {
+      throw new Error(`There is no registry ${id}`);
+    }
+    return registry;
+  }
+
+  /** Throws until the event that anchors its issuance is complete. It is issued until the one of a revocation is. */
+  async loadCredential(said: string): Promise<Credential> {
+    const credential = await this.#storage.loadCredential(said);
+    if (!credential) {
+      throw new Error(`There is no credential ${said}`);
+    }
+    return credential;
+  }
+
   /** Stores the log of someone else, such as a witness or a delegator, and where it is. Call it again for what is new. */
   async introduce(oobi: string): Promise<Identifier> {
     const response = await this.#fetch(new Request(oobi, { signal: AbortSignal.timeout(this.#timeout) }));
@@ -174,14 +244,19 @@ export class Controller {
 
   async #start(event: KeyEvent): Promise<KeyEvent> {
     await this.#signWithKeys(event);
+    await this.#claim(event);
+    // Loaded, since a delegator can have anchored it already
+    return this.#loadLast(event.id);
+  }
 
-    // Before anyone else sees it. Two events with the same sequence number is duplicity, also when they are made by
-    // two processes.
+  /**
+   * Before anyone else sees the event, since two with the same sequence number is duplicity, also when they are made by
+   * two processes. What it anchors must be stored already, or it is lost when the process stops here.
+   */
+  async #claim(event: KeyEvent): Promise<void> {
     if (!(await this.#storage.claim(event))) {
       throw new Error(`Another event ${event.sequence} of ${event.id} was made at the same time`);
     }
-    // Loaded, since a delegator can have anchored it already
-    return this.#loadLast(event.id);
   }
 
   async #signWithKeys(event: KeyEvent | RoutedEvent): Promise<void> {

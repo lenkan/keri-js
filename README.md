@@ -250,7 +250,23 @@ const message = alice.exchange({ route: "/hello", recipient });
 await controller.sign(message);
 ```
 
-`incept`, `rotate` and `interact` store the event before anyone else sees it. Until it is complete no other event can follow it, and `loadPending` gives it back, also after a restart.
+It issues credentials too, and stores them:
+
+```ts
+const { vcp } = await controller.createRegistry(id);
+await controller.receipt(id);
+
+const { acdc } = await controller.issue({ id, registry: vcp.body.i, schema, issuee, claims });
+await controller.receipt(id);
+const credential = await controller.loadCredential(acdc.body.d);
+
+await controller.revoke({ id, credential: credential.said });
+await controller.receipt(id);
+```
+
+To send one, `encode` it with `controller.load(id)` and `controller.loadRegistry(credential.registry)`.
+
+All that makes a key event stores it before anyone else sees it. Until it is complete no other event can follow it, and `loadPending` gives it back, also after a restart.
 
 A delegated event also waits for its delegator. Send `event.seal` to it, and when it is anchored, `introduce` the delegator again.
 
