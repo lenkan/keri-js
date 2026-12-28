@@ -27,11 +27,17 @@ const key0 = generateKeyPair();
 const key1 = generateKeyPair();
 
 const icp = Identifier.incept({ keys: [key0.publicKey], next: [key1.publicKeyDigest] });
-const alice = Identifier.from(icp.sign(key0));
+icp.sign(key0);
+const alice = Identifier.from(icp);
 alice.id; // "E…"
 ```
 
-An `Identifier` is a verified key event log. An event is pending until it has its signatures, receipts and anchor. `missing` says what it lacks, and `from` and `commit` throw until nothing is missing. Evidence is verified when it is added.
+An `Identifier` is a verified key event log, and never has keys. Its methods make events:
+
+- A `KeyEvent` goes into the log: sign it, and `commit` it.
+- A `RoutedEvent` goes to someone else: sign it, and send it.
+
+`sign` changes the event and returns it, so `alice.commit(alice.rotate({ … }).sign(key1))` works too. So do `attach`, for receipts and the signatures of others, and `anchor`, for a delegator. They verify what they add, and change nothing when they throw. `missing` says what the event still lacks, and `from` and `commit` throw until that is nothing.
 
 `commit` is the only thing that changes an identifier. It takes the next event, or one that is there already with more evidence, and throws on an event that disagrees with the log.
 
@@ -56,20 +62,26 @@ const publicKey = encodePublicKey(await crypto.subtle.exportKey("raw", key.publi
 
 const icp = Identifier.incept({ keys: [publicKey], next: [nextDigest] });
 const signature = new Uint8Array(await crypto.subtle.sign("Ed25519", key.privateKey, icp.raw));
-const alice = Identifier.from(icp.sign({ publicKey, signature }));
+icp.sign({ publicKey, signature });
 ```
 
 ### Sign on several machines
 
 ```ts
-// On another machine: look at pending.anchors before you sign
+const ixn = alice.interact(anchors);
+send(encode([ixn.message]));
+
+// On another machine
 const [message] = await Array.fromAsync(parse(received));
-const pending = propose(message, alice); // without an identifier for an inception
-send(encode([pending.sign(myKey).message]));
+const proposed = propose(message, alice); // without an identifier for an inception
+proposed.anchors; // look at what it does before you sign
+proposed.sign(myKey);
+reply(encode([proposed.message]));
 
 // Back at the one who proposed the event
-const [reply] = await Array.fromAsync(parse(replied));
-alice.commit(event.attach(reply));
+const [signed] = await Array.fromAsync(parse(replied));
+ixn.attach(signed);
+alice.commit(ixn);
 ```
 
 ### Collect witness receipts
@@ -82,15 +94,14 @@ const receiptor = createReceiptor({
   witnesses: { [w1]: "https://w1.example.com", [w2]: "https://w2.example.com", [w3]: "https://w3.example.com" },
 });
 
-let icp = Identifier.incept({ keys, next, witnesses: [w1, w2, w3], witnessThreshold: 2 }).sign(key0);
+const icp = Identifier.incept({ keys, next, witnesses: [w1, w2, w3], witnessThreshold: 2 }).sign(key0);
 // Store `icp` before you send it, so that you never sign another one in its place
 
-const { receipts, failures } = await receiptor.collect(icp);
-icp = icp.attach(...receipts);
+const { failures } = await receiptor.collect(icp);
 const alice = Identifier.from(icp);
 ```
 
-`collect` also gives each witness the receipts of the others, and the earlier events to one that lacks them. When `failures` leaves you with too few receipts, call it again. For a receipt that arrives after the commit, `alice.commit(icp.attach(receipt))`.
+`collect` attaches the receipts to the event. It also gives each witness the receipts of the others, and the earlier events to one that lacks them. When `failures` leaves you with too few receipts, call it again. For a receipt that arrives after the commit, `alice.commit(icp.attach(receipt))`.
 
 ### Delegate
 
@@ -98,54 +109,49 @@ const alice = Identifier.from(icp);
 const dip = Identifier.incept({ keys, next, delegator: company.id }).sign(key0);
 
 company.commit(company.interact([dip]).sign(companyKey));
-const team = Identifier.from(dip.anchor(company));
+dip.anchor(company);
+const team = Identifier.from(dip);
 ```
 
 ### Issue and revoke a credential
 
-There are three kinds of log. `from` starts one, and `commit` continues it.
-
-| Log           | First event                   | It needs                           | `from` gives                 | Next events                    |
-| ------------- | ----------------------------- | ---------------------------------- | ---------------------------- | ------------------------------ |
-| Key event log | `icp = Identifier.incept(…)`  | signatures, receipts               | `Identifier.from(icp)`       | `alice.commit(rot)`            |
-| Registry      | `vcp = Registry.incept(acme)` | an anchor in the log of the issuer | `Registry.from(vcp, acme)`   | none                           |
-| Credential    | `iss = Credential.issue(…)`   | an anchor in the log of the issuer | `Credential.from(iss, acme)` | `credential.commit(rev, acme)` |
-
-`vcp`, `iss` and `rev` are not signed. The issuer anchors them in its log instead. A `Credential` is the ACDC together with its issuance and revocation. The ACDC alone is `credential.acdc`, or `iss.acdc` before it is anchored, and its fields are in `acdc.body`.
-
 ```ts
-import { Credential, encode, Registry, SignedMessage } from "keri";
+import { encode } from "keri";
 import { grant } from "keri/ipex";
 
 // Once
-const vcp = Registry.incept(acme);
-acme.commit(acme.interact([vcp]).sign(key0));
-const registry = Registry.from(vcp, acme);
+const registration = acme.createRegistry().sign(key0);
+const registry = acme.commit(registration);
 
-const iss = Credential.issue({
-  issuer: acme.id,
-  registry: registry.id,
-  schema,
-  issuee: holder,
-  claims: { LEI: "5493001KJTIIGC8Y1R17" },
-});
-acme.commit(acme.interact([iss]).sign(key0));
-const credential = Credential.from(iss, acme);
+const issuance = acme
+  .issue({
+    registry: registry.id,
+    schema,
+    issuee: holder,
+    claims: { LEI: "5493001KJTIIGC8Y1R17" },
+  })
+  .sign(key0);
+const credential = acme.commit(issuance);
 
-const message = SignedMessage.from(acme.exchange(grant({ credential, recipient: holder })).sign(key0));
+const message = acme.exchange(grant({ credential, recipient: holder })).sign(key0);
 send(encode([acme, registry, message]));
 
-const rev = credential.revoke();
-acme.commit(acme.interact([rev]).sign(key0));
-credential.commit(rev, acme);
+const revocation = acme.revoke(credential).sign(key0);
+acme.commit(revocation);
 credential.status; // "revoked"
 ```
 
-Store `vcp`, `iss` and `rev` with `encode` before you anchor them, so that what the log of the issuer anchors cannot get lost. `encode([iss])` has the ACDC too, and `verify` finds the anchor when you load them.
+These are key events like any other, so an issuer with witnesses needs receipts for them before `commit`. Each is an interaction that anchors an event of the registry, which has no signature of its own: `registration.vcp`, `issuance.iss` and `revocation.rev`. `issuance.acdc` is the credential itself.
 
-Anchor one of them in each interaction. KERIpy does not accept a registry or credential event that shares one with another seal.
+Store them before you send the event to anyone, so that what the log anchors cannot get lost. They are not in `messages`, since that goes to witnesses, and a credential must not:
 
-The holder answers with `holder.exchange(admit(message.said))`. `exchange`, `reply` and `query` on an identifier make any other signed message.
+```ts
+await save(encode([issuance, issuance.acdc, issuance.iss]));
+```
+
+A pending issuance has its place in the log. When another event is committed first, issue it again, with the same `timestamp` to get the same credential.
+
+The holder answers with `holder.exchange(admit(message.said))`. `exchange`, `reply` and `query` on an identifier make any other routed event. `encode` throws on one that is not signed by enough keys. Its `message` can always be sent, for others in a group to sign.
 
 ### Verify what you receive
 
@@ -240,7 +246,8 @@ await controller.rotate(id);
 await controller.receipt(id);
 
 const alice = await controller.load(id); // an `Identifier`
-const message = await controller.sign(alice.exchange({ route: "/hello", recipient }));
+const message = alice.exchange({ route: "/hello", recipient });
+await controller.sign(message);
 ```
 
 `incept`, `rotate` and `interact` store the event before anyone else sees it. Until it is complete no other event can follow it, and `loadPending` gives it back, also after a restart.
@@ -268,12 +275,10 @@ witness.oobi; // "https://witness.example.com/oobi/B…"
 A witness is also a mailbox. The owner asks for its messages with a signed query:
 
 ```ts
-import { SignedMessage } from "keri";
 import { createRequest, readMailbox } from "keri/controller";
 
-const query = SignedMessage.from(
-  alice.query({ route: "mbx", query: { src: witness.id, i: alice.id, topics: { "/credential": 0 } } }).sign(key0),
-);
+const query = alice.query({ route: "mbx", query: { src: witness.id, i: alice.id, topics: { "/credential": 0 } } });
+query.sign(key0);
 
 const request = createRequest("https://witness.example.com", query.message, { destination: witness.id });
 const response = await fetch(request);

@@ -9,9 +9,8 @@ import {
   encodeAttachments,
   Identifier,
   type KeriMessage,
-  type PendingMessage,
   parse,
-  SignedMessage,
+  type RoutedEvent,
   verify,
 } from "../src/core/main.ts";
 
@@ -51,8 +50,8 @@ function sender(vectors: Vectors, version: 1 | 2): Identifier {
   return Identifier.from(inception.sign(key));
 }
 
-function signed(vectors: Vectors, pending: PendingMessage): KeriMessage {
-  const [message] = SignedMessage.from(pending.sign(signer(vectors.sender.seed))).messages;
+function signed(vectors: Vectors, event: RoutedEvent): KeriMessage {
+  const [message] = event.sign(signer(vectors.sender.seed)).messages;
   return message;
 }
 

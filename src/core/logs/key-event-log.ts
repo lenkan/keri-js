@@ -60,6 +60,24 @@ export interface Speaker {
   readonly current: boolean;
 }
 
+// By `Identifier`, whose constructor and `commit` are all that write here. Not in its class, since a key event
+// looks up its anchor in the log of the delegator, and an identifier is made from key events.
+const logs = new WeakMap<object, Entries>();
+
+/** The log of an `Identifier`. Every event in it is complete. */
+export function getLog(identifier: object): Entries {
+  const entries = logs.get(identifier);
+  if (!entries) {
+    throw new Error("Not an identifier made by keri");
+  }
+  return entries;
+}
+
+export function setLog(identifier: object, entries: Entries): void {
+  verifyComplete(entries);
+  logs.set(identifier, entries);
+}
+
 export function lastEntry(entries: Entries): Entry {
   const entry = entries.at(-1);
   if (!entry) {
@@ -85,6 +103,24 @@ export function follow(entries: Entries, message: KeyEventMessage): Entries {
   };
 
   return mergeInto([...entries, entry], message);
+}
+
+/** The log up to and including `message`, which is the next event, or one that is there already */
+export function propose(entries: Entries, message: KeriMessage): Entries {
+  requireMessage(message);
+  if (message.kind !== "key-event") {
+    throw new Error(`A ${message.kind} message is not a key event`);
+  }
+
+  const { d } = signedBody(message);
+  const position = entries.findIndex((entry) => entry.body.d === d);
+  if (position !== -1) {
+    return mergeInto(entries.slice(0, position + 1), message);
+  }
+
+  const followed = follow(entries, message);
+  const delegator = findDelegator(entries);
+  return delegator ? tryAnchor(followed, delegator) : followed;
 }
 
 /** Both of them, when they are the same log for as long as both go */
@@ -113,7 +149,7 @@ export function combine(entries: Entries, others: Entries): Entries {
 }
 
 /** Signs the last event. */
-export function withSignature(entries: Entries, by: Signer | Signature): Entries {
+export function signLast(entries: Entries, by: Signer | Signature): Entries {
   const entry = lastEntry(entries);
   const { keys } = entry.state;
   const signed = signWith(by, entry.message.raw);
@@ -140,7 +176,7 @@ export function attachMessage(entries: Entries, message: KeriMessage): Entries {
 }
 
 /** Adds the signatures in a copy of an event that is in `entries`, verifying each of them. */
-export function mergeInto(entries: Entries, message: KeyEventMessage): Entries {
+function mergeInto(entries: Entries, message: KeyEventMessage): Entries {
   const { d } = signedBody(message);
   const position = entries.findIndex((entry) => entry.body.d === d);
   if (position === -1) {
@@ -240,7 +276,13 @@ export function findAnchoringEntry(entries: Entries, target: { i: string; s: str
   );
 }
 
-export function findDelegator(entries: Entries): Entries | null {
+/** The logs, by their identifier, of which an event with this sequence number is anchored */
+export function findAnchoredLogs(entries: Entries, sequence: number): Set<unknown> {
+  const seals = entries.flatMap(({ body }) => body.a);
+  return new Set(seals.filter((seal) => seal.s === sequence.toString(16)).map((seal) => seal.i));
+}
+
+function findDelegator(entries: Entries): Entries | null {
   return entries.findLast((entry) => entry.delegator !== null)?.delegator ?? null;
 }
 
@@ -248,7 +290,16 @@ export function needsAnchor(entry: Entry): boolean {
   return entry.delegator === null && isDelegated(entry.body);
 }
 
+// An entry never changes, and to find what holds up a log asks for the same ones many times.
+const found = new WeakMap<Entry, Missing>();
+
 export function findMissing(entry: Entry): Missing {
+  const missing = found.get(entry) ?? computeMissing(entry);
+  found.set(entry, missing);
+  return missing;
+}
+
+function computeMissing(entry: Entry): Missing {
   const { state, message, priorNext } = entry;
   const signed = message.signatures.map((signature) => decodePrimitive(indexedSignatures, signature));
   const indices = signed.map(({ index }) => index);
@@ -272,7 +323,7 @@ export function isComplete(entry: Entry): boolean {
   return signatures.length === 0 && receipts.length === 0 && anchor === null;
 }
 
-export function verifyComplete(entries: Entries): void {
+function verifyComplete(entries: Entries): void {
   for (const entry of entries) {
     const { signatures, receipts, anchor } = findMissing(entry);
     if (signatures.length > 0) {

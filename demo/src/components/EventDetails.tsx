@@ -7,16 +7,16 @@ import classes from "./EventDetails.module.css";
 export interface EventDetailsProps {
   event: TimelineEvent;
   events: readonly TimelineEvent[];
-  onSelect: (digest: string) => void;
+  onSelect: (said: string) => void;
 }
 
 export function EventDetails({ event, events, onSelect }: EventDetailsProps) {
   const { state, signatures, receipts, anchors, newKeys } = event;
-  const approval = events.find(({ digest }) => digest === event.approvedBy);
+  const approval = events.find(({ said }) => said === event.approvedBy);
 
   function link(target: TimelineEvent): ReactNode {
     return (
-      <button type="button" className={classes.link} onClick={() => onSelect(target.digest)}>
+      <button type="button" className={classes.link} onClick={() => onSelect(target.said)}>
         {describeEvent(target)}
       </button>
     );
@@ -26,7 +26,7 @@ export function EventDetails({ event, events, onSelect }: EventDetailsProps) {
     if (anchor.kind !== "event") {
       return anchor.kind === "digest" ? <code>{anchor.digest}</code> : "Other data";
     }
-    const target = events.find(({ digest }) => digest === anchor.digest);
+    const target = events.find(({ said }) => said === anchor.digest);
     return target ? (
       link(target)
     ) : (

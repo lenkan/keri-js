@@ -33,9 +33,9 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should find the event of Root that approved a delegated one", () => {
-      assert.equal(find(EXTERNAL, 0).approvedBy, find(ROOT, 1).digest);
-      assert.equal(find(INTERNAL, 0).approvedBy, find(ROOT, 2).digest);
-      assert.equal(find(INTERNAL, 31).approvedBy, find(ROOT, 4).digest);
+      assert.equal(find(EXTERNAL, 0).approvedBy, find(ROOT, 1).said);
+      assert.equal(find(INTERNAL, 0).approvedBy, find(ROOT, 2).said);
+      assert.equal(find(INTERNAL, 31).approvedBy, find(ROOT, 4).said);
     });
 
     test("should not have an approval of an event that needs none", () => {
@@ -49,14 +49,14 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should tell what is wrong with a log, and leave out what is not verified", async () => {
-      const { digest } = find(ROOT, 4);
+      const { said } = find(ROOT, 4);
 
       const broken = await readTimeline(
-        logs.replaceAll(`"t":"rot","d":"${digest}"`, `"t":"rot","d":"E${"A".repeat(43)}"`),
+        logs.replaceAll(`"t":"rot","d":"${said}"`, `"t":"rot","d":"E${"A".repeat(43)}"`),
       );
 
       assert.match(broken.problem ?? "", /SAID mismatch/);
-      assert.ok(broken.events.every((event) => event.digest !== digest));
+      assert.ok(broken.events.every((event) => event.said !== said));
     });
   });
 

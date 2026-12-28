@@ -55,6 +55,12 @@ export function decodeSeal(seal: Record<string, unknown>): Seal {
   return { kind: "unknown", data: structuredClone(seal) };
 }
 
+/** To anchor an event in another log */
+export function createSeal(event: KeyEventMessage | RegistryMessage): EventSeal {
+  const { i, s, d } = signedBody(event);
+  return { kind: "event", id: i, sequence: Number.parseInt(s, 16), digest: d };
+}
+
 /**
  * Point `message` at the event that proves it. For a delegated event or a registry event, that is
  * the key event that anchors it. For a credential, it is its issuance event.

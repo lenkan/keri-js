@@ -5,15 +5,15 @@ import path from "node:path";
 import test, { describe } from "node:test";
 import { decodePrimitive, decodeUtf8, indexedSignatures } from "../src/cesr/main.ts";
 import {
-  Credential,
-  type EventSeal,
+  type Credential,
   ed25519Signer,
   encodeAttachments,
   Identifier,
+  type Issuance,
   type KeriMessage,
-  type PendingEvent,
+  type KeyEvent,
   parse,
-  Registry,
+  type Registry,
   type Signer,
   verify,
 } from "../src/core/main.ts";
@@ -97,15 +97,6 @@ function signers(entry: Case, keys: readonly string[], available: ReadonlyMap<st
   });
 }
 
-function seal(anchor: Record<string, unknown>): EventSeal {
-  return {
-    kind: "event",
-    id: anchor.i as string,
-    sequence: Number.parseInt(anchor.s as string, 16),
-    digest: anchor.d as string,
-  };
-}
-
 interface Rebuilt {
   entry: Case;
   message?: KeriMessage;
@@ -114,15 +105,14 @@ interface Rebuilt {
   error?: unknown;
 }
 
-/** The credential that KERIpy issued, made with the API */
-function rebuildCredential(log: Log, event: Case, registry: Registry, issuer: Identifier): Credential {
+/** The issuance that KERIpy made, with the API */
+function rebuildIssuance(log: Log, event: Case, issuer: Identifier): Issuance {
   const acdc = log.events.find((entry) => isCredential(entry) && entry.sad.d === event.sad.i);
   assert.ok(acdc, `${event.name} issues ${String(event.sad.i)}, which the log does not carry`);
 
   const { d, i, dt, ...claims } = acdc.sad.a as Record<string, unknown>;
-  const iss = Credential.issue({
-    issuer: issuer.id,
-    registry: registry.id,
+  return issuer.issue({
+    registry: event.sad.ri as string,
     schema: acdc.sad.s as string,
     issuee: i as string | undefined,
     claims,
@@ -130,8 +120,6 @@ function rebuildCredential(log: Log, event: Case, registry: Registry, issuer: Id
     rules: acdc.sad.r as Record<string, unknown> | undefined,
     timestamp: new Date(dt as string),
   });
-
-  return Credential.from(iss, issuer);
 }
 
 /** Every event and credential, with the API */
@@ -143,49 +131,53 @@ function rebuild(log: Log): Rebuilt[] {
 
   return log.events.map((entry) => {
     const sad = entry.sad;
-    function sign(event: PendingEvent) {
-      const signed = signers(entry, event.state.keys, available).reduce(
-        (pending, signer) => pending.sign(signer),
-        event,
-      );
-      const committed = Identifier.from(signed);
-      identifiers.set(committed.id, committed);
-      return signed.message;
+    function sign<E extends KeyEvent>(event: E): E {
+      for (const signer of signers(entry, event.state.keys, available)) {
+        event.sign(signer);
+      }
+      return event;
     }
 
     try {
       switch (sad.t) {
-        case "icp":
-          return {
-            entry,
-            message: sign(
-              Identifier.incept({
-                keys: sad.k as string[],
-                threshold: Number.parseInt(sad.kt as string, 16),
-                next: sad.n as string[],
-                nextThreshold: Number.parseInt(sad.nt as string, 16),
-              }),
-            ),
-          };
+        case "icp": {
+          const inception = Identifier.incept({
+            keys: sad.k as string[],
+            threshold: Number.parseInt(sad.kt as string, 16),
+            next: sad.n as string[],
+            nextThreshold: Number.parseInt(sad.nt as string, 16),
+          });
+          const issuer = Identifier.from(sign(inception));
+          identifiers.set(issuer.id, issuer);
+          return { entry, message: inception.message };
+        }
         case "ixn": {
           const issuer = identifiers.get(sad.i as string);
           assert.ok(issuer, `${entry.name} extends ${String(sad.i)}, which has no inception yet`);
-          return { entry, message: sign(issuer.interact((sad.a as Record<string, unknown>[]).map(seal))) };
+          const [{ d }] = sad.a as { d: string }[];
+          const anchored = log.events.find((other) => other.sad.d === d);
+
+          if (anchored?.sad.t === "vcp") {
+            const registration = sign(issuer.createRegistry({ nonce: anchored.sad.n as string }));
+            const registry = issuer.commit(registration);
+            registries.set(registry.id, registry);
+            return { entry, message: registration.message };
+          }
+
+          assert.ok(anchored?.sad.t === "iss", `${entry.name} anchors neither a registry nor an issuance`);
+          const issuance = sign(rebuildIssuance(log, anchored, issuer));
+          const credential = issuer.commit(issuance);
+          credentials.set(credential.said, credential);
+          return { entry, message: issuance.message };
         }
         case "vcp": {
-          const issuer = identifiers.get(sad.ii as string);
-          assert.ok(issuer, `${entry.name} is anchored in ${String(sad.ii)}, which has no KEL yet`);
-          const registry = Registry.from(Registry.incept(issuer, { nonce: sad.n as string }), issuer);
-          registries.set(registry.id, registry);
+          const registry = registries.get(sad.i as string);
+          assert.ok(registry, `${entry.name} has no interaction that anchors it before it`);
           return { entry, message: registry.messages[0] };
         }
         case "iss": {
-          const registry = registries.get(sad.ri as string);
-          assert.ok(registry, `${entry.name} is in ${String(sad.ri)}, which has no inception yet`);
-          const issuer = identifiers.get(registry.issuer);
-          assert.ok(issuer, `${entry.name} is anchored in ${registry.issuer}, which has no KEL yet`);
-          const credential = rebuildCredential(log, entry, registry, issuer);
-          credentials.set(credential.said, credential);
+          const credential = credentials.get(sad.i as string);
+          assert.ok(credential, `${entry.name} has no interaction that anchors it before it`);
           return { entry, message: credential.messages[1] };
         }
         default: {

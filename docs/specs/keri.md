@@ -93,7 +93,7 @@ Compact field labels:
 
 A log can go from v1 to v2, since KERIpy 2 continues older logs in v2. The `c` of a v2 rotation is written empty and not applied to the key state, as in KERIpy.
 
-Registries, issuances and credentials are only made in v1, so `Registry.incept` throws on an issuer in v2. Those that others have made with one are verified. ACDC v2 is `unknown`.
+Registries, issuances and credentials are only made in v1, so `createRegistry` and `issue` throw on an issuer in v2. Those that others have made with one are verified. ACDC v2 is `unknown`.
 
 Two defaults to know when comparing with KERIpy: `Identifier.incept` and `rotate` require every key to sign, where KERIpy requires a majority, and `witnessThreshold` is the fault-tolerant one of KAWA, so three witnesses require all three.
 
@@ -155,7 +155,7 @@ Both are `sourceSeals` on the message, where a triple has an `id` and a couple d
 | `rpy` | `[v, t, d, dt, r, a]` |
 | `exn` | `[v, t, d, i, rp, p, dt, r, q, a, e]` |
 
-They are in no log, so a signature has to say whose keys it is made with. That is an _endorsement_: the identifier, its establishment event, and indexed signatures. A query names no event, so it is signed with the keys the sender has now. Both are as KERIpy writes them. `log.exchange`, `log.reply` and `log.query` make a pending message that is signed with the keys of the log, and `verify` checks its sender against the sender's log. A message is verified with the keys of the establishment event that its endorsement names, as KERIpy's `exchanging.py` resolves them, so a message signed before a rotation still verifies after it. A query names none, and is verified with the latest keys. `SignedMessage.current` says whether the keys were the latest: after a rotation away from stolen keys, the thief can still sign messages that name the old event, so a caller that needs a fresh signature refuses one that is not current.
+They are in no log, so a signature has to say whose keys it is made with. That is an _endorsement_: the identifier, its establishment event, and indexed signatures. A query names no event, so it is signed with the keys the sender has now. Both are as KERIpy writes them. `exchange`, `reply` and `query` on an `Identifier` make a `RoutedEvent` that is signed with the keys of its log, and `verify` checks its sender against the sender's log. A message is verified with the keys of the establishment event that its endorsement names, as KERIpy's `exchanging.py` resolves them, so a message signed before a rotation still verifies after it. A query names none, and is verified with the latest keys. `RoutedEvent.current` says whether the keys were the latest: after a rotation away from stolen keys, the thief can still sign messages that name the old event, so a caller that needs a fresh signature refuses one that is not current.
 
 `e` in an `exn` holds whole messages, such as the credential in an IPEX grant. Their attachments cannot be in the JSON, so they follow the `exn` in `PathedMaterialCouples` groups, each with the path of its message, such as `-e-acdc`. The block has its own SAID `d`, written after the labels and computed over the 44-character `#` placeholder, as KERIpy's `exchanging.exchange` does; `verify` checks it.
 

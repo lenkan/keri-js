@@ -77,7 +77,7 @@ One line per paragraph or list item. No manual word wrapping.
 - Cryptography uses `@noble/*` exclusively, and only in `src/core/keys`
 - `npm run lint` enforces what a tool can check, with `biome.json` and the patterns in `scripts/style.grit`. What follows is what it cannot.
 - Name functions for what they do
-- One required value goes first, and what is optional in an object after it, named `…Options`: `Registry.incept(acme, { nonce })`. Two or more required values go in one object, named `…Args`. `exchange` takes one object although only `route` is required, so that `log.exchange(grant(…))` works.
+- One required value goes first, and what is optional in an object after it, named `…Options`: `acme.revoke(credential, { timestamp })`. Two or more required values go in one object, named `…Args`. `exchange` takes one object although only `route` is required, so that `acme.exchange(grant(…))` works.
 - Take no more than what is needed, and give back everything that is known
 - A check throws, and does not return a result for the caller to turn into an error
 - A module with functions that others use has its own test file, next to it

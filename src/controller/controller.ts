@@ -2,13 +2,10 @@ import {
   digest,
   Identifier,
   type InceptArgs,
-  type PendingEvent,
-  type PendingMessage,
-  propose,
+  type KeyEvent,
   type RotateArgs,
+  type RoutedEvent,
   type Seal,
-  type Signature,
-  SignedMessage,
 } from "../core/main.ts";
 import type { Store } from "../store/main.ts";
 import { ControllerStorage, type StoredLog } from "./controller-storage.ts";
@@ -44,14 +41,8 @@ export interface ControllerAnchorArgs {
 }
 
 export interface ReceiptedEvent {
-  readonly event: PendingEvent;
+  readonly event: KeyEvent;
   readonly failures: readonly ReceiptFailure[];
-}
-
-interface Signable<T> {
-  readonly raw: Uint8Array;
-  readonly missing: { readonly signatures: readonly string[] };
-  sign(by: Signature): T;
 }
 
 /**
@@ -75,7 +66,7 @@ export class Controller {
     this.#timeout = options.timeout ?? 5000;
   }
 
-  async incept(options: ControllerInceptOptions = {}): Promise<PendingEvent> {
+  async incept(options: ControllerInceptOptions = {}): Promise<KeyEvent> {
     const { nonTransferable = false, ...rest } = options;
     const keys = [await this.#keystore.create({ nonTransferable })];
     const next = nonTransferable ? [] : [digest(await this.#keystore.create())];
@@ -84,7 +75,7 @@ export class Controller {
   }
 
   /** To the next keys, which the last establishment event committed to */
-  async rotate(id: string, options: ControllerRotateOptions = {}): Promise<PendingEvent> {
+  async rotate(id: string, options: ControllerRotateOptions = {}): Promise<KeyEvent> {
     const identifier = await this.#loadSettled(id);
 
     const keys = await this.#findNextKeys(identifier);
@@ -96,7 +87,7 @@ export class Controller {
     return this.#start(identifier.rotate({ ...options, keys, next }));
   }
 
-  async interact({ id, anchors }: ControllerInteractArgs): Promise<PendingEvent> {
+  async interact({ id, anchors }: ControllerInteractArgs): Promise<KeyEvent> {
     const identifier = await this.#loadSettled(id);
     return this.#start(identifier.interact(anchors));
   }
@@ -117,29 +108,30 @@ export class Controller {
     }
 
     const receiptor = createReceiptor({ fetch: this.#fetch, witnesses, timeout: this.#timeout });
-    const { receipts, failures } = await receiptor.collect(event);
-    const receipted = event.attach(...receipts);
-    await this.#storage.saveLog(receipted);
-    return { event: receipted, failures };
+    const { failures } = await receiptor.collect(event);
+    await this.#storage.saveLog(event);
+    return { event, failures };
   }
 
   /**
    * Stores the log of the delegator, in which it has anchored the last event. When the log is at an OOBI, `introduce`
    * does the same.
    */
-  async anchor({ id, delegator }: ControllerAnchorArgs): Promise<PendingEvent> {
+  async anchor({ id, delegator }: ControllerAnchorArgs): Promise<KeyEvent> {
     await this.#storage.saveLog(delegator);
 
     const event = await this.#loadLast(id);
-    if (event.missing.anchor !== null) {
-      throw new Error(`${delegator.id} has not anchored ${event.missing.event}`);
+    const incomplete = event.events.find(({ complete }) => !complete);
+    if (incomplete && incomplete.missing.anchor !== null) {
+      throw new Error(`${delegator.id} has not anchored ${incomplete.said}`);
     }
     return event;
   }
 
-  /** Signs an exchange, a reply or a query, and stores nothing. An event is only signed by what makes it. */
-  async sign(message: PendingMessage): Promise<SignedMessage> {
-    return SignedMessage.from(await this.#signWithKeys(message));
+  /** Signs an exchange, a reply or a query, and stores nothing. A key event is only signed by what makes it. */
+  async sign(message: RoutedEvent): Promise<RoutedEvent> {
+    await this.#signWithKeys(message);
+    return message;
   }
 
   /** The events that are complete. Throws when there are none. */
@@ -148,7 +140,7 @@ export class Controller {
   }
 
   /** The last event, when it is not complete */
-  async loadPending(id: string): Promise<PendingEvent | null> {
+  async loadPending(id: string): Promise<KeyEvent | null> {
     return (await this.#storage.loadLog(id)).pending;
   }
 
@@ -180,32 +172,32 @@ export class Controller {
     return this.load(id);
   }
 
-  async #start(event: PendingEvent): Promise<PendingEvent> {
-    const signed = await this.#signWithKeys(event);
-    if (signed.missing.signatures.length > 0) {
-      throw new Error(`The keystore does not have ${signed.missing.signatures.join(", ")}`);
-    }
+  async #start(event: KeyEvent): Promise<KeyEvent> {
+    await this.#signWithKeys(event);
 
     // Before anyone else sees it. Two events with the same sequence number is duplicity, also when they are made by
     // two processes.
-    if (!(await this.#storage.claim(signed))) {
-      throw new Error(`Another event ${signed.state.sequence} of ${signed.id} was made at the same time`);
+    if (!(await this.#storage.claim(event))) {
+      throw new Error(`Another event ${event.sequence} of ${event.id} was made at the same time`);
     }
     // Loaded, since a delegator can have anchored it already
-    return this.#loadLast(signed.id);
+    return this.#loadLast(event.id);
   }
 
-  async #signWithKeys<T extends Signable<T>>(item: T): Promise<T> {
+  async #signWithKeys(event: KeyEvent | RoutedEvent): Promise<void> {
     const held = await this.#keystore.list();
 
-    let signed = item;
-    for (const publicKey of item.missing.signatures) {
+    for (const publicKey of event.missing.signatures) {
       if (held.includes(publicKey)) {
-        const signature = await this.#keystore.sign({ publicKey, payload: item.raw });
-        signed = signed.sign({ publicKey, signature });
+        const signature = await this.#keystore.sign({ publicKey, payload: event.raw });
+        event.sign({ publicKey, signature });
       }
     }
-    return signed;
+
+    const { signatures } = event.missing;
+    if (signatures.length > 0) {
+      throw new Error(`The keystore does not have ${signatures.join(", ")}`);
+    }
   }
 
   async #findNextKeys(identifier: Identifier): Promise<string[]> {
@@ -224,14 +216,14 @@ export class Controller {
     const log = await this.#storage.loadLog(id);
     const identifier = requireIdentifier(id, log);
     if (log.pending) {
-      throw new Error(`Event ${log.pending.state.sequence} of ${id} is not complete, and no other can follow it`);
+      throw new Error(`Event ${log.pending.sequence} of ${id} is not complete, and no other can follow it`);
     }
     return identifier;
   }
 
-  async #loadLast(id: string): Promise<PendingEvent> {
+  async #loadLast(id: string): Promise<KeyEvent> {
     const log = await this.#storage.loadLog(id);
-    return log.pending ?? reopen(requireIdentifier(id, log));
+    return log.pending ?? readLast(requireIdentifier(id, log));
   }
 }
 
@@ -242,9 +234,8 @@ function requireIdentifier(id: string, { identifier, pending }: StoredLog): Iden
   return identifier;
 }
 
-/** The last event of the log, to add receipts to */
-function reopen(identifier: Identifier): PendingEvent {
-  return propose(identifier.messages[identifier.messages.length - 1], identifier);
+function readLast({ events }: Identifier): KeyEvent {
+  return events[events.length - 1];
 }
 
 /** Who the OOBI is of. The header says so when the URL does not. */

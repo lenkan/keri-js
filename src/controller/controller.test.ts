@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { beforeEach, describe, test } from "node:test";
 import { decodeUtf8 } from "../cesr/main.ts";
-import { digest, encode, generateKeyPair, Identifier, SignedMessage } from "../core/main.ts";
+import { digest, encode, generateKeyPair, Identifier, type RoutedEvent } from "../core/main.ts";
 import { MemoryStore } from "../store/main.ts";
 import { Witness } from "../witness/main.ts";
 import { Controller } from "./controller.ts";
@@ -266,17 +266,21 @@ describe(basename(import.meta.url), () => {
     const { id } = await controller.incept();
     const alice = await controller.load(id);
 
-    const message = await controller.sign(alice.exchange({ route: "/hello", data: { text: "Hello" } }));
+    const exchange = alice.exchange({ route: "/hello", data: { text: "Hello" } });
+    const signed = await controller.sign(exchange);
 
-    assert.ok(message instanceof SignedMessage);
-    assert.equal(message.sender, id);
+    assert.equal(signed, exchange);
+    assert.equal(exchange.complete, true);
   });
 
   test("should not sign a message without the key", async () => {
     const { id } = await controller.incept();
     const alice = await controller.load(id);
 
-    await assert.rejects(() => createController().sign(alice.exchange({ route: "/hello" })), /needs a signature/);
+    await assert.rejects(
+      () => createController().sign(alice.exchange({ route: "/hello" })),
+      /The keystore does not have D/,
+    );
   });
 
   test("should store the log of someone who is introduced", async () => {
@@ -351,9 +355,9 @@ describe(basename(import.meta.url), () => {
   test("should use the latest location of a witness, whichever comes last", async () => {
     const key = generateKeyPair({ nonTransferable: true });
     const witness = Identifier.from(Identifier.incept({ keys: [key.publicKey], next: [] }).sign(key));
-    function locate(url: string, timestamp: Date): SignedMessage {
+    function locate(url: string, timestamp: Date): RoutedEvent {
       const data = { eid: witness.id, scheme: "https", url };
-      return SignedMessage.from(witness.reply({ route: "/loc/scheme", data, timestamp }).sign(key));
+      return witness.reply({ route: "/loc/scheme", data, timestamp }).sign(key);
     }
     const oobi = `https://witness.example.com/oobi/${witness.id}`;
     const { id } = await controller.incept({ witnesses: [witness.id] });
@@ -370,11 +374,9 @@ describe(basename(import.meta.url), () => {
     const [wanId] = await introduceWitnesses(controller);
     const key = generateKeyPair({ nonTransferable: true });
     const eve = Identifier.from(Identifier.incept({ keys: [key.publicKey], next: [] }).sign(key));
-    const location = SignedMessage.from(
-      eve
-        .reply({ route: "/loc/scheme", data: { eid: wanId, scheme: "https", url: "https://eve.example.com" } })
-        .sign(key),
-    );
+    const location = eve
+      .reply({ route: "/loc/scheme", data: { eid: wanId, scheme: "https", url: "https://eve.example.com" } })
+      .sign(key);
     await controller.introduce(serve(`https://eve.example.com/oobi/${eve.id}`, eve, location));
 
     const { id } = await controller.incept({ witnesses: [wanId] });

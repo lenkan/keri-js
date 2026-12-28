@@ -1,18 +1,17 @@
 /**
  * The public surface.
  *
- * You hold verified identifiers, propose events, and add the evidence they need: signatures, receipts and
- * anchors. An event that is not complete is a `PendingEvent`, and an `Identifier`, a verified key event
- * log, only has complete ones:
+ * You hold an `Identifier`, a verified key event log, and everything starts from it. Each method on it makes an
+ * event, which you sign. A `KeyEvent` goes into the log, with `commit`:
  *
  *     const icp = Identifier.incept({ keys: [key0.publicKey], next: [key1.publicKeyDigest] });
- *     const alice = Identifier.from(icp.sign(key0));
- *     alice.commit(alice.rotate({ keys: [key1.publicKey], next: [key2.publicKeyDigest] }).sign(key1));
+ *     const acme = Identifier.from(icp.sign(key0));
+ *     const registry = acme.commit(acme.createRegistry().sign(key0));
+ *     const credential = acme.commit(acme.issue({ registry: registry.id, schema, claims }).sign(key0));
  *
- * Messages are what goes in and out, and are read and written with `parse` and `encode`, so none of
- * this needs `keri/cesr`. A `Registry` and a `Credential` are logs too, anchored by the issuer instead
- * of signed, so `from` takes the log of the issuer. `commit` is all that changes a log. What is received
- * goes through `verify`, which gives nothing that is not verified.
+ * A `RoutedEvent` goes to someone else. `sign`, `attach` and `anchor` change an event, and only `commit` changes a
+ * log. Messages are what goes in and out, and are read and written with `parse` and `encode`, so none of this needs
+ * `keri/cesr`. What is received goes through `verify`, which gives nothing that is not verified.
  */
 
 export type {
@@ -26,30 +25,22 @@ export type {
 } from "./keys/main.ts";
 export { digest, ed25519Signer, encodePublicKey, generateKeyPair } from "./keys/main.ts";
 export type {
+  Credential,
+  Issuance,
+  KeyEvent,
   KeyState,
-  LogEvent,
-  PendingCredential,
-  PendingEvent,
-  PendingMessage,
-  PendingRegistry,
-  PendingRevocation,
   Problem,
+  Registration,
+  Registry,
   RegistryOptions,
+  Revocation,
   RevokeOptions,
+  RoutedEvent,
   Verification,
   VerifyInput,
   VerifyKnown,
 } from "./logs/main.ts";
-export {
-  Credential,
-  createReceipt,
-  Identifier,
-  propose,
-  Registry,
-  SignedMessage,
-  verify,
-  verifyMessage,
-} from "./logs/main.ts";
+export { createReceipt, Identifier, propose, verify, verifyMessage } from "./logs/main.ts";
 export type {
   CredentialBody,
   CredentialEdges,

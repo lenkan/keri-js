@@ -75,6 +75,7 @@ export {
 export { saidify } from "./said.ts";
 export {
   attachSourceSeal,
+  createSeal,
   type DigestSeal,
   decodeSeal,
   type EventSeal,

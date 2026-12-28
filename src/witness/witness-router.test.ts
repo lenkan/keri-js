@@ -9,8 +9,8 @@ import {
   encodeAttachments,
   generateKeyPair,
   Identifier,
+  type KeyEvent,
   type KeyEventMessage,
-  type PendingEvent,
   parse,
 } from "../core/main.ts";
 import { MemoryStore } from "../store/main.ts";
@@ -31,7 +31,7 @@ function makeWitness(): Witness {
 class TestContext {
   readonly witness = makeWitness();
   readonly fetch = this.witness.fetch;
-  inception: PendingEvent;
+  inception: KeyEvent;
   icp: KeyEventMessage;
   sigs: string[];
 
