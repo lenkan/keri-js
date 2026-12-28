@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { basename } from "node:path";
 import test, { describe } from "node:test";
 import { decodeUtf8, encodeUtf8 } from "../../cesr/main.ts";
-import { type CredentialSubject, encodeEvent, saidify } from "../messages/main.ts";
+import type { CredentialSubject } from "./body.ts";
 import { createCredential, readCredential, readEdges, verifyCredentialSaid } from "./credential-message.ts";
+import { encodeEvent } from "./encode-event.ts";
+import { saidify } from "./said.ts";
 
 const HOLDER = "EK6sRsUxUa4baTVYf_e2ketpucvddhhKHStYA7ho4foC";
 const args = {

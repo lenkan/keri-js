@@ -1,12 +1,19 @@
 import {
-  Credential,
-  copyCredential,
-  loadCredential,
-  loadRegistry,
-  loadRevocation,
-  Registry,
+  type CredentialMessage,
+  type Encodable,
+  isMessageType,
+  type KeriMessage,
+  type KeyEventMessage,
+  type ParseInput,
+  parse,
+  type ReceiptMessage,
+  type RegistryMessage,
+  type RoutedMessage,
   readEdges,
-} from "./credentials/main.ts";
+  signedBody,
+  type UnknownMessage,
+} from "../messages/main.ts";
+import { Credential, copyCredential, loadCredential, loadRevocation } from "./credential.ts";
 import {
   before,
   copyIdentifier,
@@ -18,24 +25,11 @@ import {
   type PendingEvent,
   propose,
   reopen,
-  type SignedMessage,
   settle,
-  verifyMessage,
-} from "./identifiers/main.ts";
-import {
-  type CredentialMessage,
-  type Encodable,
-  isMessageType,
-  type KeriMessage,
-  type KeyEventMessage,
-  type ParseInput,
-  parse,
-  type ReceiptMessage,
-  type RegistryMessage,
-  type RoutedMessage,
-  signedBody,
-  type UnknownMessage,
-} from "./messages/main.ts";
+} from "./identifier.ts";
+import { loadRegistry, Registry } from "./registry.ts";
+import type { SignedMessage } from "./signed-message.ts";
+import { verifyMessage } from "./verify-message.ts";
 
 /** A credential is issued by event 0 of its log */
 const REVOCATION_SEQUENCE = 1;

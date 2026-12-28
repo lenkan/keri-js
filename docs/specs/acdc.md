@@ -12,13 +12,12 @@ Builds on [`./cesr.md`](./cesr.md) (encoding) and [`./keri.md`](./keri.md) (KELs
 
 | Concern | File(s) |
 | --- | --- |
-| ACDC construction (`Credential.issue`) | `src/core/credentials/credential.ts`, `src/core/credentials/credential-message.ts` |
-| Credential events (`iss` / `rev`) | `src/core/credentials/issuance-event.ts` |
-| TEL registry events (`vcp`) | `src/core/credentials/registry-event.ts` |
-| Routed `exn` envelopes (IPEX carriers) | `src/core/identifiers/routed-event.ts` |
+| ACDC construction (`Credential.issue`) | `src/core/logs/credential.ts`, `src/core/messages/credential-message.ts` |
+| TEL events (`vcp` / `iss` / `rev`) | `src/core/messages/registry-event.ts` |
+| Routed `exn` envelopes (IPEX carriers) | `src/core/messages/routed-event.ts` |
 | SAID computation | `src/core/messages/said.ts` |
-| Registries, and issuing and revoking in them | `src/core/credentials/registry.ts`, `src/core/credentials/credential.ts` |
-| Credential verification | `src/core/credentials/credential-message.ts`, `src/core/credentials/credential.ts`, `src/core/verify.ts` |
+| Registries, and issuing and revoking in them | `src/core/logs/registry.ts`, `src/core/logs/credential.ts` |
+| Credential verification | `src/core/messages/credential-message.ts`, `src/core/logs/credential.ts`, `src/core/logs/verify.ts` |
 | KERI seals | see [`./keri.md`](./keri.md) §5 |
 
 ## 2. What an ACDC is
@@ -33,7 +32,7 @@ ACDCs may be chained via **edges** (each edge points to another ACDC's SAID), fo
 
 ## 3. ACDC body (this implementation)
 
-`createCredential` (`src/core/credentials/credential-message.ts`, behind `Credential.issue`) emits:
+`createCredential` (`src/core/messages/credential-message.ts`, behind `Credential.issue`) emits:
 
 ```ts
 {
@@ -123,9 +122,9 @@ ACDC dynamic state lives in a **Transaction Event Log** (TEL) — a hash-chained
 
 | Type | Purpose | File |
 | :-: | --- | --- |
-| `vcp` | Registry inception | `src/core/credentials/registry-event.ts` |
-| `iss` | Credential issuance | `src/core/credentials/issuance-event.ts` |
-| `rev` | Credential revocation | `src/core/credentials/issuance-event.ts` |
+| `vcp` | Registry inception | `src/core/messages/registry-event.ts` |
+| `iss` | Credential issuance | `src/core/messages/registry-event.ts` |
+| `rev` | Credential revocation | `src/core/messages/registry-event.ts` |
 
 ### Registry inception (`vcp`)
 
@@ -167,7 +166,7 @@ ACDC dynamic state lives in a **Transaction Event Log** (TEL) — a hash-chained
 
 ## 6. IPEX (Issuance and Presentation Exchange)
 
-A uniform exchange protocol for both issuance and presentation, modeled as **disclosure from a Discloser to a Disclosee**. Carried over KERI **routed exchange (`exn`) messages** (`src/core/identifiers/routed-event.ts`); the `r` route field selects the IPEX message type.
+A uniform exchange protocol for both issuance and presentation, modeled as **disclosure from a Discloser to a Disclosee**. Carried over KERI **routed exchange (`exn`) messages** (`src/core/messages/routed-event.ts`); the `r` route field selects the IPEX message type.
 
 | Sender | Route | Purpose |
 | :-: | :-: | --- |

@@ -1,6 +1,6 @@
 /**
- * The messages of every protocol: the fields each version gives them, reading and writing them, and the
- * SAID that commits to a body. What they mean is up to `identifiers` and `credentials`.
+ * The messages of every protocol: the fields each version gives them, making, reading and writing them, and the
+ * SAID that commits to a body. What they mean is up to `logs`.
  */
 export type { ParseInput } from "../../cesr/main.ts";
 export type {
@@ -25,16 +25,25 @@ export type {
   RotationEventBody,
   RoutedEventBody,
 } from "./body.ts";
-export { type Encodable, encode, encodeAttachments } from "./encode.ts";
 export {
-  ACDC_VERSION_STRING,
-  encodeEvent,
-  KERI_VERSION_STRINGS,
-  randomNonce,
-  timestamp,
-  verifyEventSaid,
-} from "./encode-event.ts";
-export { verifyKeyOrder } from "./key-order.ts";
+  type Container,
+  createCredential,
+  type IssueArgs,
+  readCredential,
+  readEdges,
+} from "./credential-message.ts";
+export { type Encodable, encode, encodeAttachments } from "./encode.ts";
+export { encodeEvent, verifyEventSaid } from "./encode-event.ts";
+export {
+  createInception,
+  createInteraction,
+  createRotation,
+  type InceptArgs,
+  isDelegated,
+  isInception,
+  isRotation,
+  type RotateArgs,
+} from "./key-event.ts";
 export type {
   CredentialMessage,
   Endorsement,
@@ -51,20 +60,25 @@ export type {
   SourceSeal,
   UnknownMessage,
 } from "./message.ts";
-export {
-  credentialMessage,
-  exchangeMessage,
-  isRouted,
-  keyEventMessage,
-  queryMessage,
-  receiptMessage,
-  registryMessage,
-  replyMessage,
-  requireMessage,
-  serialize,
-  signedBody,
-} from "./message.ts";
+export { exchangeMessage, isRouted, keyEventMessage, requireMessage, serialize, signedBody } from "./message.ts";
 export { parse } from "./parse.ts";
+export { receipt } from "./receipt-event.ts";
+export { createIssuance, createRegistryInception, createRevocation } from "./registry-event.ts";
+export {
+  createExchange,
+  createQuery,
+  createReply,
+  type ExchangeArgs,
+  type QueryArgs,
+  type ReplyArgs,
+} from "./routed-event.ts";
 export { saidify } from "./said.ts";
-export { isFieldMap } from "./versions/field.ts";
+export {
+  attachSourceSeal,
+  type DigestSeal,
+  decodeSeal,
+  type EventSeal,
+  type Seal,
+  type UnknownSeal,
+} from "./seal.ts";
 export { isMessageType } from "./versions/resolve.ts";

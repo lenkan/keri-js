@@ -1,16 +1,22 @@
-import { attachSourceSeal, type EventSeal, findAnchoring, type Identifier } from "../identifiers/main.ts";
 import {
+  attachSourceSeal,
+  type Container,
   type CredentialMessage,
+  createCredential,
+  createIssuance,
+  createRevocation,
+  type EventSeal,
   type IssuanceEventBody,
+  type IssueArgs,
   type KeriMessage,
   type KeyEventMessage,
   type RegistryMessage,
   type RevocationEventBody,
+  readCredential,
   signedBody,
   verifyEventSaid,
 } from "../messages/main.ts";
-import { type Container, createCredential, type IssueArgs, readCredential } from "./credential-message.ts";
-import { createIssuance, createRevocation } from "./issuance-event.ts";
+import { findAnchoring, type Identifier } from "./identifier.ts";
 import type { Registry } from "./registry.ts";
 import { finish, PendingTransaction, seal, type Transaction } from "./transaction.ts";
 

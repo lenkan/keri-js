@@ -1,20 +1,16 @@
+import type { ExchangeEventBody, QueryEventBody, ReplyEventBody } from "./body.ts";
+import { encodeEvent, KERI_VERSION_STRINGS, timestamp } from "./encode-event.ts";
+import { verifyKeyOrder } from "./key-order.ts";
 import {
-  type ExchangeEventBody,
   type ExchangeMessage,
-  encodeEvent,
   exchangeMessage,
-  KERI_VERSION_STRINGS,
   type KeriMessage,
-  type QueryEventBody,
   type QueryMessage,
   queryMessage,
-  type ReplyEventBody,
   type ReplyMessage,
   replyMessage,
-  saidify,
-  timestamp,
-  verifyKeyOrder,
-} from "../messages/main.ts";
+} from "./message.ts";
+import { saidify } from "./said.ts";
 
 export interface ExchangeArgs {
   route: string;

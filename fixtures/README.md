@@ -33,7 +33,7 @@ uv run --no-project --python 3.14 --with keri==2.1.0.dev3 scripts/generate-route
 
 Each generator writes `keri-<version>` in the directory it is given, and replaces what was there for that version. The tests read every version they find.
 
-`gleif/` has the live logs of GLEIF Root, External and Internal. A new copy usually has more events, so update the sequence numbers in `src/core/verify.test.ts`. The timeline on the demo page shows the same files:
+`gleif/` has the live logs of GLEIF Root, External and Internal. A new copy usually has more events, so update the sequence numbers in `src/core/logs/verify.test.ts`. The timeline on the demo page shows the same files:
 
 ```sh
 node scripts/fetch-gleif.ts

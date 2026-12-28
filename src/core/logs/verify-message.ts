@@ -7,7 +7,7 @@ import {
   signedBody,
   verifyEventSaid,
 } from "../messages/main.ts";
-import { findSpeaker, type Identifier, type PendingEvent } from "./identifier.ts";
+import { getSpeaker, type Identifier, type PendingEvent } from "./identifier.ts";
 import { pendingMessage, SignedMessage } from "./signed-message.ts";
 
 /**
@@ -20,7 +20,7 @@ export function verifyMessage(message: RoutedMessage, sender: Identifier | Pendi
   }
 
   const named = message.endorsements.find(({ id }) => id === sender.id)?.establishment;
-  const speaker = findSpeaker(sender, named);
+  const speaker = getSpeaker(sender, named);
   const body = signedBody(message);
   verifyEventSaid(body);
 
