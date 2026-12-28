@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { Controller, MemoryKeystore } from "../src/controller/main.ts";
-import type { KeyEvent } from "../src/core/main.ts";
+import { digest, type KeyEvent } from "../src/core/main.ts";
 import { MemoryStore } from "../src/store/main.ts";
 import { startKeripyWitness } from "./utils.ts";
 
@@ -38,6 +38,29 @@ async function eventually<T>(read: () => Promise<T>, done: (value: T) => boolean
   }
   return value;
 }
+
+test("issues and revokes a credential with a KERIpy witness", async () => {
+  const wan = await startKeripyWitness({ signal });
+  const controller = createController();
+  await controller.introduce(wan.oobi);
+  const { id } = await controller.incept({ witnesses: [wan.aid] });
+  await receipt(controller, id);
+
+  const { vcp } = await controller.createRegistry(id);
+  await receipt(controller, id);
+  const { acdc } = await controller.issue({
+    id,
+    registry: vcp.body.i,
+    schema: digest("schema"),
+    claims: { name: "Alice" },
+  });
+  await receipt(controller, id);
+  assert.equal((await controller.loadCredential(acdc.body.d)).status, "issued");
+
+  await controller.revoke({ id, credential: acdc.body.d });
+  await receipt(controller, id);
+  assert.equal((await controller.loadCredential(acdc.body.d)).status, "revoked");
+});
 
 test("incepts, anchors and rotates with KERIpy witnesses", async () => {
   const [wan, wil, wes] = await Promise.all([

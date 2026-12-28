@@ -46,6 +46,7 @@ No network, no storage and no `node:` imports. The only dependencies are `@noble
 - `keri/controller` and `keri/witness` are the two sides of one protocol, and do not import each other. A witness does not ship what a controller needs, and the other way around. Both can use the `Store` of `keri/store`.
 - `Controller` takes the `id` of an identifier, and loads its log for each call. An `Identifier` that the caller holds may be older than the store, and signing from it would fork the log.
 - `Controller` claims the sequence number in the store before an event leaves it. An event that is not complete blocks the next one, and cannot be withdrawn, since a witness may have receipted it.
+- `Controller` stores a registry, an issuance or a revocation before it claims the sequence number of the event that anchors it, so that what the log anchors cannot get lost. One that never gets anchored does no harm, since `verify` does not accept it.
 - A `Keystore` signs, and never gives out a private key. It makes keys at random, and finds the next one by its digest, so nothing has to say which key belongs to which identifier.
 - `Controller` believes a location only when the one who is there has signed it.
 - `keri/witness` works with several workers on one store. It loads the log for each request, and claims the sequence number in the store before it signs.
@@ -61,7 +62,6 @@ No network, no storage and no `node:` imports. The only dependencies are `@noble
 ## Not included
 
 - A `Keystore` and a `Store` that last. The package only has those in memory
-- Registries and credentials in `Controller`. Make them with `keri`
 - Groups of identifiers. In `keri` a group is keys and a threshold, and `Controller` makes identifiers with one key
 - Recovery rotations, and groups of weights in a threshold
 - ACDC v2: SAIDs over the most compact form, and blinded registries

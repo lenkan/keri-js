@@ -1,10 +1,16 @@
 import { decodeUtf8 } from "../cesr/main.ts";
 import {
+  type Credential,
+  type CredentialMessage,
   digest,
   encode,
   type Identifier,
   type KeyEvent,
   type KeyEventMessage,
+  type Problem,
+  type Registry,
+  type RegistryInceptionEventBody,
+  type RegistryMessage,
   type RoutedEvent,
   type Verification,
   verify,
@@ -33,6 +39,14 @@ function logPrefix(id: string): string {
 
 function eventKey(id: string, sequence: number): string {
   return `${logPrefix(id)}${sequence.toString(16).padStart(ORDINAL_WIDTH, "0")}`;
+}
+
+function registryKey(id: string): string {
+  return `registry:${id}`;
+}
+
+function credentialPrefix(said: string): string {
+  return `credential:${said}:`;
 }
 
 function locationKey(id: string, scheme: string): string {
@@ -81,13 +95,64 @@ export class ControllerStorage {
   }
 
   async loadLog(id: string): Promise<StoredLog> {
+    const { identifiers, pending } = await this.verify(await this.#readAll(logPrefix(id)));
+    return { identifier: identifiers.get(id) ?? null, pending: pending.get(id) ?? null };
+  }
+
+  async saveRegistry(inception: RegistryMessage<RegistryInceptionEventBody>): Promise<void> {
+    await this.#store.put(registryKey(inception.body.i), encodeText(inception));
+  }
+
+  /** Null when it is not stored. Throws when the log of the issuer does not have the event that anchors it. */
+  async loadRegistry(id: string): Promise<Registry | null> {
+    const text = await this.#store.get(registryKey(id));
+    if (!text) {
+      return null;
+    }
+    const { registries, problems } = await this.#verifyWithIssuer(text);
+    return registries.get(id) ?? throwProblem(problems, id);
+  }
+
+  /** Each under its own digest: two processes can make a revocation at once, and only one of them gets anchored */
+  async saveCredential(said: string, messages: readonly (CredentialMessage | RegistryMessage)[]): Promise<void> {
+    for (const message of messages) {
+      const text = encodeText(message);
+      await this.#store.put(`${credentialPrefix(said)}${digest(text)}`, text);
+    }
+  }
+
+  /** Null when it is not stored. Throws when the log of the issuer does not have the event that anchors it. */
+  async loadCredential(said: string): Promise<Credential | null> {
+    const text = await this.#readAll(credentialPrefix(said));
+    if (!text) {
+      return null;
+    }
+    const { credentials, problems } = await this.#verifyWithIssuer(text);
+    return credentials.get(said) ?? throwProblem(problems, said);
+  }
+
+  /** With the stored log and registry of the issuer */
+  async #verifyWithIssuer(text: string): Promise<Verification> {
+    const { referenced } = await verify(text);
+
+    let inceptions = "";
+    const issuers: Identifier[] = [];
+    for (const id of referenced) {
+      inceptions += (await this.#store.get(registryKey(id))) ?? "";
+      const { identifier } = await this.loadLog(id);
+      if (identifier) {
+        issuers.push(identifier);
+      }
+    }
+    return verify(text + inceptions, issuers);
+  }
+
+  async #readAll(prefix: string): Promise<string> {
     let text = "";
-    for await (const { value } of this.#store.scan(logPrefix(id))) {
+    for await (const { value } of this.#store.scan(prefix)) {
       text += value;
     }
-
-    const { identifiers, pending } = await this.verify(text);
-    return { identifier: identifiers.get(id) ?? null, pending: pending.get(id) ?? null };
+    return text;
   }
 
   /** With the stored log of each delegator that something in `text` waits for */
@@ -133,6 +198,11 @@ export class ControllerStorage {
   }
 }
 
-function encodeText(message: KeyEventMessage): string {
+function encodeText(message: KeyEventMessage | CredentialMessage | RegistryMessage): string {
   return decodeUtf8(encode([message]));
+}
+
+function throwProblem(problems: readonly Problem[], subject: string): never {
+  const details = problems.filter((problem) => problem.subject === subject).map(({ detail }) => detail);
+  throw new Error(`${subject} is not complete: ${details.join(", ")}`);
 }

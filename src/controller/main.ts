@@ -7,7 +7,9 @@ export {
   type ControllerAnchorArgs,
   type ControllerInceptOptions,
   type ControllerInteractArgs,
+  type ControllerIssueArgs,
   type ControllerOptions,
+  type ControllerRevokeArgs,
   type ControllerRotateOptions,
   type ReceiptedEvent,
 } from "./controller.ts";
