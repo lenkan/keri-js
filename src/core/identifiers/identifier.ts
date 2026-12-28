@@ -14,6 +14,7 @@ import {
   type KeyEventBody,
   type KeyEventMessage,
   type ReceiptMessage,
+  requireMessage,
   type SourceSeal,
   signedBody,
 } from "../messages/main.ts";
@@ -67,6 +68,11 @@ export class Identifier {
     chains.set(this, entries);
   }
 
+  /** A new identifier, pending until it has its signatures and receipts: `from` makes the `Identifier` */
+  static incept(args: InceptArgs): PendingEvent {
+    return new Pending(follow([], createInception(args)));
+  }
+
   /** Throws when the event, or one before it, lacks something. */
   static from(event: PendingEvent): Identifier {
     return new Identifier(event);
@@ -92,8 +98,10 @@ export class Identifier {
     return new Pending(follow(getEntries(this), createRotation(this.state, args)));
   }
 
-  interact(anchors: readonly Seal[]): PendingEvent {
-    return new Pending(follow(getEntries(this), createInteraction(this.state, anchors)));
+  /** Anchors seals, or what has one, such as a pending `iss` */
+  interact(anchors: readonly (Seal | { readonly seal: Seal })[]): PendingEvent {
+    const seals = anchors.map((anchor) => ("seal" in anchor ? anchor.seal : anchor));
+    return new Pending(follow(getEntries(this), createInteraction(this.state, seals)));
   }
 
   exchange(args: ExchangeArgs): PendingMessage {
@@ -224,15 +232,12 @@ function getCommittedEntries(identifier: Identifier): Entries {
   return getEntries(identifier);
 }
 
-export function incept(args: InceptArgs): PendingEvent {
-  return new Pending(follow([], createInception(args)));
-}
-
 /**
  * An event made by someone else, as the next one of `identifier`, or as an inception without it. Signatures in
  * the message are verified and kept. An event that the log already has is accepted again.
  */
 export function propose(message: KeriMessage, identifier?: Identifier | PendingEvent | null): PendingEvent {
+  requireMessage(message);
   if (message.kind !== "key-event") {
     throw new Error(`A ${message.kind} message is not a key event`);
   }
@@ -428,6 +433,7 @@ function verifyComplete(entries: Entries): void {
 }
 
 function attachMessage(entries: Entries, message: KeriMessage): Entries {
+  requireMessage(message);
   if (message.kind === "key-event") {
     return mergeInto(entries, message);
   }

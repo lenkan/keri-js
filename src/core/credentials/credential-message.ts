@@ -8,13 +8,15 @@ import {
   type CredentialSubject,
   credentialMessage,
   encodeEvent,
+  isFieldMap,
   saidify,
+  signedBody,
   timestamp,
   verifyEventSaid,
   verifyKeyOrder,
 } from "../messages/main.ts";
 
-export interface CredentialMessageArgs {
+export interface IssueArgs {
   issuer: string;
   /** The identifier of the registry */
   registry: string;
@@ -23,7 +25,62 @@ export interface CredentialMessageArgs {
   claims: Record<string, unknown>;
   edges?: Record<string, unknown>;
   rules?: Record<string, unknown>;
+  /** Of the credential and of its issuance */
   timestamp?: Date;
+}
+
+/** What an ACDC says, without its log */
+export interface Container {
+  readonly said: string;
+  readonly schema: string;
+  readonly registry: string;
+  readonly issuer: string;
+  readonly issuee: string | null;
+  readonly timestamp: Date | null;
+  readonly claims: Record<string, unknown>;
+  readonly edges: Readonly<Record<string, string>>;
+  readonly rules: Readonly<Record<string, unknown>>;
+}
+
+/** Throws when its SAID is wrong, or when it is in no registry. */
+export function readCredential(message: CredentialMessage): Container {
+  const body = signedBody(message);
+  verifyCredentialSaid(body);
+  if (body.ri === undefined) {
+    throw new Error(`${body.d} has no registry`);
+  }
+
+  const timestamp = credentialTimestamp(body);
+  return {
+    said: body.d,
+    schema: body.s,
+    registry: body.ri,
+    issuer: body.i,
+    issuee: credentialIssuee(body),
+    timestamp: timestamp === null ? null : new Date(timestamp),
+    claims: Object.fromEntries(disclosedAttributes(body)),
+    edges: readEdges(body),
+    rules: readSection(body.r),
+  };
+}
+
+export function readEdges(body: CredentialBody): Record<string, string> {
+  const edges: Record<string, string> = {};
+  for (const [label, edge] of Object.entries(readSection(body.e))) {
+    if (isFieldMap(edge) && typeof edge.n === "string") {
+      edges[label] = edge.n;
+    }
+  }
+  return edges;
+}
+
+/** Without its SAID. Empty when it is left out, or not disclosed. */
+function readSection(section: CredentialBody["e" | "r"]): Record<string, unknown> {
+  if (!isFieldMap(section)) {
+    return {};
+  }
+  const { d: _, ...fields } = section;
+  return fields;
 }
 
 const SECTION_LABELS = ["a", "e", "r"];
@@ -39,18 +96,18 @@ function attributes(body: CredentialBody): Record<string, unknown> | null {
 }
 
 /** The claims an ACDC asserts, with the attribute section's metadata removed. */
-export function disclosedAttributes(body: CredentialBody): [string, unknown][] {
+function disclosedAttributes(body: CredentialBody): [string, unknown][] {
   return Object.entries(attributes(body) ?? {}).filter(([key]) => !ATTRIBUTE_METADATA.includes(key));
 }
 
 /** The identifier the credential was issued to, when the attribute section names one. */
-export function credentialIssuee(body: CredentialBody): string | null {
+function credentialIssuee(body: CredentialBody): string | null {
   const value = attributes(body)?.i;
   return typeof value === "string" ? value : null;
 }
 
 /** When the attribute section says it was made */
-export function credentialTimestamp(body: CredentialBody): string | null {
+function credentialTimestamp(body: CredentialBody): string | null {
   const value = attributes(body)?.dt;
   return typeof value === "string" ? value : null;
 }
@@ -84,10 +141,17 @@ export function verifyCredentialSaid(body: CredentialBody): void {
   verifyEventSaid(body);
 }
 
-export function createCredential(args: CredentialMessageArgs): CredentialMessage {
+export function createCredential(args: IssueArgs): CredentialMessage {
   const metadata = Object.keys(args.claims).find((name) => ATTRIBUTE_METADATA.includes(name));
   if (metadata) {
     throw new Error(`"${metadata}" is not a claim, it is a field of the attribute section`);
+  }
+
+  if (typeof args.issuer !== "string") {
+    throw new Error("The issuer is not a string, such as the `id` of an identifier");
+  }
+  if (typeof args.registry !== "string") {
+    throw new Error("The registry is not a string, such as the `id` of a registry");
   }
 
   // An object here would be written as `{}` without complaint

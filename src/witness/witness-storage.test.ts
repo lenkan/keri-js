@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
-import { generateKeyPair, incept } from "../core/main.ts";
+import { generateKeyPair, Identifier } from "../core/main.ts";
 import { MemoryStore } from "../store/main.ts";
 import { WitnessStorage } from "./witness-storage.ts";
 
-const { message } = incept({ keys: [generateKeyPair().publicKey], next: [] });
+const { message } = Identifier.incept({ keys: [generateKeyPair().publicKey], next: [] });
 
 describe(basename(import.meta.url), () => {
   test("should keep the newest thousand messages of a mailbox, and number the next one after them", async () => {

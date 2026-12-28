@@ -21,13 +21,13 @@ Runs on Node.js 22 or later, on Deno and in the browser.
 ### Create an identifier
 
 ```ts
-import { generateKeyPair, Identifier, incept } from "keri";
+import { generateKeyPair, Identifier } from "keri";
 
 const key0 = generateKeyPair();
 const key1 = generateKeyPair();
 
-const inception = incept({ keys: [key0.publicKey], next: [key1.publicKeyDigest] }).sign(key0);
-const alice = Identifier.from(inception);
+const icp = Identifier.incept({ keys: [key0.publicKey], next: [key1.publicKeyDigest] });
+const alice = Identifier.from(icp.sign(key0));
 alice.id; // "E…"
 ```
 
@@ -54,19 +54,21 @@ alice.commit(alice.interact([{ kind: "digest", digest: digest(document) }]).sign
 const key = await crypto.subtle.generateKey("Ed25519", false, ["sign"]);
 const publicKey = encodePublicKey(await crypto.subtle.exportKey("raw", key.publicKey));
 
-const inception = incept({ keys: [publicKey], next: [nextDigest] });
-const signature = new Uint8Array(await crypto.subtle.sign("Ed25519", key.privateKey, inception.raw));
-const alice = Identifier.from(inception.sign({ publicKey, signature }));
+const icp = Identifier.incept({ keys: [publicKey], next: [nextDigest] });
+const signature = new Uint8Array(await crypto.subtle.sign("Ed25519", key.privateKey, icp.raw));
+const alice = Identifier.from(icp.sign({ publicKey, signature }));
 ```
 
 ### Sign on several machines
 
 ```ts
 // On another machine: look at pending.anchors before you sign
+const [message] = await Array.fromAsync(parse(received));
 const pending = propose(message, alice); // without an identifier for an inception
 send(encode([pending.sign(myKey).message]));
 
 // Back at the one who proposed the event
+const [reply] = await Array.fromAsync(parse(replied));
 alice.commit(event.attach(reply));
 ```
 
@@ -80,48 +82,68 @@ const receiptor = createReceiptor({
   witnesses: { [w1]: "https://w1.example.com", [w2]: "https://w2.example.com", [w3]: "https://w3.example.com" },
 });
 
-let event = incept({ keys, next, witnesses: [w1, w2, w3], witnessThreshold: 2 }).sign(key0);
-// Store `event` before you send it, so that you never sign another one in its place
+let icp = Identifier.incept({ keys, next, witnesses: [w1, w2, w3], witnessThreshold: 2 }).sign(key0);
+// Store `icp` before you send it, so that you never sign another one in its place
 
-const { receipts, failures } = await receiptor.collect(event);
-event = event.attach(...receipts);
-const alice = Identifier.from(event);
+const { receipts, failures } = await receiptor.collect(icp);
+icp = icp.attach(...receipts);
+const alice = Identifier.from(icp);
 ```
 
-`collect` also gives each witness the receipts of the others, and the earlier events to one that lacks them. When `failures` leaves you with too few receipts, call it again. For a receipt that arrives after the commit, `alice.commit(event.attach(receipt))`.
+`collect` also gives each witness the receipts of the others, and the earlier events to one that lacks them. When `failures` leaves you with too few receipts, call it again. For a receipt that arrives after the commit, `alice.commit(icp.attach(receipt))`.
 
 ### Delegate
 
 ```ts
-const event = incept({ keys, next, delegator: company.id }).sign(key0);
+const dip = Identifier.incept({ keys, next, delegator: company.id }).sign(key0);
 
-company.commit(company.interact([event.seal]).sign(companyKey));
-const team = Identifier.from(event.anchor(company));
+company.commit(company.interact([dip]).sign(companyKey));
+const team = Identifier.from(dip.anchor(company));
 ```
 
 ### Issue and revoke a credential
 
-A registry and an issuance are not signed. The issuer anchors them in its log instead.
+There are three kinds of log. `from` starts one, and `commit` continues it.
+
+| Log           | First event                   | It needs                           | `from` gives                 | Next events                    |
+| ------------- | ----------------------------- | ---------------------------------- | ---------------------------- | ------------------------------ |
+| Key event log | `icp = Identifier.incept(…)`  | signatures, receipts               | `Identifier.from(icp)`       | `alice.commit(rot)`            |
+| Registry      | `vcp = Registry.incept(acme)` | an anchor in the log of the issuer | `Registry.from(vcp, acme)`   | none                           |
+| Credential    | `iss = Credential.issue(…)`   | an anchor in the log of the issuer | `Credential.from(iss, acme)` | `credential.commit(rev, acme)` |
+
+`vcp`, `iss` and `rev` are not signed. The issuer anchors them in its log instead. A `Credential` is the ACDC together with its issuance and revocation. The ACDC alone is `credential.acdc`, or `iss.acdc` before it is anchored, and its fields are in `acdc.body`.
 
 ```ts
-import { createRegistry, encode, Issuance, issue, Registry, SignedMessage } from "keri";
+import { Credential, encode, Registry, SignedMessage } from "keri";
 import { grant } from "keri/ipex";
 
-const creating = createRegistry(issuer);
-issuer.commit(issuer.interact([creating.seal]).sign(key0));
-const registry = Registry.from(creating.anchor(issuer));
+// Once
+const vcp = Registry.incept(acme);
+acme.commit(acme.interact([vcp]).sign(key0));
+const registry = Registry.from(vcp, acme);
 
-const issuing = issue({ registry, schema, issuee: holder, claims: { LEI: "5493001KJTIIGC8Y1R17" } });
-issuer.commit(issuer.interact([issuing.seal]).sign(key0));
-const issuance = Issuance.from(issuing.anchor(issuer));
+const iss = Credential.issue({
+  issuer: acme.id,
+  registry: registry.id,
+  schema,
+  issuee: holder,
+  claims: { LEI: "5493001KJTIIGC8Y1R17" },
+});
+acme.commit(acme.interact([iss]).sign(key0));
+const credential = Credential.from(iss, acme);
 
-const message = SignedMessage.from(issuer.exchange(grant({ issuance, recipient: holder })).sign(key0));
-send(encode([issuer, registry, message]));
+const message = SignedMessage.from(acme.exchange(grant({ credential, recipient: holder })).sign(key0));
+send(encode([acme, registry, message]));
 
-const revoking = issuance.revoke();
-issuer.commit(issuer.interact([revoking.seal]).sign(key0));
-issuance.commit(revoking.anchor(issuer));
+const rev = credential.revoke();
+acme.commit(acme.interact([rev]).sign(key0));
+credential.commit(rev, acme);
+credential.status; // "revoked"
 ```
+
+Store `vcp`, `iss` and `rev` with `encode` before you anchor them, so that what the log of the issuer anchors cannot get lost. `encode([iss])` has the ACDC too, and `verify` finds the anchor when you load them.
+
+Anchor one of them in each interaction. KERIpy does not accept a registry or credential event that shares one with another seal.
 
 The holder answers with `holder.exchange(admit(message.said))`. `exchange`, `reply` and `query` on an identifier make any other signed message.
 
@@ -135,27 +157,27 @@ const known = await verify(stored);
 const result = await verify(received, known);
 
 result.identifiers; // by their `id`, as are `pending` and `registries`
-result.issuances; // by the SAID of the credential
+result.credentials; // by their `said`
 result.messages; // signed messages that are new
 result.changed; // the keys of what to store
 result.problems; // what did not verify, as { kind, subject, detail }
 
 const message = result.messages.find(({ route }) => route === "/ipex/grant");
 const presented = message && readGrant(message);
-const issuance = presented && result.issuances.get(presented.credentialSaid);
-issuance?.status; // "issued", and no issuance when the credential did not verify
+const credential = presented && result.credentials.get(presented.credentialSaid);
+credential?.status; // "issued", and no credential when it did not verify
 ```
 
 Then check what `verify` cannot know:
 
-- You trust `issuance.credential.issuer`, and `schema` is the one you expect. Claims are not validated against it.
+- You trust `credential.issuer`, and `schema` is the one you expect. Claims are not validated against it.
 - `presented.recipient` is you.
 - `presented.sender` is the issuee when a credential is presented, or the issuer when it is issued to you.
 - `message.current` is true. Otherwise it is signed with keys that have been rotated away.
 
-Always pass what you know. It wins over what you receive, so nobody can hide a revocation you have seen. Without it, a sender can leave the revocation out, together with the event of the issuer that anchors it, and the credential looks issued. When the log of the issuer has that event and the revocation is missing, the credential is not in `issuances`, and `problems` says why.
+Always pass what you know. It wins over what you receive, so nobody can hide a revocation you have seen. Without it, a sender can leave the revocation out, together with the event of the issuer that anchors it, and the credential looks issued. When the log of the issuer has that event and the revocation is missing, the credential is not in `credentials`, and `problems` says why.
 
-`result` is what you know the next time. Keep it only when you accept what you received: anyone can make an identifier that verifies. It has the identifiers, pending events, registries and issuances of both, but not a message or a credential that could not be verified yet. `known` can also be a list, such as `[alice]`.
+`result` is what you know the next time. Keep it only when you accept what you received: anyone can make an identifier that verifies. It has the identifiers, pending events, registries and credentials of both, but not a message or a credential that could not be verified yet. `known` can also be a list, such as `[alice]`.
 
 ### Save and restore
 
@@ -264,7 +286,7 @@ A deployment needs a durable `Store`, such as the one over Deno KV in [`examples
 
 ## Compatibility
 
-Tested against KERIpy 1.3.6, and 2.1.0.dev3 for KERI v2. `incept({ version: 2 })` makes a v2 log. Credentials are v1 only.
+Tested against KERIpy 1.3.6, and 2.1.0.dev3 for KERI v2. `Identifier.incept({ version: 2 })` makes a v2 log. Credentials are v1 only.
 
 Not supported: keys other than Ed25519, groups of weights in a threshold, and recovery rotations. [`docs/specs`](docs/specs) has the details.
 

@@ -2,13 +2,10 @@ import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
 import {
-  createRegistry,
+  Credential,
   encode,
   generateKeyPair,
   Identifier,
-  Issuance,
-  incept,
-  issue,
   Registry,
   type Seal,
   SignedMessage,
@@ -21,59 +18,58 @@ const HOLDER = "EK6sRsUxUa4baTVYf_e2ketpucvddhhKHStYA7ho4foC";
 const GRANT = "EEXV71avZSL6fKJnQky_oxHqRPlNYR3zNGD-OpJe0DJa";
 const [key, next] = [generateKeyPair(), generateKeyPair()];
 
-function anchor(issuer: Identifier, seal: Seal): Identifier {
-  return Identifier.from(issuer.interact([seal]).sign(key));
+function anchor(issuer: Identifier, event: { seal: Seal }): Identifier {
+  return Identifier.from(issuer.interact([event]).sign(key));
 }
 
 function issued() {
-  let issuer = Identifier.from(incept({ keys: [key.publicKey], next: [next.publicKeyDigest] }).sign(key));
-  const creating = createRegistry(issuer);
-  issuer = anchor(issuer, creating.seal);
-  const registry = Registry.from(creating.anchor(issuer));
-  const issuing = issue({ registry, schema: SCHEMA, issuee: HOLDER, claims: {} });
-  issuer = anchor(issuer, issuing.seal);
-  return { issuer, issuance: Issuance.from(issuing.anchor(issuer)) };
+  let issuer = Identifier.from(Identifier.incept({ keys: [key.publicKey], next: [next.publicKeyDigest] }).sign(key));
+  const vcp = Registry.incept(issuer);
+  issuer = anchor(issuer, vcp);
+  const iss = Credential.issue({ issuer: issuer.id, registry: vcp.id, schema: SCHEMA, issuee: HOLDER, claims: {} });
+  issuer = anchor(issuer, iss);
+  return { issuer, credential: Credential.from(iss, issuer) };
 }
 
 describe(basename(import.meta.url), () => {
   describe("grant", () => {
     test("should be read back from the signed message", () => {
-      const { issuer, issuance } = issued();
-      const granting = issuer.exchange(grant({ issuance, recipient: HOLDER, note: "Your LEI" }));
-      const message = SignedMessage.from(granting.sign(key));
+      const { issuer, credential } = issued();
+      const exn = issuer.exchange(grant({ credential, recipient: HOLDER, note: "Your LEI" }));
+      const message = SignedMessage.from(exn.sign(key));
 
       assert.deepEqual(readGrant(message), {
         said: message.said,
         sender: issuer.id,
         recipient: HOLDER,
         note: "Your LEI",
-        credentialSaid: issuance.credential.said,
+        credentialSaid: credential.said,
       });
     });
 
-    test("should give no issuance to verify without the registry of the credential", async () => {
-      const { issuer, issuance } = issued();
-      const granting = issuer.exchange(grant({ issuance, recipient: HOLDER }));
+    test("should give no credential to verify without its registry", async () => {
+      const { issuer, credential } = issued();
+      const exn = issuer.exchange(grant({ credential, recipient: HOLDER }));
 
-      const result = await verify(encode([issuer, SignedMessage.from(granting.sign(key))]));
+      const result = await verify(encode([issuer, SignedMessage.from(exn.sign(key))]));
 
-      assert.equal(readGrant(result.messages[0])?.credentialSaid, issuance.credential.said);
-      assert.equal(result.issuances.size, 0);
+      assert.equal(readGrant(result.messages[0])?.credentialSaid, credential.said);
+      assert.equal(result.credentials.size, 0);
     });
 
     test("should embed the credential, its issuance and the event that anchors it", () => {
-      const { issuance } = issued();
-      const [acdc, iss] = issuance.messages;
+      const { credential } = issued();
+      const [acdc, iss] = credential.messages;
 
-      assert.deepEqual(grant({ issuance, recipient: HOLDER }).embeds, { acdc, iss, anc: issuance.anchor });
+      assert.deepEqual(grant({ credential, recipient: HOLDER }).embeds, { acdc, iss, anc: credential.anchor });
     });
 
     test("should throw on a credential that is revoked", () => {
-      const { issuer, issuance } = issued();
-      const revoking = issuance.revoke();
-      const revoked = Issuance.from(revoking.anchor(anchor(issuer, revoking.seal)));
+      const { issuer, credential } = issued();
+      const rev = credential.revoke();
+      credential.commit(rev, anchor(issuer, rev));
 
-      assert.throws(() => grant({ issuance: revoked, recipient: HOLDER }), /is revoked/);
+      assert.throws(() => grant({ credential, recipient: HOLDER }), /is revoked/);
     });
   });
 
@@ -112,8 +108,8 @@ describe(basename(import.meta.url), () => {
 
   describe("readAdmit", () => {
     test("should give null for another message", () => {
-      const { issuer, issuance } = issued();
-      const message = issuer.exchange(grant({ issuance, recipient: HOLDER }));
+      const { issuer, credential } = issued();
+      const message = issuer.exchange(grant({ credential, recipient: HOLDER }));
 
       assert.equal(readAdmit(SignedMessage.from(message.sign(key))), null);
     });

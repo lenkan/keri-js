@@ -1,4 +1,4 @@
-/** What the events of registries and issuances share: they are not signed, and count when the issuer has anchored them. */
+/** What the events of registries and credentials share: they are not signed, and count when the issuer has anchored them. */
 import { attachSourceSeal, type EventSeal, findAnchoring, type Identifier } from "../identifiers/main.ts";
 import {
   type KeriMessage,
@@ -14,7 +14,6 @@ export interface Transaction<Result> {
   /** The messages of the log before this event */
   readonly before: readonly KeriMessage[];
   readonly finish: (anchoring: KeyEventMessage) => Result;
-  readonly anchoring: KeyEventMessage | null;
 }
 
 export class PendingTransaction<Result> {
@@ -30,23 +29,17 @@ export class PendingTransaction<Result> {
   }
 
   get messages(): readonly KeriMessage[] {
-    const { before, event, anchoring } = this.transaction;
-    return [...before, anchoring ? seal(event, anchoring) : event];
+    const { before, event } = this.transaction;
+    return [...before, event];
   }
 }
 
-export function anchorTransaction<Result>(transaction: Transaction<Result>, issuer: Identifier): Transaction<Result> {
+/** Throws when the issuer has not anchored it. */
+export function finish<Result>(transaction: Transaction<Result>, issuer: Identifier): Result {
   if (issuer.id !== transaction.issuer) {
     throw new Error(`The issuer is ${transaction.issuer}, not ${issuer.id}`);
   }
-  return { ...transaction, anchoring: requireAnchoring(issuer, signedBody(transaction.event)) };
-}
-
-export function finish<Result>({ event, issuer, anchoring, finish }: Transaction<Result>): Result {
-  if (!anchoring) {
-    throw new Error(`${signedBody(event).d} needs an anchor from ${issuer}`);
-  }
-  return finish(anchoring);
+  return transaction.finish(requireAnchoring(issuer, signedBody(transaction.event)));
 }
 
 function requireAnchoring(issuer: Identifier, event: RegistryEventBody): KeyEventMessage {

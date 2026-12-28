@@ -1,8 +1,7 @@
 import {
   digest,
-  type Identifier,
+  Identifier,
   type InceptArgs,
-  incept,
   type PendingEvent,
   type PendingMessage,
   propose,
@@ -36,7 +35,7 @@ export type ControllerRotateOptions = Omit<RotateArgs, "keys" | "threshold" | "n
 
 export interface ControllerInteractArgs {
   id: string;
-  anchors: readonly Seal[];
+  anchors: readonly (Seal | { readonly seal: Seal })[];
 }
 
 export interface ControllerAnchorArgs {
@@ -81,7 +80,7 @@ export class Controller {
     const keys = [await this.#keystore.create({ nonTransferable })];
     const next = nonTransferable ? [] : [digest(await this.#keystore.create())];
 
-    return this.#start(incept({ ...rest, keys, next }));
+    return this.#start(Identifier.incept({ ...rest, keys, next }));
   }
 
   /** To the next keys, which the last establishment event committed to */

@@ -4,12 +4,11 @@ import { describe, test } from "node:test";
 import { readFixture } from "../../test_utils/fixture.ts";
 import { bodies } from "../../test_utils/samples.ts";
 import { decodePrimitive, encodePrimitive, indexedSignatures } from "../cesr/main.ts";
-import { createRegistry, Issuance, issue, Registry } from "./credentials/main.ts";
+import { Credential, copyCredential, type PendingRevocation, Registry } from "./credentials/main.ts";
 import {
   createInception,
   createReceipt,
   Identifier,
-  incept,
   type PendingEvent,
   type Seal,
   SignedMessage,
@@ -27,15 +26,15 @@ function sign(event: PendingEvent): Identifier {
 }
 
 function createIdentifier(version: 1 | 2 = 1): Identifier {
-  return sign(incept({ version, keys: [first.publicKey], next: [second.publicKeyDigest] }));
+  return sign(Identifier.incept({ version, keys: [first.publicKey], next: [second.publicKeyDigest] }));
 }
 
-function anchor(identifier: Identifier, seal: Seal): Identifier {
+function anchor(identifier: Identifier, seal: Seal | { seal: Seal }): Identifier {
   return sign(identifier.interact([seal]));
 }
 
 function witnessed(): PendingEvent {
-  const inception = incept({
+  const inception = Identifier.incept({
     keys: [first.publicKey],
     next: [second.publicKeyDigest],
     witnesses: [w1.publicKey, w2.publicKey],
@@ -60,15 +59,25 @@ function forged(message: KeyEventMessage): KeyEventMessage {
   return { ...message, signatures: [encodePrimitive(indexedSignatures, { code, value: flipped, index })] };
 }
 
+function issue(issuer: Identifier, registry: Registry, claims: Record<string, unknown>) {
+  return Credential.issue({ issuer: issuer.id, registry: registry.id, schema: SCHEMA, claims });
+}
+
 function issued() {
   let issuer = createIdentifier();
-  const creating = createRegistry(issuer);
-  issuer = anchor(issuer, creating.seal);
-  const registry = Registry.from(creating.anchor(issuer));
+  const vcp = Registry.incept(issuer);
+  issuer = anchor(issuer, vcp);
+  const registry = Registry.from(vcp, issuer);
 
-  const issuing = issue({ registry, schema: SCHEMA, claims: { LEI: "1" } });
-  issuer = anchor(issuer, issuing.seal);
-  return { issuer, registry, credential: issuing.credential, issuance: Issuance.from(issuing.anchor(issuer)) };
+  const iss = issue(issuer, registry, { LEI: "1" });
+  issuer = anchor(issuer, iss);
+  return { issuer, registry, credential: Credential.from(iss, issuer) };
+}
+
+function revokedCopy(credential: Credential, rev: PendingRevocation, issuer: Identifier): Credential {
+  const copy = copyCredential(credential);
+  copy.commit(rev, issuer);
+  return copy;
 }
 
 describe(basename(import.meta.url), () => {
@@ -150,7 +159,7 @@ describe(basename(import.meta.url), () => {
 
     test("should verify an identifier in the input, and only take a known one as it is", async () => {
       const company = createIdentifier();
-      const dip = incept({ keys: [second.publicKey], next: [third.publicKeyDigest], delegator: company.id });
+      const dip = Identifier.incept({ keys: [second.publicKey], next: [third.publicKeyDigest], delegator: company.id });
       const event = dip.sign(second);
       const team = Identifier.from(event.anchor(anchor(company, event.seal)));
 
@@ -164,14 +173,14 @@ describe(basename(import.meta.url), () => {
       assert.equal(known.pending.size, 0);
     });
 
-    test("should not change an issuance when the one in the result is revoked", async () => {
-      const { issuer, registry, issuance, credential } = issued();
-      const revoking = issuance.revoke();
-      const result = await verify([], [issuer, registry, issuance]);
+    test("should not change a credential when the one in the result is revoked", async () => {
+      const { issuer, registry, credential } = issued();
+      const rev = credential.revoke();
+      const result = await verify([], [issuer, registry, credential]);
 
-      result.issuances.get(credential.said)?.commit(revoking.anchor(anchor(issuer, revoking.seal)));
+      result.credentials.get(credential.said)?.commit(rev, anchor(issuer, rev));
 
-      assert.equal(issuance.status, "issued");
+      assert.equal(credential.status, "issued");
     });
   });
 
@@ -408,7 +417,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should give a delegated log that its delegator has anchored", async () => {
-      const dip = incept({
+      const dip = Identifier.incept({
         keys: [second.publicKey],
         next: [third.publicKeyDigest],
         delegator: createIdentifier().id,
@@ -423,7 +432,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should anchor a delegated inception that has events after it", async () => {
-      const dip = incept({
+      const dip = Identifier.incept({
         keys: [second.publicKey],
         next: [third.publicKeyDigest],
         delegator: createIdentifier().id,
@@ -441,7 +450,11 @@ describe(basename(import.meta.url), () => {
 
     test("should give a delegated log as pending until its delegator has anchored it", async () => {
       const delegator = createIdentifier();
-      const dip = incept({ keys: [second.publicKey], next: [third.publicKeyDigest], delegator: delegator.id });
+      const dip = Identifier.incept({
+        keys: [second.publicKey],
+        next: [third.publicKeyDigest],
+        delegator: delegator.id,
+      });
       const delegate = dip.sign(second);
 
       const result = await verify(encode([delegator, delegate]));
@@ -452,7 +465,7 @@ describe(basename(import.meta.url), () => {
 
     test("should commit a delegated log when the log of its delegator arrives later", async () => {
       const company = createIdentifier();
-      const dip = incept({ keys: [second.publicKey], next: [third.publicKeyDigest], delegator: company.id });
+      const dip = Identifier.incept({ keys: [second.publicKey], next: [third.publicKeyDigest], delegator: company.id });
       const delegate = dip.sign(second);
       const earlier = await verify(encode([delegate]));
 
@@ -466,7 +479,11 @@ describe(basename(import.meta.url), () => {
 
     test("should not commit a delegated log that is not signed when its delegator has anchored it", async () => {
       const company = createIdentifier();
-      const delegate = incept({ keys: [second.publicKey], next: [third.publicKeyDigest], delegator: company.id });
+      const delegate = Identifier.incept({
+        keys: [second.publicKey],
+        next: [third.publicKeyDigest],
+        delegator: company.id,
+      });
       const earlier = await verify(encode([delegate]));
 
       const result = await verify(encode([anchor(company, delegate.seal)]), earlier);
@@ -476,13 +493,13 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should report a delegated log whose delegator does not delegate", async () => {
-      const inception = incept({
+      const inception = Identifier.incept({
         keys: [first.publicKey],
         next: [second.publicKeyDigest],
         doNotDelegate: true,
       });
       const company = sign(inception);
-      const dip = incept({ keys: [second.publicKey], next: [third.publicKeyDigest], delegator: company.id });
+      const dip = Identifier.incept({ keys: [second.publicKey], next: [third.publicKeyDigest], delegator: company.id });
       const delegate = dip.sign(second);
 
       const result = await verify(encode([anchor(company, delegate.seal), delegate]));
@@ -493,13 +510,13 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should not report that again for input that has nothing to do with it", async () => {
-      const inception = incept({
+      const inception = Identifier.incept({
         keys: [first.publicKey],
         next: [second.publicKeyDigest],
         doNotDelegate: true,
       });
       const company = sign(inception);
-      const dip = incept({ keys: [second.publicKey], next: [third.publicKeyDigest], delegator: company.id });
+      const dip = Identifier.incept({ keys: [second.publicKey], next: [third.publicKeyDigest], delegator: company.id });
       const delegate = dip.sign(second);
       const earlier = await verify(encode([company, delegate]));
 
@@ -511,70 +528,70 @@ describe(basename(import.meta.url), () => {
     });
   });
 
-  describe("registries and issuances", () => {
-    test("should give the issuance of a credential", async () => {
-      const { issuer, registry, credential, issuance } = issued();
+  describe("registries and credentials", () => {
+    test("should give a credential", async () => {
+      const { issuer, registry, credential } = issued();
 
-      const result = await verify(encode([issuer, registry, issuance]));
+      const result = await verify(encode([issuer, registry, credential]));
 
       assert.deepEqual(result.problems, []);
       assert.equal(result.registries.get(registry.id)?.issuer, issuer.id);
-      assert.deepEqual(result.issuances.get(credential.said)?.credential.claims, { LEI: "1" });
-      assert.equal(result.issuances.get(credential.said)?.status, "issued");
+      assert.deepEqual(result.credentials.get(credential.said)?.claims, { LEI: "1" });
+      assert.equal(result.credentials.get(credential.said)?.status, "issued");
     });
 
-    test("should revoke an issuance from an earlier result", async () => {
-      const { issuer, registry, credential, issuance } = issued();
-      const earlier = await verify(encode([issuer, registry, issuance]));
-      const revoking = issuance.revoke();
-      const revoked = Issuance.from(revoking.anchor(anchor(issuer, revoking.seal)));
+    test("should revoke a credential from an earlier result", async () => {
+      const { issuer, registry, credential } = issued();
+      const earlier = await verify(encode([issuer, registry, credential]));
+      const rev = credential.revoke();
+      const revoked = revokedCopy(credential, rev, anchor(issuer, rev));
 
-      const result = await verify(encode([anchor(issuer, revoking.seal), revoked]), earlier);
+      const result = await verify(encode([anchor(issuer, rev), revoked]), earlier);
 
       assert.deepEqual(result.problems, []);
-      assert.equal(result.issuances.get(credential.said)?.status, "revoked");
+      assert.equal(result.credentials.get(credential.said)?.status, "revoked");
       assert.deepEqual([...result.changed], [issuer.id, credential.said]);
     });
 
-    test("should report an issuance that the issuer has not anchored", async () => {
-      const { registry, credential, issuance } = issued();
+    test("should report a credential that the issuer has not anchored", async () => {
+      const { registry, credential } = issued();
       const issuer = createIdentifier();
 
-      const result = await verify(encode([issuer, registry, issuance]));
+      const result = await verify(encode([issuer, registry, credential]));
 
-      assert.equal(result.issuances.size, 0);
-      assert.ok(result.problems.some(({ kind, subject }) => kind === "issuance" && subject === credential.said));
+      assert.equal(result.credentials.size, 0);
+      assert.ok(result.problems.some(({ kind, subject }) => kind === "credential" && subject === credential.said));
     });
 
     test("should report a revocation that the issuer has not anchored, and keep it issued", async () => {
-      const { issuer, registry, credential, issuance } = issued();
-      const revoking = issuance.revoke();
-      const revoked = Issuance.from(revoking.anchor(anchor(issuer, revoking.seal)));
+      const { issuer, registry, credential } = issued();
+      const rev = credential.revoke();
+      const revoked = revokedCopy(credential, rev, anchor(issuer, rev));
 
       const result = await verify(encode([issuer, registry, revoked]));
 
       assert.match(result.problems[0].detail, /has not anchored/);
-      assert.equal(result.issuances.get(credential.said)?.status, "issued");
+      assert.equal(result.credentials.get(credential.said)?.status, "issued");
     });
 
     test("should refuse a credential when the issuer has anchored a revocation that is left out", async () => {
-      const { issuer, registry, credential, issuance } = issued();
-      const later = anchor(issuer, issuance.revoke().seal);
+      const { issuer, registry, credential } = issued();
+      const later = anchor(issuer, credential.revoke());
 
-      const result = await verify(encode([later, registry, issuance]));
+      const result = await verify(encode([later, registry, credential]));
 
       const detail = `${issuer.id} has revoked it, and the revocation is not in the input`;
-      assert.equal(result.issuances.size, 0);
-      assert.deepEqual(result.problems, [{ kind: "issuance", subject: credential.said, detail }]);
+      assert.equal(result.credentials.size, 0);
+      assert.deepEqual(result.problems, [{ kind: "credential", subject: credential.said, detail }]);
     });
 
     test("should refuse one that is known when only the log of its issuer is newer", async () => {
-      const { issuer, registry, credential, issuance } = issued();
-      const later = anchor(issuer, issuance.revoke().seal);
+      const { issuer, registry, credential } = issued();
+      const later = anchor(issuer, credential.revoke());
 
-      const result = await verify(encode([later]), [issuer, registry, issuance]);
+      const result = await verify(encode([later]), [issuer, registry, credential]);
 
-      assert.equal(result.issuances.size, 0);
+      assert.equal(result.credentials.size, 0);
       assert.deepEqual(
         result.problems.map(({ subject }) => subject),
         [credential.said],
@@ -582,115 +599,115 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should refuse it again in the next call, and take it with its revocation", async () => {
-      const { issuer, registry, credential, issuance } = issued();
-      const revoking = issuance.revoke();
-      const later = anchor(issuer, revoking.seal);
-      const earlier = await verify(encode([later]), [issuer, registry, issuance]);
+      const { issuer, registry, credential } = issued();
+      const rev = credential.revoke();
+      const later = anchor(issuer, rev);
+      const earlier = await verify(encode([later]), [issuer, registry, credential]);
 
-      const without = await verify(encode([issuer, registry, issuance]), earlier);
-      const complete = await verify(encode([Issuance.from(revoking.anchor(later))]), without);
+      const without = await verify(encode([issuer, registry, credential]), earlier);
+      const complete = await verify(encode([revokedCopy(credential, rev, later)]), without);
 
-      assert.equal(without.issuances.size, 0);
+      assert.equal(without.credentials.size, 0);
       assert.equal(without.problems.length, 1);
       assert.deepEqual(complete.problems, []);
-      assert.equal(complete.issuances.get(credential.said)?.status, "revoked");
+      assert.equal(complete.credentials.get(credential.said)?.status, "revoked");
     });
 
     test("should keep a known credential revoked when the input leaves out the revocation", async () => {
-      const { issuer, registry, credential, issuance } = issued();
-      const revoking = issuance.revoke();
-      const later = anchor(issuer, revoking.seal);
-      const revoked = Issuance.from(revoking.anchor(later));
+      const { issuer, registry, credential } = issued();
+      const rev = credential.revoke();
+      const later = anchor(issuer, rev);
+      const revoked = revokedCopy(credential, rev, later);
       const earlier = await verify(encode([later, registry, revoked]));
 
-      const result = await verify(encode([issuer, registry, issuance]), earlier);
+      const result = await verify(encode([issuer, registry, credential]), earlier);
 
-      assert.equal(result.issuances.get(credential.said)?.status, "revoked");
+      assert.equal(result.credentials.get(credential.said)?.status, "revoked");
     });
 
     test("should keep the other credentials of an issuer that has revoked one", async () => {
-      const { issuer, registry, issuance } = issued();
-      const issuing = issue({ registry, schema: SCHEMA, claims: { LEI: "2" } });
-      const later = anchor(anchor(issuer, issuing.seal), issuance.revoke().seal);
-      const other = Issuance.from(issuing.anchor(later));
+      const { issuer, registry, credential } = issued();
+      const iss = issue(issuer, registry, { LEI: "2" });
+      const later = anchor(anchor(issuer, iss), credential.revoke());
+      const other = Credential.from(iss, later);
 
-      const result = await verify(encode([later, registry, issuance, other]));
+      const result = await verify(encode([later, registry, credential, other]));
 
-      assert.deepEqual([...result.issuances.keys()], [issuing.credential.said]);
+      assert.deepEqual([...result.credentials.keys()], [other.said]);
     });
 
     test("should find the revocation that is anchored after one that is not", async () => {
-      const { issuer, registry, credential, issuance } = issued();
-      const [stray] = issuance.revoke({ timestamp: new Date("2020-01-01") }).messages.slice(-1);
-      const revoking = issuance.revoke();
-      const later = anchor(issuer, revoking.seal);
-      const revoked = Issuance.from(revoking.anchor(later));
+      const { issuer, registry, credential } = issued();
+      const [stray] = credential.revoke({ timestamp: new Date("2020-01-01") }).messages.slice(-1);
+      const rev = credential.revoke();
+      const later = anchor(issuer, rev);
+      const revoked = revokedCopy(credential, rev, later);
 
       const result = await verify(encode([later, registry, stray, revoked]));
 
       assert.deepEqual(result.problems, []);
-      assert.equal(result.issuances.get(credential.said)?.status, "revoked");
-      assert.deepEqual(result.issuances.get(credential.said)?.revokedAt, revoked.revokedAt);
+      assert.equal(result.credentials.get(credential.said)?.status, "revoked");
+      assert.deepEqual(result.credentials.get(credential.said)?.revokedAt, revoked.revokedAt);
     });
 
-    test("should find it for an issuance that is known", async () => {
-      const { issuer, registry, credential, issuance } = issued();
-      const [stray] = issuance.revoke({ timestamp: new Date("2020-01-01") }).messages.slice(-1);
-      const revoking = issuance.revoke();
-      const later = anchor(issuer, revoking.seal);
-      const revoked = Issuance.from(revoking.anchor(later));
+    test("should find it for a credential that is known", async () => {
+      const { issuer, registry, credential } = issued();
+      const [stray] = credential.revoke({ timestamp: new Date("2020-01-01") }).messages.slice(-1);
+      const rev = credential.revoke();
+      const later = anchor(issuer, rev);
+      const revoked = revokedCopy(credential, rev, later);
 
-      const result = await verify(encode([later, stray, revoked]), [issuer, registry, issuance]);
+      const result = await verify(encode([later, stray, revoked]), [issuer, registry, credential]);
 
       assert.deepEqual(result.problems, []);
-      assert.equal(result.issuances.get(credential.said)?.status, "revoked");
+      assert.equal(result.credentials.get(credential.said)?.status, "revoked");
     });
 
     test("should find the issuance after one with a changed date", async () => {
-      const { issuer, registry, credential, issuance } = issued();
+      const { issuer, registry, credential } = issued();
       const decoder = new TextDecoder();
-      const changed = decoder.decode(encode([issuance.messages[1]])).replace(/"dt":"\d{4}/, '"dt":"2020');
+      const changed = decoder.decode(encode([credential.messages[1]])).replace(/"dt":"\d{4}/, '"dt":"2020');
 
-      const result = await verify(changed + decoder.decode(encode([issuer, registry, issuance])));
+      const result = await verify(changed + decoder.decode(encode([issuer, registry, credential])));
 
       assert.deepEqual(result.problems, []);
-      assert.deepEqual(result.issuances.get(credential.said)?.issuedAt, issuance.issuedAt);
+      assert.deepEqual(result.credentials.get(credential.said)?.issuedAt, credential.issuedAt);
     });
 
     test("should report a credential with a changed claim", async () => {
-      const { issuer, registry, credential, issuance } = issued();
-      const stream = new TextDecoder().decode(encode([issuer, registry, issuance])).replace('"LEI":"1"', '"LEI":"2"');
+      const { issuer, registry, credential } = issued();
+      const stream = new TextDecoder().decode(encode([issuer, registry, credential])).replace('"LEI":"1"', '"LEI":"2"');
 
       const result = await verify(stream);
 
-      assert.equal(result.issuances.size, 0);
-      assert.ok(result.problems.some(({ kind, subject }) => kind === "issuance" && subject === credential.said));
+      assert.equal(result.credentials.size, 0);
+      assert.ok(result.problems.some(({ kind, subject }) => kind === "credential" && subject === credential.said));
     });
 
     test("should report an issuance without its credential", async () => {
-      const { issuer, registry, issuance } = issued();
+      const { issuer, registry, credential } = issued();
 
-      const result = await verify(encode([issuer, registry, ...issuance.messages.slice(1)]));
+      const result = await verify(encode([issuer, registry, ...credential.messages.slice(1)]));
 
-      assert.equal(result.issuances.size, 0);
+      assert.equal(result.credentials.size, 0);
       assert.match(result.problems[0].detail, /The credential is not in the input/);
     });
 
     test("should report a credential without its issuance", async () => {
       const { issuer, registry, credential } = issued();
 
-      const result = await verify(encode([issuer, registry, credential]));
+      const result = await verify(encode([issuer, registry, credential.acdc]));
 
-      assert.equal(result.issuances.size, 0);
+      assert.equal(result.credentials.size, 0);
       assert.match(result.problems[0].detail, /Its issuance is not in the input/);
     });
 
-    test("should report an issuance in a registry that it does not know", async () => {
-      const { issuer, issuance } = issued();
+    test("should report a credential in a registry that it does not know", async () => {
+      const { issuer, credential } = issued();
 
-      const result = await verify(encode([issuer, issuance]));
+      const result = await verify(encode([issuer, credential]));
 
-      assert.equal(result.issuances.size, 0);
+      assert.equal(result.credentials.size, 0);
       assert.match(result.problems[0].detail, /Registry .* is not known/);
     });
 
@@ -825,7 +842,7 @@ describe(basename(import.meta.url), () => {
         identifiers: new Map(),
         pending: new Map(),
         registries: new Map([[registry.id, registry]]),
-        issuances: new Map(),
+        credentials: new Map(),
         messages: [],
         referenced: [],
         changed: new Set(),

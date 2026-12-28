@@ -1,18 +1,18 @@
 import { encodeThreshold, isTransferable, type Threshold } from "../keys/main.ts";
 import {
   type CredentialMessage,
-  type DipEventBody,
-  type DrtEventBody,
+  type DelegatedInceptionEventBody,
+  type DelegatedRotationEventBody,
   encodeEvent,
-  type InceptEventBody,
-  type InteractEventBody,
-  type IssueEventBody,
+  type InceptionEventBody,
+  type InteractionEventBody,
+  type IssuanceEventBody,
   KERI_VERSION_STRINGS,
   type KeyEventBody,
   type KeyEventMessage,
   keyEventMessage,
   type RegistryMessage,
-  type RotateEventBody,
+  type RotationEventBody,
   signedBody,
 } from "../messages/main.ts";
 import { encodeSeal, type Seal } from "./seal.ts";
@@ -82,7 +82,7 @@ export function attachSourceSeal<M extends KeyEventMessage | RegistryMessage>(
 ): M;
 export function attachSourceSeal(
   credential: CredentialMessage,
-  issuance: RegistryMessage<IssueEventBody>,
+  issuance: RegistryMessage<IssuanceEventBody>,
 ): CredentialMessage;
 export function attachSourceSeal(
   message: KeyEventMessage | RegistryMessage | CredentialMessage,
@@ -105,7 +105,7 @@ function keyFields({ keys, threshold, next, nextThreshold }: InceptArgs | Rotate
 }
 
 /** A delegated one when there is a delegator */
-export function createInception(args: InceptArgs): KeyEventMessage<InceptEventBody | DipEventBody> {
+export function createInception(args: InceptArgs): KeyEventMessage<InceptionEventBody | DelegatedInceptionEventBody> {
   const { keys, witnesses = [], delegator } = args;
   const [key] = keys;
   if (key === undefined) {
@@ -123,20 +123,22 @@ export function createInception(args: InceptArgs): KeyEventMessage<InceptEventBo
   };
 
   if (delegator) {
-    return keyEventMessage(encodeEvent<DipEventBody>({ v, t: "dip", d: "", i: "", ...fields, di: delegator }));
+    return keyEventMessage(
+      encodeEvent<DelegatedInceptionEventBody>({ v, t: "dip", d: "", i: "", ...fields, di: delegator }),
+    );
   }
 
   const i = keys.length > 1 || isTransferable(key) ? "" : key;
-  return keyEventMessage(encodeEvent<InceptEventBody>({ v, t: "icp", d: "", i, ...fields }));
+  return keyEventMessage(encodeEvent<InceptionEventBody>({ v, t: "icp", d: "", i, ...fields }));
 }
 
 function continuationFields(prior: Prior) {
   return { i: prior.id, s: (prior.sequence + 1).toString(16), p: prior.digest };
 }
 
-export function createInteraction(prior: Prior, anchors: readonly Seal[]): KeyEventMessage<InteractEventBody> {
+export function createInteraction(prior: Prior, anchors: readonly Seal[]): KeyEventMessage<InteractionEventBody> {
   return keyEventMessage(
-    encodeEvent<InteractEventBody>({
+    encodeEvent<InteractionEventBody>({
       v: KERI_VERSION_STRINGS[prior.version],
       t: "ixn",
       d: "",
@@ -147,7 +149,10 @@ export function createInteraction(prior: Prior, anchors: readonly Seal[]): KeyEv
 }
 
 /** A delegated one when the log has a delegator */
-export function createRotation(prior: Prior, args: RotateArgs): KeyEventMessage<RotateEventBody | DrtEventBody> {
+export function createRotation(
+  prior: Prior,
+  args: RotateArgs,
+): KeyEventMessage<RotationEventBody | DelegatedRotationEventBody> {
   const { witnesses = prior.witnesses } = args;
   // Unchanged witnesses keep their threshold, which may not be the one that is worked out from them.
   const unchanged = args.witnesses ? undefined : prior.witnessThreshold;
@@ -164,18 +169,18 @@ export function createRotation(prior: Prior, args: RotateArgs): KeyEventMessage<
   };
 
   return prior.delegator
-    ? keyEventMessage(encodeEvent<DrtEventBody>({ v, t: "drt", d: "", ...fields }))
-    : keyEventMessage(encodeEvent<RotateEventBody>({ v, t: "rot", d: "", ...fields }));
+    ? keyEventMessage(encodeEvent<DelegatedRotationEventBody>({ v, t: "drt", d: "", ...fields }))
+    : keyEventMessage(encodeEvent<RotationEventBody>({ v, t: "rot", d: "", ...fields }));
 }
 
-export function isInception(body: KeyEventBody): body is InceptEventBody | DipEventBody {
+export function isInception(body: KeyEventBody): body is InceptionEventBody | DelegatedInceptionEventBody {
   return body.t === "icp" || body.t === "dip";
 }
 
-export function isRotation(body: KeyEventBody): body is RotateEventBody | DrtEventBody {
+export function isRotation(body: KeyEventBody): body is RotationEventBody | DelegatedRotationEventBody {
   return body.t === "rot" || body.t === "drt";
 }
 
-export function isDelegated(body: KeyEventBody): body is DipEventBody | DrtEventBody {
+export function isDelegated(body: KeyEventBody): body is DelegatedInceptionEventBody | DelegatedRotationEventBody {
   return body.t === "dip" || body.t === "drt";
 }

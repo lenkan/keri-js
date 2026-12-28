@@ -1,12 +1,12 @@
 import { decodePrimitive, identifiers, keys, VersionString } from "../../cesr/main.ts";
 import { decodeThreshold, indexOfCommitment, isTransferable, parseThreshold, type Threshold } from "../keys/main.ts";
 import {
-  type DipEventBody,
-  type DrtEventBody,
-  type InceptEventBody,
-  type InteractEventBody,
+  type DelegatedInceptionEventBody,
+  type DelegatedRotationEventBody,
+  type InceptionEventBody,
+  type InteractionEventBody,
   type KeyEventBody,
-  type RotateEventBody,
+  type RotationEventBody,
   verifyEventSaid,
 } from "../messages/main.ts";
 import { isDelegated, isInception, isRotation } from "./key-event.ts";
@@ -30,8 +30,8 @@ export interface KeyState {
   readonly doNotDelegate: boolean;
 }
 
-type Inception = InceptEventBody | DipEventBody;
-type Rotation = RotateEventBody | DrtEventBody;
+type Inception = InceptionEventBody | DelegatedInceptionEventBody;
+type Rotation = RotationEventBody | DelegatedRotationEventBody;
 
 /**
  * The key state after an event, or a throw when the event cannot follow `prior`. Whether it has the evidence
@@ -100,7 +100,7 @@ function rotated(body: Rotation, prior: KeyState): KeyState {
   });
 }
 
-function interacted(body: InteractEventBody, prior: KeyState): KeyState {
+function interacted(body: InteractionEventBody, prior: KeyState): KeyState {
   verifyContinuation(body, prior, prior.version);
 
   if (prior.establishmentOnly) {
@@ -132,7 +132,7 @@ function verifyInception(body: Inception): void {
   }
 }
 
-function verifyContinuation(body: Rotation | InteractEventBody, prior: KeyState, version: 1 | 2): void {
+function verifyContinuation(body: Rotation | InteractionEventBody, prior: KeyState, version: 1 | 2): void {
   verifyEventSaid(body);
 
   if (body.i !== prior.id) {

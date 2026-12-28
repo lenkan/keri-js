@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
-import { Identifier, incept } from "../core/main.ts";
+import { Identifier } from "../core/main.ts";
 import { MemoryKeystore } from "./memory-keystore.ts";
 
 describe(basename(import.meta.url), () => {
   test("should sign with the keys it made", async () => {
     const keystore = new MemoryKeystore();
     const publicKey = await keystore.create();
-    const event = incept({ keys: [publicKey], next: [] });
+    const event = Identifier.incept({ keys: [publicKey], next: [] });
 
     const signature = await keystore.sign({ publicKey, payload: event.raw });
 

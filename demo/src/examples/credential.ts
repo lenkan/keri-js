@@ -1,12 +1,9 @@
 import {
-  createRegistry,
+  Credential,
   digest,
   encode,
   generateKeyPair,
   Identifier,
-  Issuance,
-  incept,
-  issue,
   Registry,
   verify,
 } from "keri";
@@ -14,41 +11,46 @@ import {
 const key0 = generateKeyPair();
 const key1 = generateKeyPair();
 const next = [key1.publicKeyDigest];
-const acme = Identifier.from(
-  incept({ keys: [key0.publicKey], next }).sign(key0),
-);
-const alice = incept({
+const icp = Identifier.incept({ keys: [key0.publicKey], next });
+const acme = Identifier.from(icp.sign(key0));
+const alice = Identifier.incept({
   keys: [generateKeyPair().publicKey],
   next,
 }).id;
 
 // Create a registry, which records what is issued and revoked
-const creating = createRegistry(acme);
-acme.commit(acme.interact([creating.seal]).sign(key0));
-const registry = Registry.from(creating.anchor(acme));
+const vcp = Registry.incept(acme);
+acme.commit(acme.interact([vcp]).sign(key0));
+const registry = Registry.from(vcp, acme);
 
 // Issue a credential, by anchoring it in the log of Acme
-const issuing = issue({
-  registry,
+const iss = Credential.issue({
+  issuer: acme.id,
+  registry: registry.id,
   schema: digest("A badge with a name and a role"),
   issuee: alice,
   claims: { name: "Alice", role: "guest" },
 });
-const { credential } = issuing;
-acme.commit(acme.interact([issuing.seal]).sign(key0));
-const issuance = Issuance.from(issuing.anchor(acme));
+acme.commit(acme.interact([iss]).sign(key0));
+const credential = Credential.from(iss, acme);
 
-const issued = encode([acme, registry, issuance]);
+const issued = encode([acme, registry, credential]);
 const before = await verify(issued);
 console.log("Claims:", credential.claims);
-console.log("Status:", before.issuances.get(credential.said)?.status);
+console.log(
+  "Status:",
+  before.credentials.get(credential.said)?.status,
+);
 
-const revoking = issuance.revoke();
-acme.commit(acme.interact([revoking.seal]).sign(key0));
-issuance.commit(revoking.anchor(acme));
-const revoked = encode([acme, registry, issuance]);
+const rev = credential.revoke();
+acme.commit(acme.interact([rev]).sign(key0));
+credential.commit(rev, acme);
+const revoked = encode([acme, registry, credential]);
 
 // Verify the old stream again, now that the revocation is known
 const known = await verify(revoked);
 const after = await verify(issued, known);
-console.log("Status:", after.issuances.get(credential.said)?.status);
+console.log(
+  "Status:",
+  after.credentials.get(credential.said)?.status,
+);

@@ -8,7 +8,7 @@ import {
   createReceipt,
   encodeAttachments,
   generateKeyPair,
-  incept,
+  Identifier,
   type KeyEventMessage,
   type PendingEvent,
   parse,
@@ -36,7 +36,7 @@ class TestContext {
   sigs: string[];
 
   constructor() {
-    this.inception = incept({ keys: [pubKey0], next: [nextDigest], witnesses: [this.witness.id] });
+    this.inception = Identifier.incept({ keys: [pubKey0], next: [nextDigest], witnesses: [this.witness.id] });
     this.icp = this.inception.message;
     this.sigs = [signRaw(this.icp.raw, privateKey0, 0)];
   }
@@ -207,7 +207,7 @@ describe(basename(import.meta.url), () => {
       const context1 = new TestContext();
       const context2 = new TestContext();
 
-      const icpWithWitnesses = incept({
+      const icpWithWitnesses = Identifier.incept({
         keys: [pubKey0],
         next: [nextDigest],
         witnesses: [context1.witness.id, context2.witness.id],

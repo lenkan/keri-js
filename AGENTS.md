@@ -20,7 +20,7 @@ What is planned is in `docs/roadmap.md`. It is short on purpose:
 - A list that is full takes a new entry only when another one leaves.
 - Read the whole roadmap against the north star each time you change it, and say what no longer fits.
 
-`src/core/` is split by subject, and not by layer: `keys`, then `messages` (the fields of every message, and reading and writing them), then `identifiers` (key events, seals, receipts, signed messages, and `Identifier`), then `credentials` (`Registry`, `Issuance`, `Credential`). Each uses only those before it. What makes a bare event is next to the class that uses it. `verify.ts` is next to `main.ts`, since it needs all of them.
+`src/core/` is split by subject, and not by layer: `keys`, then `messages` (the fields of every message, and reading and writing them), then `identifiers` (key events, seals, receipts, signed messages, and `Identifier`), then `credentials` (`Registry`, `Credential`). Each uses only those before it. What makes a bare event is next to the class that uses it. `verify.ts` is next to `main.ts`, since it needs all of them.
 
 Each submodule has a `main.ts` that defines what it shows the others. `cesr` also has an `internal.ts`, since `keri/cesr` publishes its `main.ts`, and an import of `internal.ts` says at its own call site that it reaches past that. Every import crossing between submodules must target one of those two, never another submodule's other files. `src/core/main.ts` may only use `main.ts`, since the package surface is assembled from it. Which submodule may use which is the table `USES` in `scripts/check-imports.ts`.
 
@@ -77,7 +77,7 @@ One line per paragraph or list item. No manual word wrapping.
 - Cryptography uses `@noble/*` exclusively, and only in `src/core/keys`
 - `npm run lint` enforces what a tool can check, with `biome.json` and the patterns in `scripts/style.grit`. What follows is what it cannot.
 - Name functions for what they do
-- One required value goes first, and what is optional in an object after it, named `…Options`: `revoke(issuance, { timestamp })`. Two or more required values go in one object, named `…Args`. `exchange` takes one object although only `route` is required, so that `log.exchange(grant(…))` works.
+- One required value goes first, and what is optional in an object after it, named `…Options`: `Registry.incept(acme, { nonce })`. Two or more required values go in one object, named `…Args`. `exchange` takes one object although only `route` is required, so that `log.exchange(grant(…))` works.
 - Take no more than what is needed, and give back everything that is known
 - A check throws, and does not return a result for the caller to turn into an error
 - A module with functions that others use has its own test file, next to it

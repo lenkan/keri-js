@@ -5,14 +5,11 @@ import path from "node:path";
 import test, { describe } from "node:test";
 import { decodePrimitive, decodeUtf8, indexedSignatures } from "../src/cesr/main.ts";
 import {
-  createRegistry,
+  Credential,
   type EventSeal,
   ed25519Signer,
   encodeAttachments,
   Identifier,
-  Issuance,
-  incept,
-  issue,
   type KeriMessage,
   type PendingEvent,
   parse,
@@ -118,13 +115,14 @@ interface Rebuilt {
 }
 
 /** The credential that KERIpy issued, made with the API */
-function rebuildIssuance(log: Log, iss: Case, registry: Registry, issuer: Identifier): Issuance {
-  const acdc = log.events.find((entry) => isCredential(entry) && entry.sad.d === iss.sad.i);
-  assert.ok(acdc, `${iss.name} issues ${String(iss.sad.i)}, which the log does not carry`);
+function rebuildCredential(log: Log, event: Case, registry: Registry, issuer: Identifier): Credential {
+  const acdc = log.events.find((entry) => isCredential(entry) && entry.sad.d === event.sad.i);
+  assert.ok(acdc, `${event.name} issues ${String(event.sad.i)}, which the log does not carry`);
 
   const { d, i, dt, ...claims } = acdc.sad.a as Record<string, unknown>;
-  const issuing = issue({
-    registry,
+  const iss = Credential.issue({
+    issuer: issuer.id,
+    registry: registry.id,
     schema: acdc.sad.s as string,
     issuee: i as string | undefined,
     claims,
@@ -133,7 +131,7 @@ function rebuildIssuance(log: Log, iss: Case, registry: Registry, issuer: Identi
     timestamp: new Date(dt as string),
   });
 
-  return Issuance.from(issuing.anchor(issuer));
+  return Credential.from(iss, issuer);
 }
 
 /** Every event and credential, with the API */
@@ -141,7 +139,7 @@ function rebuild(log: Log): Rebuilt[] {
   const available = new Map(log.controllers.map((key) => [key.public, signerFor(key)]));
   const identifiers = new Map<string, Identifier>();
   const registries = new Map<string, Registry>();
-  const issuances = new Map<string, Issuance>();
+  const credentials = new Map<string, Credential>();
 
   return log.events.map((entry) => {
     const sad = entry.sad;
@@ -161,7 +159,7 @@ function rebuild(log: Log): Rebuilt[] {
           return {
             entry,
             message: sign(
-              incept({
+              Identifier.incept({
                 keys: sad.k as string[],
                 threshold: Number.parseInt(sad.kt as string, 16),
                 next: sad.n as string[],
@@ -177,7 +175,7 @@ function rebuild(log: Log): Rebuilt[] {
         case "vcp": {
           const issuer = identifiers.get(sad.ii as string);
           assert.ok(issuer, `${entry.name} is anchored in ${String(sad.ii)}, which has no KEL yet`);
-          const registry = Registry.from(createRegistry(issuer, { nonce: sad.n as string }).anchor(issuer));
+          const registry = Registry.from(Registry.incept(issuer, { nonce: sad.n as string }), issuer);
           registries.set(registry.id, registry);
           return { entry, message: registry.messages[0] };
         }
@@ -186,14 +184,14 @@ function rebuild(log: Log): Rebuilt[] {
           assert.ok(registry, `${entry.name} is in ${String(sad.ri)}, which has no inception yet`);
           const issuer = identifiers.get(registry.issuer);
           assert.ok(issuer, `${entry.name} is anchored in ${registry.issuer}, which has no KEL yet`);
-          const issuance = rebuildIssuance(log, entry, registry, issuer);
-          issuances.set(issuance.credential.said, issuance);
-          return { entry, message: issuance.messages[1] };
+          const credential = rebuildCredential(log, entry, registry, issuer);
+          credentials.set(credential.said, credential);
+          return { entry, message: credential.messages[1] };
         }
         default: {
-          const issuance = issuances.get(sad.d as string);
-          assert.ok(issuance, `${entry.name} has no issuance before it`);
-          return { entry, message: issuance.messages[0] };
+          const credential = credentials.get(sad.d as string);
+          assert.ok(credential, `${entry.name} has no issuance before it`);
+          return { entry, message: credential.acdc };
         }
       }
     } catch (error) {
@@ -294,15 +292,15 @@ describe(path.parse(import.meta.url).base, () => {
             const result = await verify(stream);
 
             assert.deepStrictEqual(result.problems, []);
-            assert.strictEqual(result.issuances.size, 2);
+            assert.strictEqual(result.credentials.size, 2);
 
-            for (const issuance of result.issuances.values()) {
-              assert.strictEqual(issuance.status, "issued");
+            for (const credential of result.credentials.values()) {
+              assert.strictEqual(credential.status, "issued");
             }
 
-            const chained = [...result.issuances.values()].find(({ credential }) => "qvi" in credential.edges);
+            const chained = [...result.credentials.values()].find(({ edges }) => "qvi" in edges);
             assert.ok(chained, "no credential in the fixture carries an edge");
-            assert.strictEqual(result.issuances.get(chained.credential.edges.qvi)?.status, "issued");
+            assert.strictEqual(result.credentials.get(chained.edges.qvi)?.status, "issued");
           });
         });
       }
@@ -318,10 +316,10 @@ describe(path.parse(import.meta.url).base, () => {
           assert.ok(!("r" in credential.body));
         });
 
-        test("verifies no issuance, and says why", async () => {
+        test("verifies no credential, and says why", async () => {
           const result = await verify(bare);
 
-          assert.strictEqual(result.issuances.size, 0);
+          assert.strictEqual(result.credentials.size, 0);
           assert.match(result.problems[0].detail, /has no registry/);
         });
       });

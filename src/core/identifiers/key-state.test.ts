@@ -2,15 +2,20 @@ import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { generateKeyPair } from "../keys/main.ts";
-import { type DipEventBody, type DrtEventBody, encodeEvent, type InceptEventBody } from "../messages/main.ts";
+import {
+  type DelegatedInceptionEventBody,
+  type DelegatedRotationEventBody,
+  encodeEvent,
+  type InceptionEventBody,
+} from "../messages/main.ts";
 import { createInception, createInteraction, createRotation } from "./key-event.ts";
 import { applyEvent, type KeyState } from "./key-state.ts";
 
 const [first, second, third] = [generateKeyPair(), generateKeyPair(), generateKeyPair()];
 const fixed = generateKeyPair({ nonTransferable: true });
 
-function inception(): InceptEventBody {
-  return createInception({ keys: [first.publicKey], next: [second.publicKeyDigest] }).body as InceptEventBody;
+function inception(): InceptionEventBody {
+  return createInception({ keys: [first.publicKey], next: [second.publicKeyDigest] }).body as InceptionEventBody;
 }
 
 function incepted(): KeyState {
@@ -70,14 +75,14 @@ describe(basename(import.meta.url), () => {
 
     test("should throw on a delegated rotation of a log that is not delegated", () => {
       const { body } = createRotation(incepted(), { keys: [second.publicKey], next: [third.publicKeyDigest] });
-      const delegated = encodeEvent({ ...body, t: "drt", d: "" } as DrtEventBody);
+      const delegated = encodeEvent({ ...body, t: "drt", d: "" } as DelegatedRotationEventBody);
 
       assert.throws(() => applyEvent(delegated, incepted()), /Cannot apply drt to an undelegated log/);
     });
 
     test("should throw on a plain rotation of a log that is delegated", () => {
       const args = { keys: [first.publicKey], next: [second.publicKeyDigest], delegator: third.publicKeyDigest };
-      const state = applyEvent(createInception(args).body as DipEventBody, null);
+      const state = applyEvent(createInception(args).body as DelegatedInceptionEventBody, null);
       const rotation = createRotation({ ...state, delegator: null }, { keys: [second.publicKey], next: [] });
 
       assert.throws(() => applyEvent(rotation.body, state), /Cannot apply rot to a delegated log/);

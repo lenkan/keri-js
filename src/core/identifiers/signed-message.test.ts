@@ -3,27 +3,29 @@ import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { signRaw } from "../../../test_utils/signing.ts";
 import { generateKeyPair, signWith } from "../keys/main.ts";
-import { Identifier, incept, propose, SignedMessage } from "./main.ts";
+import { Identifier, propose, SignedMessage } from "./main.ts";
 
 const [first, second, third] = [generateKeyPair(), generateKeyPair(), generateKeyPair()];
 const witness = generateKeyPair({ nonTransferable: true });
 const timestamp = new Date("2026-12-20T12:00:00.000Z");
 
 function createIdentifier(version: 1 | 2 = 1): Identifier {
-  return Identifier.from(incept({ version, keys: [first.publicKey], next: [second.publicKeyDigest] }).sign(first));
+  return Identifier.from(
+    Identifier.incept({ version, keys: [first.publicKey], next: [second.publicKeyDigest] }).sign(first),
+  );
 }
 
 /** Both keys have to sign */
 function createGroup(): Identifier {
   return Identifier.from(
-    incept({ keys: [first.publicKey, second.publicKey], next: [third.publicKeyDigest] })
+    Identifier.incept({ keys: [first.publicKey, second.publicKey], next: [third.publicKeyDigest] })
       .sign(first)
       .sign(second),
   );
 }
 
 function createWitness(): Identifier {
-  return Identifier.from(incept({ version: 2, keys: [witness.publicKey], next: [] }).sign(witness));
+  return Identifier.from(Identifier.incept({ version: 2, keys: [witness.publicKey], next: [] }).sign(witness));
 }
 
 describe(basename(import.meta.url), () => {
@@ -134,6 +136,12 @@ describe(basename(import.meta.url), () => {
 
       assert.equal(merged.message.endorsements.length, 1);
       assert.deepEqual(merged.message.nonTransferableSignatures, []);
+    });
+
+    test("should ask for the message of a pending message that it got", () => {
+      const pending = createIdentifier().exchange({ route: "/r" });
+
+      assert.throws(() => pending.attach(pending.sign(first) as never), /got a pending event, so pass its `message`/);
     });
 
     test("should throw on another message", () => {

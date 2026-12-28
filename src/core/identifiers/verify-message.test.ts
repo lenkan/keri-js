@@ -4,17 +4,19 @@ import { describe, test } from "node:test";
 import { signRaw } from "../../../test_utils/signing.ts";
 import { generateKeyPair } from "../keys/main.ts";
 import { encode, encodeEvent, exchangeMessage, parse, type RoutedMessage } from "../messages/main.ts";
-import { createReceipt, Identifier, incept, SignedMessage, verifyMessage } from "./main.ts";
+import { createReceipt, Identifier, SignedMessage, verifyMessage } from "./main.ts";
 
 const [first, second, third] = [generateKeyPair(), generateKeyPair(), generateKeyPair()];
 const witness = generateKeyPair({ nonTransferable: true });
 
 function createIdentifier(version: 1 | 2 = 1): Identifier {
-  return Identifier.from(incept({ version, keys: [first.publicKey], next: [second.publicKeyDigest] }).sign(first));
+  return Identifier.from(
+    Identifier.incept({ version, keys: [first.publicKey], next: [second.publicKeyDigest] }).sign(first),
+  );
 }
 
 function createOther(): Identifier {
-  return Identifier.from(incept({ keys: [third.publicKey], next: [second.publicKeyDigest] }).sign(third));
+  return Identifier.from(Identifier.incept({ keys: [third.publicKey], next: [second.publicKeyDigest] }).sign(third));
 }
 
 async function read(stream: Uint8Array): Promise<RoutedMessage> {
@@ -44,14 +46,14 @@ describe(basename(import.meta.url), () => {
   });
 
   test("should verify a reply by a non-transferable identifier", async () => {
-    const me = Identifier.from(incept({ keys: [witness.publicKey], next: [] }).sign(witness));
+    const me = Identifier.from(Identifier.incept({ keys: [witness.publicKey], next: [] }).sign(witness));
     const signed = SignedMessage.from(me.reply({ route: "/loc/scheme", data: {} }).sign(witness));
 
     assert.equal(verifyMessage(await read(encode(signed.messages)), me).sender, witness.publicKey);
   });
 
   test("should throw on a forged signature by a non-transferable identifier", () => {
-    const me = Identifier.from(incept({ keys: [witness.publicKey], next: [] }).sign(witness));
+    const me = Identifier.from(Identifier.incept({ keys: [witness.publicKey], next: [] }).sign(witness));
     const { message } = me.reply({ route: "/loc/scheme", data: {} });
     const forged = { publicKey: witness.publicKey, signature: signRaw(message.raw, third.privateKey) };
 
@@ -166,7 +168,7 @@ describe(basename(import.meta.url), () => {
 
   test("should throw on a sender whose inception is not signed", () => {
     const alice = createIdentifier();
-    const unsigned = incept({ keys: [first.publicKey], next: [second.publicKeyDigest] });
+    const unsigned = Identifier.incept({ keys: [first.publicKey], next: [second.publicKeyDigest] });
     const signed = SignedMessage.from(alice.reply({ route: "/end/role/add", data: {} }).sign(first));
 
     assert.equal(unsigned.id, alice.id);
@@ -174,7 +176,7 @@ describe(basename(import.meta.url), () => {
   });
 
   test("should verify a message from a sender that lacks only its receipts", () => {
-    const inception = incept({
+    const inception = Identifier.incept({
       keys: [first.publicKey],
       next: [second.publicKeyDigest],
       witnesses: [witness.publicKey],

@@ -12,13 +12,13 @@ Builds on [`./cesr.md`](./cesr.md) (encoding) and [`./keri.md`](./keri.md) (KELs
 
 | Concern | File(s) |
 | --- | --- |
-| ACDC construction (`issue`) | `src/core/credentials/issuance.ts`, `src/core/credentials/credential-message.ts` |
+| ACDC construction (`Credential.issue`) | `src/core/credentials/credential.ts`, `src/core/credentials/credential-message.ts` |
 | Credential events (`iss` / `rev`) | `src/core/credentials/issuance-event.ts` |
 | TEL registry events (`vcp`) | `src/core/credentials/registry-event.ts` |
 | Routed `exn` envelopes (IPEX carriers) | `src/core/identifiers/routed-event.ts` |
 | SAID computation | `src/core/messages/said.ts` |
-| Registries, and issuing and revoking in them | `src/core/credentials/registry.ts`, `src/core/credentials/issuance.ts` |
-| Credential verification | `src/core/credentials/credential.ts`, `src/core/credentials/issuance.ts`, `src/core/verify.ts` |
+| Registries, and issuing and revoking in them | `src/core/credentials/registry.ts`, `src/core/credentials/credential.ts` |
+| Credential verification | `src/core/credentials/credential-message.ts`, `src/core/credentials/credential.ts`, `src/core/verify.ts` |
 | KERI seals | see [`./keri.md`](./keri.md) §5 |
 
 ## 2. What an ACDC is
@@ -33,7 +33,7 @@ ACDCs may be chained via **edges** (each edge points to another ACDC's SAID), fo
 
 ## 3. ACDC body (this implementation)
 
-`createCredential` (`src/core/credentials/credential-message.ts`, behind `issue` in `src/core/credentials/issuance.ts`) emits:
+`createCredential` (`src/core/credentials/credential-message.ts`, behind `Credential.issue`) emits:
 
 ```ts
 {

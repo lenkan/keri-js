@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
-import { generateKeyPair, incept } from "../core/main.ts";
+import { generateKeyPair, Identifier } from "../core/main.ts";
 import { createRequest } from "./request.ts";
 
 describe(basename(import.meta.url), () => {
   test("should name the destination", () => {
-    const { message } = incept({ keys: [generateKeyPair().publicKey], next: [] });
+    const { message } = Identifier.incept({ keys: [generateKeyPair().publicKey], next: [] });
 
     const { headers } = createRequest("http://localhost", message, { destination: "B_witness" });
 
@@ -14,7 +14,7 @@ describe(basename(import.meta.url), () => {
   });
 
   test("should have no destination when none is given", () => {
-    const { message } = incept({ keys: [generateKeyPair().publicKey], next: [] });
+    const { message } = Identifier.incept({ keys: [generateKeyPair().publicKey], next: [] });
 
     const { headers } = createRequest("http://localhost", message);
 
