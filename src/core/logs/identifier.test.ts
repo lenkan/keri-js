@@ -3,7 +3,7 @@ import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { decodePrimitive, indexedSignatures } from "../../cesr/main.ts";
 import { generateKeyPair } from "../keys/main.ts";
-import type { Seal } from "../messages/main.ts";
+import type { InceptArgs, Seal } from "../messages/main.ts";
 import { Identifier } from "./identifier.ts";
 import { createReceipt, type KeyEvent, propose } from "./key-event.ts";
 
@@ -14,13 +14,13 @@ function signedInception(version: 1 | 2 = 1): KeyEvent {
   return Identifier.incept({ version, keys: [first.publicKey], next: [second.publicKeyDigest] }).sign(first);
 }
 
-function witnessedInception(version: 1 | 2 = 1): KeyEvent {
+function witnessedInception(options: Pick<InceptArgs, "version" | "witnessThreshold"> = {}): KeyEvent {
   const inception = Identifier.incept({
-    version,
     keys: [first.publicKey],
     next: [second.publicKeyDigest],
     witnesses: [w1.publicKey, w2.publicKey],
     witnessThreshold: 2,
+    ...options,
   });
   return inception.sign(first);
 }
@@ -221,12 +221,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should add a receipt that arrives late, to an event of the log", () => {
-      const inception = Identifier.incept({
-        keys: [first.publicKey],
-        next: [second.publicKeyDigest],
-        witnesses: [w1.publicKey, w2.publicKey],
-        witnessThreshold: 1,
-      }).sign(first);
+      const inception = witnessedInception({ witnessThreshold: 1 });
       const alice = Identifier.from(inception.attach(createReceipt(inception, w1)));
 
       alice.commit(alice.events[0].attach(createReceipt(inception, w2)));
@@ -286,12 +281,7 @@ describe(basename(import.meta.url), () => {
 
   describe("from", () => {
     test("should not see what is added to the event later", () => {
-      const inception = Identifier.incept({
-        keys: [first.publicKey],
-        next: [second.publicKeyDigest],
-        witnesses: [w1.publicKey, w2.publicKey],
-        witnessThreshold: 1,
-      }).sign(first);
+      const inception = witnessedInception({ witnessThreshold: 1 });
       const alice = Identifier.from(inception.attach(createReceipt(inception, w1)));
 
       inception.attach(createReceipt(inception, w2));
@@ -363,12 +353,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should not change the log when something is added to one of them", () => {
-      const inception = Identifier.incept({
-        keys: [first.publicKey],
-        next: [second.publicKeyDigest],
-        witnesses: [w1.publicKey, w2.publicKey],
-        witnessThreshold: 1,
-      }).sign(first);
+      const inception = witnessedInception({ witnessThreshold: 1 });
       const alice = Identifier.from(inception.attach(createReceipt(inception, w1)));
 
       alice.events[0].attach(createReceipt(inception, w2));
@@ -406,12 +391,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should keep the witness threshold when the witnesses are unchanged", () => {
-      const inception = Identifier.incept({
-        keys: [first.publicKey],
-        next: [second.publicKeyDigest],
-        witnesses: [w1.publicKey, w2.publicKey],
-        witnessThreshold: 1,
-      }).sign(first);
+      const inception = witnessedInception({ witnessThreshold: 1 });
       const alice = Identifier.from(inception.attach(createReceipt(inception, w1)));
 
       assert.equal(alice.rotate({ keys: [second.publicKey], next: [] }).state.witnessThreshold, 1);
@@ -598,7 +578,7 @@ describe(basename(import.meta.url), () => {
 
     test("should replace a witness in a rotation", () => {
       const w3 = generateKeyPair({ nonTransferable: true });
-      const alice = Identifier.from(receipted(witnessedInception(2)));
+      const alice = Identifier.from(receipted(witnessedInception({ version: 2 })));
       const rotation = alice
         .rotate({ keys: [second.publicKey], next: [third.publicKeyDigest], witnesses: [w2.publicKey, w3.publicKey] })
         .sign(second);

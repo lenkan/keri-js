@@ -16,8 +16,15 @@ import {
   verifyEventSaid,
 } from "../messages/main.ts";
 import { KeyEvent } from "./key-event.ts";
-import { type Entries, findAnchoredLogs, lastEntry } from "./key-event-log.ts";
-import { anchorIn, attachAnchor, requireAnchoring, requireRegistry, requireVersion1 } from "./registry.ts";
+import { type Entries, findAnchoredLogs } from "./key-event-log.ts";
+import {
+  anchorIn,
+  attachAnchor,
+  requireAnchoring,
+  requireIssuer,
+  requireRegistry,
+  requireVersion1,
+} from "./registry.ts";
 
 /** A credential is issued by event 0 of its log */
 const REVOCATION_SEQUENCE = 1;
@@ -168,11 +175,12 @@ export function issue(issuer: Entries, args: IssueArgs): Issuance {
 
 /** Throws when the log has not anchored the issuance, or has anchored a revocation already. */
 export function revoke(issuer: Entries, credential: Credential, options: RevokeOptions): Revocation {
-  const { said, registry, iss } = requireCredential(credential);
-  const { id } = lastEntry(issuer).state;
-  if (credential.issuer !== id) {
-    throw new Error(`The issuer is ${credential.issuer}, not ${id}`);
+  if (!(credential instanceof Credential)) {
+    throw new Error("Not a credential made by keri");
   }
+  const { said, registry } = credential;
+  const { iss } = readState(credential);
+  requireIssuer(issuer, credential.issuer);
   requireAnchoring(issuer, iss);
   requireNotRevoked(issuer, said);
 
@@ -184,10 +192,7 @@ export function revoke(issuer: Entries, credential: Credential, options: RevokeO
 /** A credential, from its events and the log of the issuer. Throws when it or its registry is not anchored. */
 export function loadCredential(message: CredentialMessage, issuance: RegistryMessage, issuer: Entries): Credential {
   const container = readCredential(message);
-  const { id } = lastEntry(issuer).state;
-  if (container.issuer !== id) {
-    throw new Error(`The issuer is ${container.issuer}, not ${id}`);
-  }
+  requireIssuer(issuer, container.issuer);
 
   const body = signedBody(issuance);
   if (!isIssue(issuance) || body.i !== container.said || !("ri" in body) || body.ri !== container.registry) {
@@ -238,14 +243,6 @@ export function requireNotRevoked(issuer: Entries, said: string): void {
   if (findRevoked(issuer).has(said)) {
     throw new Error(`${said} is revoked already`);
   }
-}
-
-function requireCredential(credential: Credential) {
-  if (!(credential instanceof Credential)) {
-    throw new Error("Not a credential made by keri");
-  }
-  const { said, registry } = credential;
-  return { said, registry, iss: readState(credential).iss };
 }
 
 function isIssue(message: RegistryMessage): message is RegistryMessage<IssuanceEventBody> {

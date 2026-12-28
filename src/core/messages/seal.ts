@@ -77,8 +77,7 @@ export function attachSourceSeal(
   message: KeyEventMessage | RegistryMessage | CredentialMessage,
   source: KeyEventMessage | RegistryMessage,
 ): KeyEventMessage | RegistryMessage | CredentialMessage {
-  const { i: id, s, d: digest } = signedBody(source);
-  const sequence = Number.parseInt(s, 16);
+  const { id, sequence, digest } = createSeal(source);
   // KERIpy ignores a seal on a credential that does not name the log it points to.
   const seal = message.kind === "credential" ? { id, sequence, digest } : { sequence, digest };
   return { ...message, sourceSeals: [...message.sourceSeals, seal] };

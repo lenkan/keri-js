@@ -6,6 +6,7 @@ import {
   createIssuance,
   createRegistryInception,
   createRevocation,
+  createSeal,
   encode,
   type RegistryMessage,
 } from "../messages/main.ts";
@@ -214,13 +215,12 @@ describe(basename(import.meta.url), () => {
       );
     });
 
-    test("should throw on an issuer in version 2", async () => {
+    test("should throw on an issuer in version 2", () => {
       const zoe = createIssuer(2);
       const vcp = createRegistryInception({ issuer: zoe.id });
-      const { i, d } = vcp.body;
-      zoe.commit(zoe.interact([{ kind: "event", id: i, sequence: 0, digest: d }]).sign(key));
+      zoe.commit(zoe.interact([createSeal(vcp)]).sign(key));
 
-      assert.throws(() => zoe.issue({ registry: i, schema: SCHEMA, claims: {} }), /version 2/);
+      assert.throws(() => zoe.issue({ registry: vcp.body.i, schema: SCHEMA, claims: {} }), /version 2/);
     });
   });
 

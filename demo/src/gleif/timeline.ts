@@ -1,18 +1,8 @@
-import { digest, type KeyEvent, type KeyState, parse, type Seal, verify } from "keri";
+import { digest, type KeyEvent, parse, verify } from "keri";
 
 /** Plain data, since a worker sends it to the page */
-export interface TimelineEvent {
-  /** The identifier whose log it is in */
-  readonly id: string;
-  readonly said: string;
-  readonly type: KeyEvent["type"];
-  readonly sequence: number;
-  readonly state: KeyState;
-  readonly anchors: readonly Seal[];
-  /** The keys that signed it */
-  readonly signatures: readonly string[];
-  /** The witnesses that receipted it */
-  readonly receipts: readonly string[];
+export interface TimelineEvent
+  extends Pick<KeyEvent, "id" | "said" | "type" | "sequence" | "state" | "anchors" | "signatures" | "receipts"> {
   /** When a witness says that it got the event. Nobody signs this. */
   readonly firstSeen: string;
   /** The keys of a rotation that the event before it did not commit to */

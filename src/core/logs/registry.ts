@@ -60,12 +60,17 @@ export function loadRegistry(event: RegistryMessage, issuer: Entries): Registry 
     throw new Error(`A ${body.t} is not a registry inception`);
   }
   verifyEventSaid(body);
+  requireIssuer(issuer, body.ii);
 
-  const { id } = lastEntry(issuer).state;
-  if (body.ii !== id) {
-    throw new Error(`The issuer is ${body.ii}, not ${id}`);
+  return new Registry(body.i, body.ii, [attachAnchor(event, requireAnchoring(issuer, event))]);
+}
+
+/** Throws when the log is not the one of `id`. */
+export function requireIssuer(issuer: Entries, id: string): void {
+  const { state } = lastEntry(issuer);
+  if (state.id !== id) {
+    throw new Error(`The issuer is ${id}, not ${state.id}`);
   }
-  return new Registry(body.i, id, [attachAnchor(event, requireAnchoring(issuer, event))]);
 }
 
 /** Throws unless the log can have registries, and gives its state. */
