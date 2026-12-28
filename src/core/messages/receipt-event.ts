@@ -1,12 +1,12 @@
+import type { ReceiptEventBody } from "./body.ts";
+import { encodeEvent } from "./encode-event.ts";
 import {
-  encodeEvent,
   type KeyEventMessage,
   type NonTransferableSignature,
-  type ReceiptEventBody,
   type ReceiptMessage,
   receiptMessage,
   signedBody,
-} from "../messages/main.ts";
+} from "./message.ts";
 
 /** A receipt of `event`, in its version. The signatures are over the event. */
 export function receipt(

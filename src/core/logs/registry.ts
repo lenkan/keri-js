@@ -1,6 +1,12 @@
-import type { EventSeal, Identifier } from "../identifiers/main.ts";
-import { type KeriMessage, type RegistryMessage, signedBody, verifyEventSaid } from "../messages/main.ts";
-import { createRegistryInception } from "./registry-event.ts";
+import {
+  createRegistryInception,
+  type EventSeal,
+  type KeriMessage,
+  type RegistryMessage,
+  signedBody,
+  verifyEventSaid,
+} from "../messages/main.ts";
+import type { Identifier } from "./identifier.ts";
 import { finish, PendingTransaction, seal } from "./transaction.ts";
 
 /** Not signed. It counts when the issuer has anchored its seal, and `Registry.from` then takes it. */

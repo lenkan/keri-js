@@ -5,11 +5,13 @@ import {
   type DelegatedRotationEventBody,
   type InceptionEventBody,
   type InteractionEventBody,
+  isDelegated,
+  isInception,
+  isRotation,
   type KeyEventBody,
   type RotationEventBody,
   verifyEventSaid,
 } from "../messages/main.ts";
-import { isDelegated, isInception, isRotation } from "./key-event.ts";
 import { unsigned } from "./signatures.ts";
 
 export interface KeyState {

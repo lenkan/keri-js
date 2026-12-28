@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
-import { Identifier, type PendingEvent, type Seal } from "../identifiers/main.ts";
 import { generateKeyPair } from "../keys/main.ts";
-import type { RegistryMessage } from "../messages/main.ts";
+import { createIssuance, type RegistryMessage, type Seal } from "../messages/main.ts";
 import { Credential } from "./credential.ts";
-import { createIssuance } from "./issuance-event.ts";
+import { Identifier, type PendingEvent } from "./identifier.ts";
 import { loadRegistry, Registry } from "./registry.ts";
 
 const SCHEMA = "EBfdlu8R27Fbx-ehrqwImnK-8Cm79sqbAQ4MmvEAYqao";

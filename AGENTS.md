@@ -20,7 +20,7 @@ What is planned is in `docs/roadmap.md`. It is short on purpose:
 - A list that is full takes a new entry only when another one leaves.
 - Read the whole roadmap against the north star each time you change it, and say what no longer fits.
 
-`src/core/` is split by subject, and not by layer: `keys`, then `messages` (the fields of every message, and reading and writing them), then `identifiers` (key events, seals, receipts, signed messages, and `Identifier`), then `credentials` (`Registry`, `Credential`). Each uses only those before it. What makes a bare event is next to the class that uses it. `verify.ts` is next to `main.ts`, since it needs all of them.
+`src/core/` has three folders, and each uses only those before it: `keys`, then `messages` (the fields of every message, and making, reading and writing them), then `logs` (`Identifier`, `Registry`, `Credential`, signed messages, and `verify`). What only needs the fields of a message belongs in `messages`, and what needs a log in `logs`. `main.ts` only exports.
 
 Each submodule has a `main.ts` that defines what it shows the others. `cesr` also has an `internal.ts`, since `keri/cesr` publishes its `main.ts`, and an import of `internal.ts` says at its own call site that it reaches past that. Every import crossing between submodules must target one of those two, never another submodule's other files. `src/core/main.ts` may only use `main.ts`, since the package surface is assembled from it. Which submodule may use which is the table `USES` in `scripts/check-imports.ts`.
 

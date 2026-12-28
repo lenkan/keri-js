@@ -3,12 +3,14 @@ import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { generateKeyPair } from "../keys/main.ts";
 import {
+  createInception,
+  createInteraction,
+  createRotation,
   type DelegatedInceptionEventBody,
   type DelegatedRotationEventBody,
   encodeEvent,
   type InceptionEventBody,
 } from "../messages/main.ts";
-import { createInception, createInteraction, createRotation } from "./key-event.ts";
 import { applyEvent, type KeyState } from "./key-state.ts";
 
 const [first, second, third] = [generateKeyPair(), generateKeyPair(), generateKeyPair()];

@@ -1,20 +1,15 @@
 import { digestCode } from "../keys/main.ts";
 import {
-  ACDC_VERSION_STRING,
   type CredentialBody,
   type CredentialEdges,
-  type CredentialMessage,
   type CredentialRules,
   type CredentialSubject,
-  credentialMessage,
-  encodeEvent,
   isFieldMap,
-  saidify,
-  signedBody,
-  timestamp,
-  verifyEventSaid,
-  verifyKeyOrder,
-} from "../messages/main.ts";
+} from "./body.ts";
+import { ACDC_VERSION_STRING, encodeEvent, timestamp, verifyEventSaid } from "./encode-event.ts";
+import { verifyKeyOrder } from "./key-order.ts";
+import { type CredentialMessage, credentialMessage, signedBody } from "./message.ts";
+import { saidify } from "./said.ts";
 
 export interface IssueArgs {
   issuer: string;

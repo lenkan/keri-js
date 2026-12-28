@@ -3,10 +3,15 @@ import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { decodePrimitive, encodePrimitive, indexedSignatures, signatures } from "../../cesr/main.ts";
 import { generateKeyPair, indexSignature, type Signer, signWith } from "../keys/main.ts";
-import { encode, type KeyEventMessage, keyEventMessage } from "../messages/main.ts";
+import {
+  createInteraction,
+  createRotation,
+  encode,
+  type KeyEventMessage,
+  keyEventMessage,
+  type Seal,
+} from "../messages/main.ts";
 import { createReceipt, Identifier, type PendingEvent, propose } from "./identifier.ts";
-import { createInteraction, createRotation } from "./key-event.ts";
-import type { Seal } from "./seal.ts";
 
 const [first, second, third] = [generateKeyPair(), generateKeyPair(), generateKeyPair()];
 const [w1, w2] = [generateKeyPair({ nonTransferable: true }), generateKeyPair({ nonTransferable: true })];

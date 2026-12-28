@@ -4,30 +4,19 @@ import {
   type Signature,
   type Signer,
   signWith,
-  type Threshold,
   verifyIndexedSignature,
   verifySignature,
 } from "../keys/main.ts";
 import {
   type Endorsement,
+  type EventSeal,
   type KeriMessage,
   type RoutedMessage,
   requireMessage,
   signedBody,
 } from "../messages/main.ts";
-import type { EventSeal } from "./seal.ts";
+import type { Speaker } from "./key-event-log.ts";
 import { addIndexed, signatureIndex, unsigned } from "./signatures.ts";
-
-/** Who speaks in a routed message, with the keys of one establishment event of a log */
-export interface Speaker {
-  readonly id: string;
-  readonly keys: readonly string[];
-  readonly threshold: Threshold;
-  /** The establishment event whose keys these are, which an endorsement names */
-  readonly establishment: { readonly sequence: number; readonly digest: string };
-  /** Whether it is the latest establishment event */
-  readonly current: boolean;
-}
 
 export interface PendingMessage {
   readonly raw: Uint8Array<ArrayBuffer>;

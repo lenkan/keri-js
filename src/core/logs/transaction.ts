@@ -1,12 +1,14 @@
 /** What the events of registries and credentials share: they are not signed, and count when the issuer has anchored them. */
-import { attachSourceSeal, type EventSeal, findAnchoring, type Identifier } from "../identifiers/main.ts";
 import {
+  attachSourceSeal,
+  type EventSeal,
   type KeriMessage,
   type KeyEventMessage,
   type RegistryEventBody,
   type RegistryMessage,
   signedBody,
 } from "../messages/main.ts";
+import { findAnchoring, type Identifier } from "./identifier.ts";
 
 export interface Transaction<Result> {
   readonly issuer: string;

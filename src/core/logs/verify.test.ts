@@ -1,20 +1,15 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
-import { readFixture } from "../../test_utils/fixture.ts";
-import { bodies } from "../../test_utils/samples.ts";
-import { decodePrimitive, encodePrimitive, indexedSignatures } from "../cesr/main.ts";
-import { Credential, copyCredential, type PendingRevocation, Registry } from "./credentials/main.ts";
-import {
-  createInception,
-  createReceipt,
-  Identifier,
-  type PendingEvent,
-  type Seal,
-  SignedMessage,
-} from "./identifiers/main.ts";
-import { generateKeyPair } from "./keys/main.ts";
-import { encode, type KeyEventMessage, parse, serialize } from "./messages/main.ts";
+import { readFixture } from "../../../test_utils/fixture.ts";
+import { bodies } from "../../../test_utils/samples.ts";
+import { decodePrimitive, encodePrimitive, indexedSignatures } from "../../cesr/main.ts";
+import { generateKeyPair } from "../keys/main.ts";
+import { createInception, encode, type KeyEventMessage, parse, type Seal, serialize } from "../messages/main.ts";
+import { Credential, copyCredential, type PendingRevocation } from "./credential.ts";
+import { createReceipt, Identifier, type PendingEvent } from "./identifier.ts";
+import { Registry } from "./registry.ts";
+import { SignedMessage } from "./signed-message.ts";
 import { type Verification, verify } from "./verify.ts";
 
 const SCHEMA = "EBfdlu8R27Fbx-ehrqwImnK-8Cm79sqbAQ4MmvEAYqao";

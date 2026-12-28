@@ -1,14 +1,19 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
-import { Identifier, type PendingEvent, type Seal } from "../identifiers/main.ts";
 import { generateKeyPair } from "../keys/main.ts";
-import { verify } from "../main.ts";
-import { encode, type RegistryMessage } from "../messages/main.ts";
+import {
+  createIssuance,
+  createRegistryInception,
+  createRevocation,
+  encode,
+  type RegistryMessage,
+  type Seal,
+} from "../messages/main.ts";
 import { Credential, copyCredential, loadCredential, loadRevocation } from "./credential.ts";
-import { createIssuance, createRevocation } from "./issuance-event.ts";
+import { Identifier, type PendingEvent } from "./identifier.ts";
 import { Registry } from "./registry.ts";
-import { createRegistryInception } from "./registry-event.ts";
+import { verify } from "./verify.ts";
 
 const SCHEMA = "EBfdlu8R27Fbx-ehrqwImnK-8Cm79sqbAQ4MmvEAYqao";
 const HOLDER = "EK6sRsUxUa4baTVYf_e2ketpucvddhhKHStYA7ho4foC";

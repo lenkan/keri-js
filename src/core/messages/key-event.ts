@@ -1,20 +1,14 @@
 import { encodeThreshold, isTransferable, type Threshold } from "../keys/main.ts";
-import {
-  type CredentialMessage,
-  type DelegatedInceptionEventBody,
-  type DelegatedRotationEventBody,
-  encodeEvent,
-  type InceptionEventBody,
-  type InteractionEventBody,
-  type IssuanceEventBody,
-  KERI_VERSION_STRINGS,
-  type KeyEventBody,
-  type KeyEventMessage,
-  keyEventMessage,
-  type RegistryMessage,
-  type RotationEventBody,
-  signedBody,
-} from "../messages/main.ts";
+import type {
+  DelegatedInceptionEventBody,
+  DelegatedRotationEventBody,
+  InceptionEventBody,
+  InteractionEventBody,
+  KeyEventBody,
+  RotationEventBody,
+} from "./body.ts";
+import { encodeEvent, KERI_VERSION_STRINGS } from "./encode-event.ts";
+import { type KeyEventMessage, keyEventMessage } from "./message.ts";
 import { encodeSeal, type Seal } from "./seal.ts";
 
 export interface InceptArgs {
@@ -70,29 +64,6 @@ function ampleThreshold(witnesses: number): number {
   const least = Math.max(1, Math.floor((witnesses - 1) / 3));
   const most = Math.max(1, Math.ceil((witnesses - 1) / 3));
   return Math.min(witnesses, Math.ceil((witnesses + least + 1) / 2), Math.ceil((witnesses + most + 1) / 2));
-}
-
-/**
- * Point `message` at the event that proves it. For a delegated event or a registry event, that is
- * the key event that anchors it. For a credential, it is its issuance event.
- */
-export function attachSourceSeal<M extends KeyEventMessage | RegistryMessage>(
-  message: M,
-  anchoring: KeyEventMessage,
-): M;
-export function attachSourceSeal(
-  credential: CredentialMessage,
-  issuance: RegistryMessage<IssuanceEventBody>,
-): CredentialMessage;
-export function attachSourceSeal(
-  message: KeyEventMessage | RegistryMessage | CredentialMessage,
-  source: KeyEventMessage | RegistryMessage,
-): KeyEventMessage | RegistryMessage | CredentialMessage {
-  const { i: id, s, d: digest } = signedBody(source);
-  const sequence = Number.parseInt(s, 16);
-  // KERIpy ignores a seal on a credential that does not name the log it points to.
-  const seal = message.kind === "credential" ? { id, sequence, digest } : { sequence, digest };
-  return { ...message, sourceSeals: [...message.sourceSeals, seal] };
 }
 
 function keyFields({ keys, threshold, next, nextThreshold }: InceptArgs | RotateArgs) {

@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, mock, test } from "node:test";
 import { signRaw } from "../../test_utils/signing.ts";
-import { createInception } from "../core/identifiers/main.ts";
 import { verifySignature } from "../core/keys/main.ts";
 import {
   createReceipt,
@@ -17,7 +16,7 @@ import {
   type RoutedMessage,
   SignedMessage,
 } from "../core/main.ts";
-import { keyEventMessage } from "../core/messages/main.ts";
+import { createInception, keyEventMessage } from "../core/messages/main.ts";
 import { MemoryStore, type Store } from "../store/main.ts";
 import { Witness } from "./witness.ts";
 import { WitnessError } from "./witness-error.ts";

@@ -1,4 +1,6 @@
-import { verifyKeyOrder } from "../messages/main.ts";
+import type { IssuanceEventBody } from "./body.ts";
+import { verifyKeyOrder } from "./key-order.ts";
+import { type CredentialMessage, type KeyEventMessage, type RegistryMessage, signedBody } from "./message.ts";
 
 export interface EventSeal {
   kind: "event";
@@ -51,4 +53,27 @@ export function decodeSeal(seal: Record<string, unknown>): Seal {
   }
   // A copy, since anchors are looked up in the body of the log.
   return { kind: "unknown", data: structuredClone(seal) };
+}
+
+/**
+ * Point `message` at the event that proves it. For a delegated event or a registry event, that is
+ * the key event that anchors it. For a credential, it is its issuance event.
+ */
+export function attachSourceSeal<M extends KeyEventMessage | RegistryMessage>(
+  message: M,
+  anchoring: KeyEventMessage,
+): M;
+export function attachSourceSeal(
+  credential: CredentialMessage,
+  issuance: RegistryMessage<IssuanceEventBody>,
+): CredentialMessage;
+export function attachSourceSeal(
+  message: KeyEventMessage | RegistryMessage | CredentialMessage,
+  source: KeyEventMessage | RegistryMessage,
+): KeyEventMessage | RegistryMessage | CredentialMessage {
+  const { i: id, s, d: digest } = signedBody(source);
+  const sequence = Number.parseInt(s, 16);
+  // KERIpy ignores a seal on a credential that does not name the log it points to.
+  const seal = message.kind === "credential" ? { id, sequence, digest } : { sequence, digest };
+  return { ...message, sourceSeals: [...message.sourceSeals, seal] };
 }

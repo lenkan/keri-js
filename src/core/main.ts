@@ -16,31 +16,6 @@
  */
 
 export type {
-  IssueArgs,
-  PendingCredential,
-  PendingRegistry,
-  PendingRevocation,
-  RegistryOptions,
-  RevokeOptions,
-} from "./credentials/main.ts";
-export { Credential, Registry } from "./credentials/main.ts";
-export type {
-  DigestSeal,
-  EventSeal,
-  ExchangeArgs,
-  InceptArgs,
-  KeyState,
-  LogEvent,
-  PendingEvent,
-  PendingMessage,
-  QueryArgs,
-  ReplyArgs,
-  RotateArgs,
-  Seal,
-  UnknownSeal,
-} from "./identifiers/main.ts";
-export { createReceipt, Identifier, propose, SignedMessage, verifyMessage } from "./identifiers/main.ts";
-export type {
   Ed25519SignerOptions,
   GenerateKeyPairOptions,
   KeyPair,
@@ -51,6 +26,31 @@ export type {
 } from "./keys/main.ts";
 export { digest, ed25519Signer, encodePublicKey, generateKeyPair } from "./keys/main.ts";
 export type {
+  KeyState,
+  LogEvent,
+  PendingCredential,
+  PendingEvent,
+  PendingMessage,
+  PendingRegistry,
+  PendingRevocation,
+  Problem,
+  RegistryOptions,
+  RevokeOptions,
+  Verification,
+  VerifyInput,
+  VerifyKnown,
+} from "./logs/main.ts";
+export {
+  Credential,
+  createReceipt,
+  Identifier,
+  propose,
+  Registry,
+  SignedMessage,
+  verify,
+  verifyMessage,
+} from "./logs/main.ts";
+export type {
   CredentialBody,
   CredentialEdges,
   CredentialMessage,
@@ -58,20 +58,26 @@ export type {
   CredentialSubject,
   DelegatedInceptionEventBody,
   DelegatedRotationEventBody,
+  DigestSeal,
   Encodable,
   Endorsement,
+  EventSeal,
+  ExchangeArgs,
   ExchangeEventBody,
   ExchangeInceptionEventBody,
   ExchangeMessage,
+  InceptArgs,
   InceptionEventBody,
   InteractionEventBody,
   IssuanceEventBody,
+  IssueArgs,
   KeriMessage,
   KeyEventBody,
   KeyEventMessage,
   Message,
   NonTransferableSignature,
   ParseInput,
+  QueryArgs,
   QueryEventBody,
   QueryMessage,
   ReceiptEventBody,
@@ -79,14 +85,17 @@ export type {
   RegistryEventBody,
   RegistryInceptionEventBody,
   RegistryMessage,
+  ReplyArgs,
   ReplyEventBody,
   ReplyMessage,
   RevocationEventBody,
+  RotateArgs,
   RotationEventBody,
   RoutedEventBody,
   RoutedMessage,
+  Seal,
   SourceSeal,
   UnknownMessage,
+  UnknownSeal,
 } from "./messages/main.ts";
 export { encode, encodeAttachments, parse } from "./messages/main.ts";
-export { type Problem, type Verification, type VerifyInput, type VerifyKnown, verify } from "./verify.ts";
