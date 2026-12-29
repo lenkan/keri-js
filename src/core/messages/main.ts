@@ -2,7 +2,6 @@
  * The messages of every protocol: the fields each version gives them, making, reading and writing them, and the
  * SAID that commits to a body. What they mean is up to `logs`.
  */
-export { serialize } from "../../cesr/internal.ts";
 export type { ParseInput } from "../../cesr/main.ts";
 export type {
   CredentialBody,

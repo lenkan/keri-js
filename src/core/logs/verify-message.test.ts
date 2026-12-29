@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { signRaw } from "../../../test_utils/signing.ts";
+import { Message } from "../../cesr/main.ts";
 import { generateKeyPair } from "../keys/main.ts";
-import { encode, parse, type RoutedMessage, saidifyBody, serialize } from "../messages/main.ts";
+import { encode, parse, type RoutedMessage, saidifyBody } from "../messages/main.ts";
 import { createReceipt, Identifier, SignedMessage, verifyMessage } from "./main.ts";
 
 const [first, second, third] = [generateKeyPair(), generateKeyPair(), generateKeyPair()];
@@ -160,7 +161,7 @@ describe(basename(import.meta.url), () => {
     assert.ok(message.kind === "exchange" && "e" in message.body);
     const body = saidifyBody({ ...message.body, d: "", e: { ...message.body.e, d: alice.id } });
 
-    assert.throws(() => verifyMessage({ ...message, body, raw: serialize(body) }, alice), /SAID of the embedded/);
+    assert.throws(() => verifyMessage({ ...message, body, raw: new Message(body).raw }, alice), /SAID of the embedded/);
   });
 
   test("should throw on a sender whose inception is not signed", () => {

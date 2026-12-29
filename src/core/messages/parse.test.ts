@@ -15,14 +15,14 @@ import {
   SAID,
   SIGNATURE,
 } from "../../../test_utils/samples.ts";
-import { decodeUtf8, Encoder, encodeBase64Int, encodeUtf8, VersionString } from "../../cesr/main.ts";
-import { type KeriMessage, parse, serialize } from "./main.ts";
+import { decodeUtf8, Encoder, encodeBase64Int, encodeUtf8, Message, VersionString } from "../../cesr/main.ts";
+import { type KeriMessage, parse } from "./main.ts";
 
 const sig0 = indexedSig(0);
 const sig1 = indexedSig(1);
 
 function text(body: { v: string }): string {
-  return decodeUtf8(serialize(body));
+  return new Message(body).text;
 }
 
 /** A body of exactly this text after the version string, so that it can be malformed */
@@ -403,7 +403,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should not trust the type of an unknown message", async () => {
-      const [message] = await readAll(serialize({ ...bodies().icp, d: 1 }));
+      const [message] = await readAll(new Message({ ...bodies().icp, d: 1 }).raw);
       assert.equal(message.kind, "unknown");
       assert.equal(message.body.d, 1);
     });
@@ -632,7 +632,7 @@ describe(basename(import.meta.url), () => {
           bad: { v: "KERI10JSON000000_" },
         },
       };
-      const [message] = await readAll(serialize(body));
+      const [message] = await readAll(new Message(body).raw);
       assert.ok(message.kind === "exchange");
       assert.deepEqual(Object.keys(message.embeds), ["bad"]);
       assert.equal(message.embeds.bad.kind, "unknown");
@@ -640,15 +640,15 @@ describe(basename(import.meta.url), () => {
 
     test("should read embedded messages of any protocol", async () => {
       const body = { ...bodies().exn, e: { acdc: bodies().acdc, ixn: bodies().ixn } };
-      const [message] = await readAll(serialize(body));
+      const [message] = await readAll(new Message(body).raw);
       assert.ok(message.kind === "exchange");
       assert.equal(message.embeds.acdc.kind, "credential");
       assert.equal(message.embeds.ixn.kind, "key-event");
-      assert.deepEqual(message.embeds.ixn.body, JSON.parse(decodeUtf8(serialize(bodies().ixn))));
+      assert.deepEqual(message.embeds.ixn.body, new Message(bodies().ixn).body);
     });
 
     test("should only read embeds of an exchange", async () => {
-      const [reply] = await readAll(serialize({ ...bodies().rpy, a: { x: bodies().ixn } }));
+      const [reply] = await readAll(new Message({ ...bodies().rpy, a: { x: bodies().ixn } }).raw);
       assert.ok(reply.kind === "reply");
       assert.ok(!("embeds" in reply));
     });
@@ -656,7 +656,7 @@ describe(basename(import.meta.url), () => {
     test("should not follow embeds deeper than 8 levels", async () => {
       let depth = 0;
       for (
-        let message: KeriMessage | undefined = (await readAll(serialize(nestedExchange(12))))[0];
+        let message: KeriMessage | undefined = (await readAll(new Message(nestedExchange(12)).raw))[0];
         message?.kind === "exchange";
       ) {
         depth++;

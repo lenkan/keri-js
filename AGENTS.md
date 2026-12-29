@@ -81,6 +81,7 @@ One line per paragraph or list item. No manual word wrapping.
 - Take no more than what is needed, and give back everything that is known
 - A check throws, and does not return a result for the caller to turn into an error
 - A module with functions that others use has its own test file, next to it
+- Do not export a function only for a test. Test it through what uses it: how a body is written is tested with `new Message(body).raw`.
 - Tests are written out, one `test()` per case, and not generated in a loop. The vector tests are the exception, since their cases are the fixtures.
 - Pass dependencies in, as an argument or a prop, so that a test can pass its own. Do not mock modules, with `vi.mock` or `mock.module`.
 - Keep assertions in the test. A helper builds input or returns a result, like `chunk(bytes, 7)`; it does not assert.

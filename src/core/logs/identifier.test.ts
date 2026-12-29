@@ -1,16 +1,9 @@
 import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
-import { decodePrimitive, encodePrimitive, indexedSignatures, signatures } from "../../cesr/main.ts";
+import { decodePrimitive, encodePrimitive, indexedSignatures, Message, signatures } from "../../cesr/main.ts";
 import { generateKeyPair, indexSignature, type Signer, signWith } from "../keys/main.ts";
-import {
-  createInteraction,
-  createRotation,
-  encode,
-  type KeyEventMessage,
-  type Seal,
-  serialize,
-} from "../messages/main.ts";
+import { createInteraction, createRotation, encode, type KeyEventMessage, type Seal } from "../messages/main.ts";
 import { createReceipt, Identifier, type PendingEvent, propose } from "./identifier.ts";
 
 const [first, second, third] = [generateKeyPair(), generateKeyPair(), generateKeyPair()];
@@ -646,7 +639,7 @@ describe(basename(import.meta.url), () => {
       const bob = Identifier.incept({ keys: [second.publicKey], next: [third.publicKeyDigest] });
       const body = { ...bob.message.body, i: alice.id };
 
-      assert.throws(() => propose({ ...bob.message, body, raw: serialize(body) }));
+      assert.throws(() => propose({ ...bob.message, body, raw: new Message(body).raw }));
     });
 
     test("should throw on an identifier that keri did not make", () => {

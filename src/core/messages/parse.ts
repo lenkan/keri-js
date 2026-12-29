@@ -1,4 +1,3 @@
-import { serialize } from "../../cesr/internal.ts";
 import {
   type Body,
   decodeUtf8,
@@ -8,6 +7,7 @@ import {
   identifiers,
   indexedSignatures,
   keys,
+  Message,
   type ParseInput,
   type Primitive,
   parse as parseFrames,
@@ -145,7 +145,7 @@ function readEmbeds(
 
     try {
       embeds[label] = readMessage(
-        serialize({ ...embed, v: embed.v }),
+        new Message({ ...embed, v: embed.v }).raw,
         attachments.pathed.get(`-e-${label}`) ?? [],
         depth + 1,
       );

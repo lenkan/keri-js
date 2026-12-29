@@ -14,8 +14,8 @@ import {
   SAID,
   SIGNATURE,
 } from "../../../test_utils/samples.ts";
-import { decodeUtf8, encodeBase64Int } from "../../cesr/main.ts";
-import { encode, encodeAttachments, type KeriMessage, serialize } from "./main.ts";
+import { decodeUtf8, encodeBase64Int, Message } from "../../cesr/main.ts";
+import { encode, encodeAttachments, type KeriMessage } from "./main.ts";
 
 const seen = { ordinal: 10, timestamp: "2024-01-01T00:00:00.000000+00:00" };
 const triple = { id: AID, sequence: 10, digest: SAID };
@@ -230,7 +230,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should leave out an embed without attachments", async () => {
-      const embedded = JSON.parse(decodeUtf8(serialize(bodies().ixn)));
+      const embedded = new Message(bodies().ixn).body;
       const exchange = await messageWith(
         { ...bodies().exn, e: { evt: embedded } },
         { endorsements: [], nonTransferableSignatures: [], embeds: {} },

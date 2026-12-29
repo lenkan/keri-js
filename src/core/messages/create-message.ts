@@ -1,5 +1,4 @@
-import { serialize } from "../../cesr/internal.ts";
-import { encodePrimitive, salts, VersionString } from "../../cesr/main.ts";
+import { encodePrimitive, Message, salts, VersionString } from "../../cesr/main.ts";
 import { encodeThreshold, isTransferable, type Threshold } from "../keys/main.ts";
 import {
   type CredentialBody,
@@ -160,7 +159,14 @@ export function createInception(args: InceptArgs): KeyEventMessage<InceptionEven
     ? saidifyBody<DelegatedInceptionEventBody>({ v, t: "dip", d: "", i, ...fields, di: delegator })
     : saidifyBody<InceptionEventBody>({ v, t: "icp", d: "", i, ...fields });
 
-  return { kind: "key-event", body, raw: serialize(body), signatures: [], witnessSignatures: [], sourceSeals: [] };
+  return {
+    kind: "key-event",
+    body,
+    raw: new Message(body).raw,
+    signatures: [],
+    witnessSignatures: [],
+    sourceSeals: [],
+  };
 }
 
 export function createInteraction(prior: Prior, anchors: readonly Seal[]): KeyEventMessage<InteractionEventBody> {
@@ -172,7 +178,14 @@ export function createInteraction(prior: Prior, anchors: readonly Seal[]): KeyEv
     a: anchors.map(encodeSeal),
   });
 
-  return { kind: "key-event", body, raw: serialize(body), signatures: [], witnessSignatures: [], sourceSeals: [] };
+  return {
+    kind: "key-event",
+    body,
+    raw: new Message(body).raw,
+    signatures: [],
+    witnessSignatures: [],
+    sourceSeals: [],
+  };
 }
 
 /** A delegated one when the log has a delegator */
@@ -199,7 +212,14 @@ export function createRotation(
     ? saidifyBody<DelegatedRotationEventBody>({ v, t: "drt", d: "", ...fields })
     : saidifyBody<RotationEventBody>({ v, t: "rot", d: "", ...fields });
 
-  return { kind: "key-event", body, raw: serialize(body), signatures: [], witnessSignatures: [], sourceSeals: [] };
+  return {
+    kind: "key-event",
+    body,
+    raw: new Message(body).raw,
+    signatures: [],
+    witnessSignatures: [],
+    sourceSeals: [],
+  };
 }
 
 /** A receipt of `event`, in its version. The signatures are over the event. */
@@ -210,7 +230,7 @@ export function receipt(
   const { v, d, i, s } = signedBody(event);
   const body = saidifyBody<ReceiptEventBody>({ v, t: "rct", d, i, s });
 
-  return { kind: "receipt", body, raw: serialize(body), witnessSignatures: [], nonTransferableSignatures };
+  return { kind: "receipt", body, raw: new Message(body).raw, witnessSignatures: [], nonTransferableSignatures };
 }
 
 export function createQuery(sender: Sender, args: QueryArgs): QueryMessage {
@@ -225,7 +245,7 @@ export function createQuery(sender: Sender, args: QueryArgs): QueryMessage {
     q: args.query,
   });
 
-  return { kind: "query", body, raw: serialize(body), endorsements: [], nonTransferableSignatures: [] };
+  return { kind: "query", body, raw: new Message(body).raw, endorsements: [], nonTransferableSignatures: [] };
 }
 
 export function createReply(sender: Sender, args: ReplyArgs): ReplyMessage {
@@ -239,7 +259,7 @@ export function createReply(sender: Sender, args: ReplyArgs): ReplyMessage {
     a: args.data,
   });
 
-  return { kind: "reply", body, raw: serialize(body), endorsements: [], nonTransferableSignatures: [] };
+  return { kind: "reply", body, raw: new Message(body).raw, endorsements: [], nonTransferableSignatures: [] };
 }
 
 export function createExchange(sender: Sender, args: ExchangeArgs): ExchangeMessage {
@@ -275,7 +295,14 @@ export function createExchange(sender: Sender, args: ExchangeArgs): ExchangeMess
           e: args.embeds ? embedded(args.embeds) : {},
         });
 
-  return { kind: "exchange", body, raw: serialize(body), endorsements: [], nonTransferableSignatures: [], embeds };
+  return {
+    kind: "exchange",
+    body,
+    raw: new Message(body).raw,
+    endorsements: [],
+    nonTransferableSignatures: [],
+    embeds,
+  };
 }
 
 // The events of registries and credentials are not signed: the issuer anchors them in its log.
@@ -297,7 +324,7 @@ export function createRegistryInception(args: {
     n: args.nonce ?? randomNonce(),
   });
 
-  return { kind: "registry", body, raw: serialize(body), sourceSeals: [] };
+  return { kind: "registry", body, raw: new Message(body).raw, sourceSeals: [] };
 }
 
 export function createIssuance(args: IssuanceArgs): RegistryMessage<IssuanceEventBody> {
@@ -311,7 +338,7 @@ export function createIssuance(args: IssuanceArgs): RegistryMessage<IssuanceEven
     dt: timestamp(args.timestamp),
   });
 
-  return { kind: "registry", body, raw: serialize(body), sourceSeals: [] };
+  return { kind: "registry", body, raw: new Message(body).raw, sourceSeals: [] };
 }
 
 export function createRevocation(args: RevocationArgs): RegistryMessage<RevocationEventBody> {
@@ -326,7 +353,7 @@ export function createRevocation(args: RevocationArgs): RegistryMessage<Revocati
     dt: timestamp(args.timestamp),
   });
 
-  return { kind: "registry", body, raw: serialize(body), sourceSeals: [] };
+  return { kind: "registry", body, raw: new Message(body).raw, sourceSeals: [] };
 }
 
 export function createCredential(args: IssueArgs): CredentialMessage {
@@ -367,7 +394,7 @@ export function createCredential(args: IssueArgs): CredentialMessage {
     r: section<CredentialRules>(args.rules ?? {}),
   });
 
-  return { kind: "credential", body, raw: serialize(body), sourceSeals: [] };
+  return { kind: "credential", body, raw: new Message(body).raw, sourceSeals: [] };
 }
 
 /**

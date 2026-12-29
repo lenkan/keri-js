@@ -20,7 +20,7 @@ The public API makes, reads and verifies **KERI v1** and v2 messages with a JSON
 | Fields of each message: order, values, which are the SAID | `src/core/messages/versions/` |
 | Body types, derived from those | `src/core/messages/body.ts` |
 | Reading and writing messages with their attachments | `src/core/messages/parse.ts`, `src/core/messages/encode.ts` |
-| Version string, size and SAID | `src/cesr/serialize.ts`, `src/core/messages/body.ts`, `src/core/messages/said.ts` |
+| Version string, size and SAID | `src/cesr/message.ts`, `src/core/messages/body.ts`, `src/core/messages/said.ts` |
 | Signing routed messages, and verifying their sender | `src/core/logs/signed-message.ts`, `src/core/logs/verify-message.ts` |
 | Keys and signers | `src/core/keys/key-pair.ts`, `src/core/keys/signer.ts` |
 | Signatures and thresholds | `src/core/keys/verify-signature.ts`, `src/core/keys/threshold.ts` |

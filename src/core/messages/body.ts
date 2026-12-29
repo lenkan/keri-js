@@ -1,5 +1,4 @@
-import { type MessageBody, serialize } from "../../cesr/internal.ts";
-import { decodeUtf8 } from "../../cesr/main.ts";
+import { Message, type MessageBody } from "../../cesr/main.ts";
 import { type DigestCode, digestCode } from "../keys/main.ts";
 import { placeholder, saidify } from "./said.ts";
 import type { acdcV1 } from "./versions/acdc-v1.ts";
@@ -109,6 +108,6 @@ function computeSaids(
   const placeholders = Object.fromEntries(
     labels.filter((label) => body[label] !== undefined).map((label) => [label, placeholder(codes[label] ?? "E")]),
   );
-  const sized = JSON.parse(decodeUtf8(serialize({ ...body, ...placeholders })));
-  return saidify(sized, labels, codes);
+  const sized = new Message({ ...body, ...placeholders });
+  return saidify(sized.body, labels, codes);
 }

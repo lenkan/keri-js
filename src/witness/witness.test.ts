@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, mock, test } from "node:test";
 import { signRaw } from "../../test_utils/signing.ts";
+import { Message } from "../cesr/main.ts";
 import { verifySignature } from "../core/keys/main.ts";
 import {
   createReceipt,
@@ -16,7 +17,7 @@ import {
   type RoutedMessage,
   SignedMessage,
 } from "../core/main.ts";
-import { createInception, serialize } from "../core/messages/main.ts";
+import { createInception } from "../core/messages/main.ts";
 import { MemoryStore, type Store } from "../store/main.ts";
 import { Witness } from "./witness.ts";
 import { WitnessError } from "./witness-error.ts";
@@ -324,7 +325,7 @@ describe(basename(import.meta.url), () => {
       const victim = await backedBy(witness);
       const stranger = makeIdentifier([witness.id]);
       const body = { ...stranger.message.body, i: victim.id };
-      const raw = serialize(body);
+      const { raw } = new Message(body);
       const signatures = [signRaw(raw, stranger.signer.privateKey, 0)];
       const forged = { ...stranger.message, body, raw, signatures };
 

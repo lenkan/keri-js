@@ -1,5 +1,5 @@
-import { encodeBase64Int } from "../src/cesr/main.ts";
-import { type KeriMessage, type ParseInput, parse, serialize } from "../src/core/messages/main.ts";
+import { encodeBase64Int, Message } from "../src/cesr/main.ts";
+import { type KeriMessage, type ParseInput, parse } from "../src/core/messages/main.ts";
 
 export const AID = `D${"B".repeat(43)}`;
 export const KEY = `B${"C".repeat(43)}`;
@@ -135,6 +135,6 @@ export function readAll(input: ParseInput): Promise<KeriMessage[]> {
 
 /** The message a stream carrying only `body` reads as */
 export async function readOne(body: { readonly v: string; readonly [key: string]: unknown }): Promise<KeriMessage> {
-  const [message] = await readAll(serialize(body));
+  const [message] = await readAll(new Message(body).raw);
   return message;
 }

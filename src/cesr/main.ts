@@ -13,6 +13,7 @@ export type {
   TablePrimitive,
   UnknownGroup,
 } from "./frames.ts";
+export { Message, type MessageBody, type MessageInit } from "./message.ts";
 export { type ParseInput, type ParseOptions, parse } from "./parse.ts";
 export { decodePrimitive, encodePrimitive } from "./primitive.ts";
 export { indexedSignatures } from "./tables/indexed-signatures.ts";

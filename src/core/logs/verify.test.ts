@@ -3,9 +3,9 @@ import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { readFixture } from "../../../test_utils/fixture.ts";
 import { bodies } from "../../../test_utils/samples.ts";
-import { decodePrimitive, encodePrimitive, indexedSignatures } from "../../cesr/main.ts";
+import { decodePrimitive, encodePrimitive, indexedSignatures, Message } from "../../cesr/main.ts";
 import { generateKeyPair } from "../keys/main.ts";
-import { createInception, encode, type KeyEventMessage, parse, type Seal, serialize } from "../messages/main.ts";
+import { createInception, encode, type KeyEventMessage, parse, type Seal } from "../messages/main.ts";
 import { Credential, copyCredential, type PendingRevocation } from "./credential.ts";
 import { createReceipt, Identifier, type PendingEvent } from "./identifier.ts";
 import { Registry } from "./registry.ts";
@@ -860,7 +860,7 @@ describe(basename(import.meta.url), () => {
     test("should report an exchange that is not well formed", async () => {
       const { p: _, ...exn } = bodies().exn;
 
-      const { problems } = await verify(serialize(exn));
+      const { problems } = await verify(new Message(exn).raw);
 
       assert.deepEqual(problems, [
         { kind: "malformed", subject: exn.d, detail: "Missing field p, the SAID of the prior message" },
@@ -870,7 +870,7 @@ describe(basename(import.meta.url), () => {
     test("should report a reply that is not well formed", async () => {
       const { a: _, ...rpy } = bodies().rpy;
 
-      const { problems } = await verify(serialize(rpy));
+      const { problems } = await verify(new Message(rpy).raw);
 
       assert.deepEqual(problems, [{ kind: "malformed", subject: rpy.d, detail: "Missing field a, the attributes" }]);
     });
@@ -878,7 +878,7 @@ describe(basename(import.meta.url), () => {
     test("should report a query that is not well formed", async () => {
       const { q: _, ...qry } = bodies().qry;
 
-      const { problems } = await verify(serialize(qry));
+      const { problems } = await verify(new Message(qry).raw);
 
       assert.deepEqual(problems, [{ kind: "malformed", subject: qry.d, detail: "Missing field q, the query" }]);
     });
@@ -886,7 +886,7 @@ describe(basename(import.meta.url), () => {
     test("should report a receipt that is not well formed", async () => {
       const { d: _, ...rct } = bodies().rct;
 
-      const { problems } = await verify(serialize(rct));
+      const { problems } = await verify(new Message(rct).raw);
 
       assert.deepEqual(problems, [
         { kind: "malformed", subject: null, detail: "Missing field d, the SAID of the receipted event" },
@@ -894,7 +894,7 @@ describe(basename(import.meta.url), () => {
     });
 
     test("should not report a message of a type that no version has", async () => {
-      const { problems } = await verify(serialize({ ...bodies().rpy, t: "new" }));
+      const { problems } = await verify(new Message({ ...bodies().rpy, t: "new" }).raw);
 
       assert.deepEqual(problems, []);
     });
