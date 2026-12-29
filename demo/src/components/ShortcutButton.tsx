@@ -1,4 +1,4 @@
-import { Button, type ButtonProps, Kbd } from "@mantine/core";
+import { Button, type ButtonProps } from "@mantine/core";
 import { useOs } from "@mantine/hooks";
 import type { ComponentPropsWithoutRef } from "react";
 import classes from "./ShortcutButton.module.css";
@@ -20,9 +20,9 @@ export function ShortcutButton({ shortcut, ...props }: ShortcutButtonProps) {
       {...props}
       aria-keyshortcuts={`${apple ? "Meta" : "Control"}+${shortcut}`}
       rightSection={
-        <Kbd size="xs" className={classes.keys} aria-hidden>
+        <span className={classes.keys} aria-hidden>
           {apple ? "⌘" : "Ctrl"} {SYMBOLS[shortcut] ?? shortcut}
-        </Kbd>
+        </span>
       }
     />
   );
