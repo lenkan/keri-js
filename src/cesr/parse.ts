@@ -1,4 +1,4 @@
-import type { Frame } from "./frames.ts";
+import type { Message } from "./message.ts";
 import { FrameReader, type Reader } from "./reader.ts";
 import { Source } from "./source.ts";
 import { v1 } from "./tables/keri-acdc-v1.ts";
@@ -10,7 +10,7 @@ const DEFAULT_MAX_BUFFER = 16 * 1024 * 1024;
 export type ParseInput = Uint8Array | ArrayBuffer | string | ReadableStream<Uint8Array> | AsyncIterable<Uint8Array>;
 
 export interface ParseOptions {
-  /** Largest number of bytes to hold for an unfinished frame. Defaults to 16 MiB. */
+  /** Largest number of bytes to hold for an unfinished message. Defaults to 16 MiB. */
   maxBuffer?: number;
 }
 
@@ -44,28 +44,29 @@ async function* toChunks(input: ParseInput): AsyncIterable<Uint8Array> {
 }
 
 /**
- * Reads the frames of a stream. It starts as v1, and follows the genus codes and version strings in
- * it. Throws after the last complete frame if the rest is malformed or cut off.
+ * Reads the messages of a stream. It starts as v1, and follows the genus codes and version strings in
+ * it. A message is complete when the next one starts or the input ends, since nothing says how many
+ * attachments it has. Throws after the last complete message if the rest is malformed or cut off.
  *
  * @example
  *
  * ```ts
- * for await (const frame of parse(stream)) {
- *   console.log(frame.type);
+ * for await (const message of parse(stream)) {
+ *   console.log(message.body, message.attachments);
  * }
  * ```
  */
-export async function* parse(input: ParseInput, options: ParseOptions = {}): AsyncGenerator<Frame> {
+export async function* parse(input: ParseInput, options: ParseOptions = {}): AsyncGenerator<Message> {
   const { maxBuffer = DEFAULT_MAX_BUFFER } = options;
   const source = new Source();
   const reader = new FrameReader(source, [v1, v2]);
-  let active: Reader<unknown> | null = null;
+  let active: Reader<Message> | null = null;
 
   for await (const chunk of toChunks(input)) {
     source.push(chunk);
 
     while (active || source.length > 0) {
-      active ??= reader.read();
+      active ??= reader.readMessage();
 
       const result = active.next();
       if (!result.done) {
@@ -74,15 +75,18 @@ export async function* parse(input: ParseInput, options: ParseOptions = {}): Asy
 
       active = null;
       source.mark();
-      yield result.value as Frame;
+      yield result.value;
     }
 
     if (source.consumed + source.length > maxBuffer) {
-      throw new Error(`Unfinished frame exceeds ${maxBuffer} bytes`);
+      throw new Error(`Unfinished message exceeds ${maxBuffer} bytes`);
     }
   }
 
-  // A frame that still waits for more throws now.
+  // The last message is complete now, or throws if it is cut off.
   source.close();
-  active?.next();
+  const last = active?.next();
+  if (last?.done) {
+    yield last.value;
+  }
 }

@@ -11,13 +11,14 @@ This codebase reads and writes **both CESR v1 and v2**. KERI/ACDC events default
 | Concern | File(s) |
 | --- | --- |
 | Code tables and groups | `src/cesr/tables/` |
-| A stream of any version | `src/cesr/parse.ts` |
-| Complete input of one version | `src/cesr/decoder.ts`, `src/cesr/encoder.ts` |
-| Reading frames, shared by `parse` and `Decoder` | `src/cesr/reader.ts` |
+| The messages of a stream of any version | `src/cesr/parse.ts` |
+| A message: a body and its groups | `src/cesr/message.ts` |
+| The frames of complete input of one version | `src/cesr/decoder.ts`, `src/cesr/encoder.ts` |
+| Reading frames and messages, shared by `parse` and `Decoder` | `src/cesr/reader.ts` |
 | One primitive to and from text | `src/cesr/primitive.ts` |
 | Types of the structure | `src/cesr/frames.ts` |
 | Version string | `src/cesr/version-string.ts` |
-| Messages and their attachments | `src/core/messages/parse.ts`, `src/core/messages/encode.ts` |
+| What the attachments of a message mean | `src/core/messages/parse.ts`, `src/core/messages/encode.ts` |
 
 ## 2. What CESR is
 

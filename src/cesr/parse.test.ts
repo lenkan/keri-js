@@ -6,8 +6,7 @@ import { chunk } from "../../test_utils/chunk.ts";
 import { readFixture } from "../../test_utils/fixture.ts";
 import { concat } from "./array-utils.ts";
 import { decodeBase64Url, encodeBase64Int } from "./base64.ts";
-import { Decoder } from "./decoder.ts";
-import type { Frame } from "./frames.ts";
+import type { Message } from "./message.ts";
 import { type ParseInput, parse } from "./parse.ts";
 import { encodeUtf8 } from "./utf8.ts";
 import { VersionString } from "./version-string.ts";
@@ -32,8 +31,12 @@ const SPEC_V2_GENUS_V1 = inceptionBody(
   new VersionString({ protocol: "KERI", major: 2, legacy: false, genus: { major: 1, minor: 0 } }),
 );
 
-function readAll(input: ParseInput): Promise<Frame[]> {
+function readAll(input: ParseInput): Promise<Message[]> {
   return Array.fromAsync(parse(input));
+}
+
+function groupNames(message: Message): string[] {
+  return message.attachments.map((group) => (group.type === "group" ? group.name : group.type));
 }
 
 describe(basename(import.meta.url), () => {
@@ -119,15 +122,15 @@ describe(basename(import.meta.url), () => {
       assert.deepEqual(await readAll(ReadableStream.from(chunk(bytes, 100))), expected);
     });
 
-    test("should read bare groups cut at any byte", async () => {
+    test("should read attachments cut at any byte", async () => {
       const bytes = encodeUtf8(`${LEGACY}-AAC${SIG0}${SIG1}-GAB${SEAL}${LEGACY}`);
       const expected = await readAll(bytes);
 
-      assert.equal(expected.length, 4);
-      assert.partialDeepStrictEqual(expected[0], { type: "body" });
-      assert.partialDeepStrictEqual(expected[1], { type: "group", name: "ControllerIdxSigs" });
-      assert.partialDeepStrictEqual(expected[2], { type: "group", name: "SealSourceCouples" });
-      assert.partialDeepStrictEqual(expected[3], { type: "body" });
+      assert.equal(expected.length, 2);
+      assert.equal(expected[0].text, LEGACY);
+      assert.deepEqual(groupNames(expected[0]), ["ControllerIdxSigs", "SealSourceCouples"]);
+      assert.equal(expected[1].text, LEGACY);
+      assert.deepEqual(expected[1].attachments, []);
 
       for (let cut = 0; cut <= bytes.length; cut++) {
         assert.deepEqual(await readAll(ReadableStream.from([bytes.slice(0, cut), bytes.slice(cut)])), expected);
@@ -147,10 +150,12 @@ describe(basename(import.meta.url), () => {
     test("should read from every kind of input", async () => {
       const text = `${LEGACY}-AAB${SIG0}`;
       const bytes = encodeUtf8(text);
-      const expected = new Decoder().decode(text);
+      const expected = await readAll(text);
 
-      assert.deepEqual(await readAll(text), expected);
+      assert.equal(expected.length, 1);
+      assert.deepEqual(expected[0].encode(), bytes);
       assert.deepEqual(await readAll(bytes), expected);
+      assert.deepEqual(await readAll(bytes.buffer), expected);
       assert.deepEqual(await readAll(ReadableStream.from(chunk(bytes, 50))), expected);
       assert.deepEqual(await readAll(new Response(text).body ?? ""), expected);
     });
@@ -162,7 +167,7 @@ describe(basename(import.meta.url), () => {
         yield* chunk(encodeUtf8(text), 50);
       }
 
-      assert.deepEqual(await readAll(chunks()), new Decoder().decode(text));
+      assert.deepEqual(await readAll(chunks()), await readAll(text));
     });
 
     test("should read nothing from an empty stream", async () => {
@@ -171,32 +176,46 @@ describe(basename(import.meta.url), () => {
       assert.deepEqual(await readAll(ReadableStream.from([new Uint8Array(0)])), []);
     });
 
-    test("should give the complete frames before it throws on a malformed one", async () => {
-      const frames = parse(`${LEGACY}-AAB${SIG0}!!!!`);
+    test("should give the complete messages before it throws on malformed attachments", async () => {
+      const messages = parse(`${LEGACY}-AAB${SIG0}${LEGACY}-AAB${SIG0}!!!!`);
 
-      assert.equal((await frames.next()).value.type, "body");
-      assert.equal((await frames.next()).value.name, "ControllerIdxSigs");
-      await assert.rejects(frames.next(), /Expected a count code/);
+      assert.deepEqual(groupNames((await messages.next()).value), ["ControllerIdxSigs"]);
+      await assert.rejects(messages.next(), /Expected a count code/);
     });
 
-    test("should give the complete frames before it throws on a stream that is cut off", async () => {
-      const frames = parse(`${LEGACY}-AAB`);
+    test("should give the complete messages before it throws on a stream that is cut off", async () => {
+      const messages = parse(`${LEGACY}-AAB${SIG0}${LEGACY}-AAB`);
 
-      assert.equal((await frames.next()).value.type, "body");
-      await assert.rejects(frames.next(), /Unexpected end of input/);
+      assert.deepEqual(groupNames((await messages.next()).value), ["ControllerIdxSigs"]);
+      await assert.rejects(messages.next(), /Unexpected end of input/);
     });
 
-    test("should give a frame as soon as it is complete", async () => {
+    test("should throw on a body that is cut off", async () => {
+      await assert.rejects(readAll(LEGACY.slice(0, -1)), /Unexpected end of input/);
+    });
+
+    test("should throw on attachments before a message", async () => {
+      await assert.rejects(readAll(`-AAB${SIG0}${LEGACY}`), /Found attachments before a message/);
+      await assert.rejects(readAll(`-AAB${SIG0}`), /Found attachments before a message/);
+    });
+
+    test("should throw when a second version string replaces the first", async () => {
+      const body = '{"v":"KERI10JSON000023_","v":12345}';
+
+      await assert.rejects(readAll(body), /The message has no version string/);
+    });
+
+    test("should give a message as soon as the next one starts", async () => {
       let delivered = 0;
       async function* chunks() {
-        for (const bytes of [encodeUtf8(LEGACY), encodeUtf8(LEGACY)]) {
+        for (const text of [LEGACY, LEGACY.slice(0, 1), LEGACY.slice(1)]) {
           delivered++;
-          yield bytes;
+          yield encodeUtf8(text);
         }
       }
 
       await parse(chunks()).next();
-      assert.equal(delivered, 1);
+      assert.equal(delivered, 2);
     });
 
     test("should cancel the stream when the reader stops early", async () => {
@@ -208,23 +227,30 @@ describe(basename(import.meta.url), () => {
         },
       });
 
-      for await (const frame of parse(stream)) {
-        assert.equal(frame.type, "body");
+      for await (const message of parse(stream)) {
+        assert.equal(message.text, LEGACY);
         break;
       }
       assert.ok(cancelled);
     });
 
-    test("should limit how much it holds", async () => {
-      const chunks = [`-AAE${SIG0}`, SIG0, SIG0].map(encodeUtf8);
-      const frames = parse(ReadableStream.from(chunks), { maxBuffer: 200 });
-      await assert.rejects(frames.next(), /Unfinished frame exceeds 200 bytes/);
+    test("should limit how much it holds of a group", async () => {
+      const chunks = [`${LEGACY}-AAE${SIG0}`, SIG0, SIG0].map(encodeUtf8);
+      const messages = parse(ReadableStream.from(chunks), { maxBuffer: 200 });
+      await assert.rejects(messages.next(), /Unfinished message exceeds 200 bytes/);
     });
 
-    test("should not count finished frames towards the limit", async () => {
-      const group = encodeUtf8(`-AAD${SIG0}${SIG0}${SIG0}`);
-      const frames = await Array.fromAsync(parse(ReadableStream.from([group, group]), { maxBuffer: 200 }));
-      assert.equal(frames.length, 2);
+    test("should limit how much it holds of a message with many groups", async () => {
+      const group = `-AAB${SIG0}`;
+      const messages = parse(ReadableStream.from([LEGACY, group, group].map(encodeUtf8)), { maxBuffer: 200 });
+      await assert.rejects(messages.next(), /Unfinished message exceeds 200 bytes/);
+    });
+
+    test("should not count finished messages towards the limit", async () => {
+      const bytes = encodeUtf8(`${LEGACY}-AAB${SIG0}`);
+      const stream = ReadableStream.from([bytes, bytes, bytes]);
+      const messages = await Array.fromAsync(parse(stream, { maxBuffer: 200 }));
+      assert.equal(messages.length, 3);
     });
   });
 
@@ -233,45 +259,39 @@ describe(basename(import.meta.url), () => {
     const V2_SIGS = `-KAW${SIG0}`;
 
     test("should read v1 groups by default", async () => {
-      const frames = await readAll(V1_SIGS);
+      const [message] = await readAll(`${LEGACY}${V1_SIGS}`);
 
-      assert.equal(frames.length, 1);
-      assert.partialDeepStrictEqual(frames[0], { type: "group", name: "ControllerIdxSigs" });
+      assert.deepEqual(groupNames(message), ["ControllerIdxSigs"]);
     });
 
     test("should throw on a v2 group by default", async () => {
-      await assert.rejects(readAll("-KAW"), /Unknown group -K/);
+      await assert.rejects(readAll(`${LEGACY}-KAW`), /Unknown group -K/);
     });
 
-    test("should follow genus codes", async () => {
-      const frames = await readAll(`-_AAACAA${V2_SIGS}-_AAABAA${V1_SIGS}`);
+    test("should follow genus codes, and leave them out", async () => {
+      const [message] = await readAll(`${LEGACY}-_AAACAA${V2_SIGS}-_AAABAA${V1_SIGS}`);
 
-      assert.equal(frames.length, 4);
-      assert.deepEqual(frames[0], { type: "genus", genus: "AAA", major: 2, minor: 0 });
-      assert.partialDeepStrictEqual(frames[1], { type: "group", name: "ControllerIdxSigs" });
-      assert.deepEqual(frames[2], { type: "genus", genus: "AAA", major: 1, minor: 0 });
-      assert.partialDeepStrictEqual(frames[3], { type: "group", name: "ControllerIdxSigs" });
+      assert.deepEqual(groupNames(message), ["ControllerIdxSigs", "ControllerIdxSigs"]);
     });
 
     test("should read v2 groups after a body with genus version 2", async () => {
-      const frames = await readAll(`${SPEC_V2}${V2_SIGS}`);
+      const [message] = await readAll(`${SPEC_V2}${V2_SIGS}`);
 
-      assert.equal(frames.length, 2);
-      assert.partialDeepStrictEqual(frames[0], { type: "body" });
-      assert.partialDeepStrictEqual(frames[1], { type: "group", name: "ControllerIdxSigs" });
+      assert.deepEqual(groupNames(message), ["ControllerIdxSigs"]);
     });
 
     test("should read v1 groups after a v2 body with genus version 1", async () => {
-      const frames = await readAll(`${SPEC_V2_GENUS_V1}${V1_SIGS}`);
+      const [message] = await readAll(`${SPEC_V2_GENUS_V1}${V1_SIGS}`);
 
-      assert.equal(frames.length, 2);
-      assert.partialDeepStrictEqual(frames[0], { type: "body" });
-      assert.partialDeepStrictEqual(frames[1], { type: "group", name: "ControllerIdxSigs" });
+      assert.deepEqual(groupNames(message), ["ControllerIdxSigs"]);
     });
 
     test("should go back to the version of the stream for a legacy body", async () => {
-      assert.equal((await readAll(`${SPEC_V2}${V2_SIGS}${LEGACY}${V1_SIGS}`)).length, 4);
-      assert.equal((await readAll(`-_AAACAA${LEGACY}${V2_SIGS}`)).length, 3);
+      const [, second] = await readAll(`${SPEC_V2}${V2_SIGS}${LEGACY}${V1_SIGS}`);
+      const [message] = await readAll(`-_AAACAA${LEGACY}${V2_SIGS}`);
+
+      assert.deepEqual(groupNames(second), ["ControllerIdxSigs"]);
+      assert.deepEqual(groupNames(message), ["ControllerIdxSigs"]);
     });
 
     test("should throw on versions without a table", async () => {
@@ -282,12 +302,9 @@ describe(basename(import.meta.url), () => {
     test("should switch tables inside an attachment group", async () => {
       const nested = `-_AAABAA${V1_SIGS}`;
       const group = `-C${encodeBase64Int(nested.length / 4, 2)}${nested}`;
-      const frames = await readAll(`-_AAACAA${group}${V2_SIGS}`);
+      const [message] = await readAll(`${SPEC_V2}${group}${V2_SIGS}`);
 
-      assert.equal(frames.length, 3);
-      assert.partialDeepStrictEqual(frames[0], { type: "genus", major: 2 });
-      assert.partialDeepStrictEqual(frames[1], { type: "group", name: "AttachmentGroup" });
-      assert.partialDeepStrictEqual(frames[2], { type: "group", name: "ControllerIdxSigs" });
+      assert.deepEqual(groupNames(message), ["AttachmentGroup", "ControllerIdxSigs"]);
     });
 
     test("should throw on a genus code inside any other group", async () => {

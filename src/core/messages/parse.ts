@@ -1,6 +1,4 @@
 import {
-  type Body,
-  decodeUtf8,
   digests,
   encodePrimitive,
   type GroupContent,
@@ -10,7 +8,7 @@ import {
   Message,
   type ParseInput,
   type Primitive,
-  parse as parseFrames,
+  parse as parseMessages,
   signatures,
 } from "../../cesr/main.ts";
 import { type CheckedBody, checkBody, isFieldMap } from "./body.ts";
@@ -145,8 +143,7 @@ function readEmbeds(
 
     try {
       embeds[label] = readMessage(
-        new Message({ ...embed, v: embed.v }).raw,
-        attachments.pathed.get(`-e-${label}`) ?? [],
+        new Message({ ...embed, v: embed.v }, { attachments: attachments.pathed.get(`-e-${label}`) }),
         depth + 1,
       );
     } catch {
@@ -157,19 +154,14 @@ function readEmbeds(
   return embeds;
 }
 
-function readMessage(bytes: Uint8Array, content: readonly Content[], depth = 0): KeriMessage {
-  // A copy, so that a message does not hold on to the buffer of the stream it came in.
-  const raw = new Uint8Array(bytes);
-  const body: unknown = JSON.parse(decodeUtf8(raw));
-  if (!isFieldMap(body)) {
-    throw new Error("Expected a message body to be an object");
-  }
+function readMessage(message: Message, depth = 0): KeriMessage {
+  const { body, raw } = message;
 
   let checked: CheckedBody;
   let attachments: Attachments;
   try {
     checked = checkBody(body);
-    attachments = readAttachments(content);
+    attachments = readAttachments(message.attachments);
   } catch (error) {
     return { kind: "unknown", body, raw, problem: error instanceof Error ? error.message : String(error) };
   }
@@ -213,30 +205,9 @@ function readMessage(bytes: Uint8Array, content: readonly Content[], depth = 0):
   }
 }
 
-/**
- * Reads the messages of a stream. A message is complete when the next body arrives or the input ends,
- * since attachments that are not in a group have no length.
- */
+/** Reads the messages of a stream. A message is complete when the next one starts or the input ends. */
 export async function* parse(input: ParseInput): AsyncGenerator<KeriMessage> {
-  let body: Body | null = null;
-  let content: Content[] = [];
-
-  for await (const frame of parseFrames(input)) {
-    if (frame.type === "body") {
-      if (body) {
-        yield readMessage(body.raw, content);
-      }
-      body = frame;
-      content = [];
-    } else if (frame.type !== "genus") {
-      if (!body) {
-        throw new Error("Found attachments before a message");
-      }
-      content.push(frame);
-    }
-  }
-
-  if (body) {
-    yield readMessage(body.raw, content);
+  for await (const message of parseMessages(input)) {
+    yield readMessage(message);
   }
 }

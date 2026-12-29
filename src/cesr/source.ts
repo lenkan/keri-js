@@ -41,6 +41,18 @@ export class Source {
     this.#end += chunk.length;
   }
 
+  /** Waits for a byte, or for the end */
+  *atEnd(): Generator<undefined, boolean> {
+    while (this.length === 0) {
+      if (this.#closed) {
+        return true;
+      }
+      yield;
+    }
+
+    return false;
+  }
+
   *peek(length: number): Generator<undefined, Uint8Array> {
     while (this.length < length) {
       if (this.#closed) {

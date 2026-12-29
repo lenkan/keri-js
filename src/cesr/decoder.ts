@@ -11,8 +11,8 @@ export interface DecoderOptions<T extends Table> {
 }
 
 /**
- * Decodes complete input with one table. For a stream, or input that can be of any version, use
- * `parse`.
+ * Decodes the frames of complete input with one table. For messages, in a stream or of any version,
+ * use `parse`.
  *
  * @example
  *

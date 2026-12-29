@@ -6,9 +6,11 @@ import type {
   Body,
   Domain,
   GenusVersion,
+  GroupContent,
   IndexedSignature,
   Primitive,
 } from "./frames.ts";
+import { Message } from "./message.ts";
 import { decodePrimitive } from "./primitive.ts";
 import { Source } from "./source.ts";
 import { countsOnlyQuadlets, getCode, readCode, softLength } from "./tables/resolve.ts";
@@ -214,7 +216,14 @@ function* readBody(source: Source): Reader<Body> {
   return { type: "body", version, raw: yield* source.take(version.size) };
 }
 
-/** Reads the frames of a stream, and keeps track of which table they are in. */
+/** What comes next in the input. A group is given as its domain. */
+type Start = Domain | "body" | "end";
+
+function isDomain(start: Start): start is Domain {
+  return start === "text" || start === "binary";
+}
+
+/** Reads the frames or the messages of a stream, and keeps track of which table they are in. */
 export class FrameReader {
   readonly #source: Source;
   readonly #tables: readonly Table[];
@@ -230,18 +239,48 @@ export class FrameReader {
   }
 
   *read(): Reader<Body | AnyContent> {
-    const [byte] = yield* this.#source.peek(1);
+    const start = yield* this.#peekStart();
+    return isDomain(start) ? yield* this.#readGroup(start) : yield* this.#readBody();
+  }
 
+  /** A message ends where the next body starts, or with the input. */
+  *readMessage(): Reader<Message> {
+    if ((yield* this.#readGroups()).length > 0) {
+      throw new Error("Found attachments before a message");
+    }
+
+    const { raw } = yield* this.#readBody();
+    return new Message(raw, { attachments: yield* this.#readGroups() });
+  }
+
+  /** The groups up to the next body, without the genus codes between them */
+  *#readGroups(): Reader<GroupContent[]> {
+    const groups: AnyContent[] = [];
+
+    for (let start = yield* this.#peekStart(); isDomain(start); start = yield* this.#peekStart()) {
+      const group = yield* this.#readGroup(start);
+      if (group.type !== "genus") {
+        groups.push(group);
+      }
+    }
+
+    return groups as GroupContent[];
+  }
+
+  /** What comes next, by the tritet: the first three bits of its first byte */
+  *#peekStart(): Reader<Start> {
+    if (yield* this.#source.atEnd()) {
+      return "end";
+    }
+
+    const [byte] = yield* this.#source.peek(1);
     switch (byte >> 5) {
       case 0b001:
-        return yield* this.#readGroup("text");
-      case 0b011: {
-        const body = yield* readBody(this.#source);
-        this.#table = this.#selectTable(body.version);
-        return body;
-      }
+        return "text";
+      case 0b011:
+        return "body";
       case 0b111:
-        return yield* this.#readGroup("binary");
+        return "binary";
       case 0b000:
         throw new Error("Annotated streams are not supported");
       case 0b010:
@@ -249,6 +288,12 @@ export class FrameReader {
       default:
         throw new Error("CBOR and MGPK are not supported");
     }
+  }
+
+  *#readBody(): Reader<Body> {
+    const body = yield* readBody(this.#source);
+    this.#table = this.#selectTable(body.version);
+    return body;
   }
 
   *#readGroup(domain: Domain): Reader<AnyContent> {

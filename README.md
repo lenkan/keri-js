@@ -214,7 +214,7 @@ for await (const message of parse(encode([alice]))) {
 }
 ```
 
-`parse` does not verify anything. `keri/cesr` reads and writes the CESR frames below the messages.
+`parse` does not verify anything. In `keri/cesr`, `parse` gives any message with its attachments as CESR groups, and `Decoder` and `Encoder` read and write the frames.
 
 ## Run a controller
 

@@ -8,19 +8,6 @@ import { parse } from "./parse.ts";
 import { encodeUtf8 } from "./utf8.ts";
 import { VersionString } from "./version-string.ts";
 
-async function readMessages(bytes: Uint8Array): Promise<Message[]> {
-  const messages: Message[] = [];
-  for await (const frame of parse(bytes)) {
-    if (frame.type === "body") {
-      messages.push(new Message(frame.raw));
-    } else {
-      const last = messages.pop() as Message;
-      messages.push(new Message(last, { attachments: [...last.attachments, frame] }));
-    }
-  }
-  return messages;
-}
-
 describe(basename(import.meta.url), () => {
   describe("from a body", () => {
     test("should write the size in the version string", () => {
@@ -182,12 +169,10 @@ describe(basename(import.meta.url), () => {
         },
       );
 
-      const [body, ...attachments] = await Array.fromAsync(parse(message.encode()));
+      const messages = await Array.fromAsync(parse(message.encode()));
 
-      assert.ok(body.type === "body");
-      assert.deepEqual(body.raw, message.raw);
-      assert.equal(attachments.length, 1);
-      assert.deepEqual(attachments, message.attachments);
+      assert.equal(message.attachments.length, 1);
+      assert.deepEqual(messages, [message]);
     });
 
     test("should write the attachments after a version 2 body", async () => {
@@ -201,12 +186,10 @@ describe(basename(import.meta.url), () => {
         },
       );
 
-      const [body, ...attachments] = await Array.fromAsync(parse(message.encode()));
+      const messages = await Array.fromAsync(parse(message.encode()));
 
-      assert.ok(body.type === "body");
-      assert.deepEqual(body.raw, message.raw);
-      assert.equal(attachments.length, 1);
-      assert.deepEqual(attachments, message.attachments);
+      assert.equal(message.attachments.length, 1);
+      assert.deepEqual(messages, [message]);
     });
 
     test("should throw on a version without code tables", () => {
@@ -218,19 +201,25 @@ describe(basename(import.meta.url), () => {
     test("should write alice as KERIpy did", async () => {
       const bytes = await readFixture("alice");
 
-      assert.deepEqual(concat((await readMessages(bytes)).map((message) => message.encode())), new Uint8Array(bytes));
+      const messages = await Array.fromAsync(parse(bytes));
+
+      assert.deepEqual(concat(messages.map((message) => message.encode())), new Uint8Array(bytes));
     });
 
     test("should write credential as KERIpy did", async () => {
       const bytes = await readFixture("credential");
 
-      assert.deepEqual(concat((await readMessages(bytes)).map((message) => message.encode())), new Uint8Array(bytes));
+      const messages = await Array.fromAsync(parse(bytes));
+
+      assert.deepEqual(concat(messages.map((message) => message.encode())), new Uint8Array(bytes));
     });
 
     test("should write cesr_20 as KERIpy did", async () => {
       const bytes = await readFixture("cesr_20");
 
-      assert.deepEqual(concat((await readMessages(bytes)).map((message) => message.encode())), new Uint8Array(bytes));
+      const messages = await Array.fromAsync(parse(bytes));
+
+      assert.deepEqual(concat(messages.map((message) => message.encode())), new Uint8Array(bytes));
     });
   });
 });
