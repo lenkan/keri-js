@@ -1,7 +1,6 @@
 .keys {
-  border-color: var(--border);
-  background: none;
   color: var(--muted);
+  font-size: var(--mantine-font-size-xs);
   font-weight: 400;
 
   /* A touch screen rarely has a keyboard */
