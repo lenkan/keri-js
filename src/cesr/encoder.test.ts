@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { basename } from "node:path";
 import { describe, test } from "node:test";
 import { readFixture } from "../../test_utils/fixture.ts";
+import { nativeEvents } from "../../test_utils/native-events.ts";
+import { decodeBase64Url } from "./base64.ts";
 import { Decoder } from "./decoder.ts";
 import { Encoder } from "./encoder.ts";
 import type { AnyContent, AnyValue, Frame, GroupContent } from "./frames.ts";
@@ -144,6 +146,22 @@ describe(basename(import.meta.url), () => {
       const frames = new Decoder({ table: v1 }).decode(bytes);
 
       assert.deepEqual(new Encoder({ table: v1, genus: false }).encode(frames), bytes);
+    });
+  });
+
+  describe("native bodies", () => {
+    const { icp, rot, ixn } = nativeEvents;
+    const text = `-_AAACAA${icp.text}${rot.text}${ixn.text}`;
+
+    test("should write them in text as they were received", () => {
+      const frames = new Decoder({ table: v2 }).decode(text);
+      assert.equal(decodeUtf8(new Encoder({ table: v2 }).encode(frames)), text);
+    });
+
+    test("should write them in binary as they were received", () => {
+      const bytes = decodeBase64Url(text);
+      const frames = new Decoder({ table: v2 }).decode(bytes);
+      assert.deepEqual(new Encoder({ table: v2, domain: "binary" }).encode(frames), bytes);
     });
   });
 
